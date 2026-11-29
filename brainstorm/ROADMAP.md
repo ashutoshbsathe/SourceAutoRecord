@@ -28,7 +28,8 @@ driven by a portable **`skills/bendy/SKILL.md`**, executing over **8 typed C++ p
 string lexing, `interpose`/`redirect_to` nuked, raw `use()` + reach-gated `place(pos, yaw)` /
 `orient(cube, yaw)` kept), `visible`/`seen` + `raycast(yaw, pitch)` (`frontiers()` deferred),
 100%-Python `obs_ckpt()`, and single-file **`HarnessSaveState` (`.p2sav`)** protobuf rollbacks
-(`LOAD_WARMUP_TICKS = 3`, `g_heldEntityKey` nuked). Implementation plan pending sign-off.
+(`LOAD_WARMUP_TICKS = 3`, `g_heldEntityKey` nuked). Implementation plan locked in
+[testchamber_impl_plan.md](testchamber_impl_plan.md) (ready for parallel `/swarm` execution).
 
 ---
 
@@ -626,7 +627,8 @@ has crept into `py/` (and likely `src/`). Fix in passing, don't make a project o
 | `llm_act_grammar_altitude.md` | **why closed verbs over Voyager-style code-as-action** (industry sweep + decision) |
 | `llm_percept_act_phased_plan.md` | the **build order** (tracks A–D, phase-by-phase) |
 | `macro_executor_impl_plan.md` | **code-grounded PR plan** for the macro executor + driver (Track C/D detail, PR0–PR7 to first light) |
-| `testchamber_bendy_design.md` | **⭐ CURRENT LOCKED DESIGN (2026-11-29)** — **TestChamber (`bendy`)** clean-slate breaking redesign: 8 typed C++ primitives, multi-step `bendycode` + NumPy + portable `SKILL.md`, `obs_ckpt()`, `visible`/`seen`/`raycast`, and `.p2sav` protobuf savestates. Supersedes `verb_grammar_genie_*`. |
+| `testchamber_bendy_design.md` | **⭐ CURRENT LOCKED DESIGN (2026-11-29)** — **TestChamber (`bendy`)** clean-slate breaking redesign: 8 typed C++ primitives, multi-step `bendycode` + NumPy + portable `SKILL.md`, `obs_ckpt()`, `visible`/`seen` + FOV-gated `raycast`, and `.p2sav` protobuf savestates. Supersedes `verb_grammar_genie_*`. |
+| `testchamber_impl_plan.md` | **⭐ LOCKED 8-CL IMPLEMENTATION PLAN (2026-11-29)** — code-grounded CL ladder + 4-worker parallel `/swarm` execution DAG for TestChamber (`bendy`). |
 | `verb_grammar_genie_seed.md` | **SUPERSEDED (2026-11-29)** — earlier "literal genie" + `PointExpr` AST seed; retired in favor of `testchamber_bendy_design.md`. |
 | `verb_grammar_rethink.md` | **the chosen v0→M3 verb grammar** — navigate/act-split backbone, the locomotion-vs-puzzle cut, the full verb table (`navigate`/`ride`/`launch`/`place_portal`/`paint`/`press` + laser family), crux decisions (simulate-body/teleport-object), and the SAR-first build order. Read before building any traversal/element verb. |
 | `verb_grammar_transcripts.md` | **per-grammar ReAct transcripts** (third_light + laser + the baited "crossfire" try→fail→realign chamber) for all 7 candidate grammars + the recovery-lens comparison. Read for *why* navigate/act-split wins on failure-legibility + realign-cost. |

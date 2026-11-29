@@ -16,7 +16,7 @@
 | **Execution Paradigm** | **Mineflayer-with-eyes (`bendy` + `numpy`) — multi-step Python script per turn** (NOT 1 JSON verb/turn, NOT a C++ geometry AST, NOT an MCP wrapper). An open-loop driver runs a single agent conversation (e.g. via `google-antigravity` SDK or any model harness), injects observations (`TurnReport` + annotated PNGs) as user messages, extracts fenced ```` ```bendycode ... ``` ```` blocks, executes them against the locked gRPC harness, and feeds back fail-fast truth. |
 | **Portable Knowledge** | Interoperable **`skills/bendy/SKILL.md`** (Linux Foundation Agent Skills open standard — works across Antigravity, Codex, Cursor, Claude Code, and plain prompt injection) documenting the `bendy` API + 3-line NumPy recipes (beam projection, flat `atan2` redirect, portal matrix `M @ p`). |
 | **Manipulation Cut** | Keep raw **`use()`** (+ `grab`, `press`) alongside fair reach-gated **`place(pos, yaw=None)`** + **`orient(cube, yaw)`** (explicit float yaw computed in NumPy). **Nuke** `interpose` / `power_with` / `redirect_to` (~400 LOC deleted, zero solver smuggling). |
-| **Observability & Exploration** | Ship `visible: bool` + cumulative `seen: bool` on entities/panels (~35 LOC reusing `PuzzleAnnotate.cpp`'s `MarkVisible`/`EntityVisible`/`InFrame`), **`raycast(yaw, pitch)`** (~25 LOC `TraceRay`), configurable **`obs_mode = global | egocentric`**, and 100%-Python **`bendy.obs_ckpt()` / `bendy.obs_ckpt(thing)`** (capped at 6 frames/turn). **`frontiers()` deferred** until empirical runs show L-corner navigation struggles. |
+| **Observability & Exploration** | Ship `visible: bool` + cumulative `seen: bool` on entities/panels (~35 LOC reusing `PuzzleAnnotate.cpp`'s `MarkVisible`/`EntityVisible`/`InFrame`), **camera-FOV-gated `raycast(yaw, pitch)`** (~28 LOC `TraceRay` + `PointToScreen` frustum check — robotics RGB-D parity, no secret 360° LiDAR behind Bendy's head), configurable **`obs_mode = global | egocentric`**, and 100%-Python **`bendy.obs_ckpt()` / `bendy.obs_ckpt(thing)`** (capped at 6 frames/turn). **`frontiers()` deferred** until empirical runs show L-corner navigation struggles. |
 | **Savestates & Rollback** | Self-contained **`HarnessSaveState` (`.p2sav`) protobuf** wrapping verbatim Portal 2 `.sav` bytes + `MarkTableState` + `SeenState` + `GameState` summary, stored under `<episode_dir>/saves/`. `LOAD_WARMUP_TICKS = 3` (~0.3–0.8 s same-map load), nuke `g_heldEntityKey`, server-enforced monotonic global ledger + `max_rollbacks` cap (default `5`; `0` = Ironman ablation). |
 | **Multi-Lab / Eval Harness Wiring** | Deferred until the `TestChamber` (`bendy`) harness itself is built and verified. Legacy `.hdem`/RL stack stays untouched for now. |
 
@@ -95,6 +95,7 @@ message RaycastRequest { float yaw = 1; float pitch = 2; }
 message RaycastResponse {
   bool hit = 1; Vector3 pos = 2; Vector3 normal = 3;
   float dist = 4; bool portalable = 5; int32 hit_mark = 6;
+  bool out_of_fov = 7;  // true if requested ray lies outside current camera frustum
 }
 
 // Self-contained .p2sav savestate wrapper
