@@ -1,0 +1,84 @@
+---
+name: bendy
+description: Solve Portal 2 TestChamber puzzles by writing Python bendycode scripts using the bendy actor SDK and NumPy.
+---
+
+# TestChamber (`bendy`) Skill
+
+Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect, reason over 3D geometry with NumPy, and act in a frozen Portal 2 test chamber.
+
+## Execution Model
+
+- Pre-bound globals: `bendy`, `np` (`numpy`), `math`, `ActionError`. Only `numpy` and `math` may be imported; OS/file/private-attribute access is blocked.
+- The world stays **frozen** between calls and advances only during imperative `bendy.*` actions. Every action refreshes `bendy.*` immediately.
+- Mechanical failures raise catchable `ActionError` (`e.code`, `e.detail`). Terminal events (`SOLVED`, `DIED`, `BUDGET_EXHAUSTED`, `GIVE_UP`) immediately abort the script and end the episode.
+- **Zero-blind-turn rule:** if your script does not end right after an `obs_ckpt` frame, the harness automatically appends a fresh screenshot at script exit.
+
+## Live World State (Read-Only `np.float32`)
+
+- `bendy.me` -> `PlayerView(pos, eye_pos, vel, yaw, pitch, health, crouching, held_mark)`
+- `bendy.entities` -> `[mark]`, `.first(cls=..., **state)`, `.where(cls=..., visible=..., seen=..., **state)`, `.by_name(name)`
+  - `Entity(mark, cls, name, pos, angles, vel, obb_mins, obb_maxs, visible, seen, state)`
+  - Decoded `.state` keys:
+    - `prop_weighted_cube`: `cube_type` (`standard` | `companion` | `reflective` | `sphere` | `antique`), `on_button`
+    - `prop_floor_button` / `*button*`: `pressed`
+    - `prop_button` (pedestal): `pressed`
+    - `point_laser_target`: `powered`
+    - `trigger_portal_cleanser` (fizzler): `active`
+    - `prop_testchamber_door`: `{}` (check open/closed visually; `@exit_door` is the chamber exit)
+- `bendy.panels` -> `[id]`, `.where(kind=..., visible=..., seen=...)`
+  - `Panel(id, kind, normal, corners, center, visible, seen)` (`corners` shape `(4, 3)`, `kind` in `{'floor', 'ceiling', 'wall', 'angled'}`)
+  - `panel.uv(u, v)` returns the 3D world point on `[0, 1]^2`; `panel.world_to_uv(pt)` inverts it.
+- `bendy.portals` -> `.blue`, `.orange` (`Portal(active, linked, center, normal, M)` where `M` is `(4, 4)` row-major transform to the linked portal, or `None`)
+- `bendy.beams` -> `list[Beam]` (`Beam(emitter_mark, origin, forward, endpoint, visible, seen)`, `.length`, `.at(t)`)
+- `bendy.physics`, `bendy.tick`, `bendy.solved`, `bendy.ledger`
+
+## Imperative API
+
+- **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)`, `move(dir, ticks, *, jump=False, crouch=False)` (`dir` in `'forward'|'back'|'left'|'right'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
+- **Manipulation (reach `<= 96u`):** `use()`, `press(target)`, `grab(target)`, `place(pos, *, yaw=None)`, `orient(cube, yaw)`
+- **Portals:** `shoot(color, pos)` (`color` in `'blue'|'orange'`, works on any portalable surface including white gel), `traverse(color, *, jump=False, drop=None)`
+- **Sensing & Control:** `obs_ckpt(thing=None, *, frame=None, label='')`, `raycast(yaw, pitch)`, `save(tag)`, `load(tag)`, `step_raw(...)`, `give_up(reason='')`
+
+## Exploration, `obs_ckpt`, FOV `raycast`, & Savestates
+
+- **Pan & inspect:** loop `bendy.look(yaw, pitch)` + `bendy.obs_ckpt(label=...)` to scan the chamber. In `egocentric` mode, entities/panels appear once seen.
+- **`obs_ckpt`:** `obs_ckpt()` captures a compact scene summary + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'diff'`, `'portals'`, `'beams'`, any `Entity`/`Panel`/`Beam`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
+- **Camera-FOV-gated `raycast(yaw, pitch)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov)`. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
+- **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
+
+## Portal 2 Physics & Gotchas
+
+- **Constants:** `60 Hz` tickrate, `gravity = 600 u/s^2`, `walk_speed = 175 u/s`, `jump_speed = 300 u/s`, standing `eye_z = +64u` (crouching `+28u`), `grab_range = 96u`.
+- **Coordinates:** `+Z` up; `yaw = 0` faces `+X`, `+yaw` turns left (CCW); `-pitch` looks up, `+pitch` looks down (`+-89 deg`).
+- **Fizzlers:** **lasers pass through active fizzlers**; **portal shots are blocked** (`FIZZLED`); **players walk through unharmed**, which **clears placed portals and dissolves carried cubes**.
+- **Reflector cubes:** rest flat on the floor (horizontal redirection only). To lift or drop a laser beam vertically, route it through a linked portal pair.
+- **Portal traversal:** `traverse(color)` freezes mid-emergence / mid-flight so momentum is preserved — follow with `wait(ticks)` to land or coast.
+- **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Use `give_up()` only when genuinely unsolvable.
+
+## 3-Line NumPy Spatial Recipes
+
+**1. Check if a floor spot / button intercepts a laser beam (2D horizontal distance):**
+
+```python
+rel_xy = btn.pos[:2] - em.origin[:2]
+fwd_xy = em.forward[:2] / np.linalg.norm(em.forward[:2])
+perp_err = float(np.linalg.norm(rel_xy - np.dot(rel_xy, fwd_xy) * fwd_xy))  # <= 24u hits
+```
+
+**2. Flat redirect yaw from cube position to target (horizontal degrees):**
+
+```python
+d = target.pos - cube_pos
+yaw_deg = float(np.degrees(np.arctan2(d[1], d[0])))
+bendy.place(cube_pos, yaw=yaw_deg)  # or bendy.orient(cube, yaw_deg)
+```
+
+**3. Exact 4x4 portal linkage matrix (`blue -> orange` exit point & direction):**
+
+```python
+M = bendy.portals.blue.M
+exit_origin = (M @ np.append(beam.endpoint, 1.0))[:3]
+exit_dir = M[:3, :3] @ beam.forward
+miss = float(np.linalg.norm(np.cross(target.pos - exit_origin, exit_dir)))
+```

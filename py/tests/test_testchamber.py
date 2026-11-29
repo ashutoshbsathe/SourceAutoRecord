@@ -1,7 +1,10 @@
 """Offline pytest suite for py/p2harness/harness.py and py/testchamber/."""
 
 import io
+import json
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -11,13 +14,19 @@ from p2harness import P2Harness
 from p2harness import harness_pb2 as pb
 from p2harness.harness import macro_timeout
 from PIL import Image
+from testchamber import DEFAULT_SKILL_PATH
 from testchamber import MAX_CKPT_TEXT_BYTES
 from testchamber import MAX_CKPTS_PER_TURN
 from testchamber import MAX_FRAMES_PER_TURN
 from testchamber import ActionError
 from testchamber import Bendy
+from testchamber import ModelReply
 from testchamber import PhysicsConstants
 from testchamber import WorldView
+from testchamber import extract_bendycode
+from testchamber import load_skill_prompt
+from testchamber import run_episode
+from testchamber import run_turn
 from testchamber import semantic_diff
 from testchamber.bendy import _HarnessAbort
 from testchamber.repl import build_namespace
@@ -955,3 +964,565 @@ def test_repl_namespace_and_banner():
     banner = format_banner(bendy, address='localhost:50000')
     assert 'localhost:50000' in banner
     assert 'tick=7' in banner
+
+
+# --- bendycode runner, sandbox, example scripts, driver, & SKILL.md ---
+
+
+def test_extract_bendycode_blocks():
+    """Extract fenced bendycode blocks while ignoring other markdown fences."""
+    reply = (
+        'Let me inspect.\n'
+        '```python\nprint("not bendycode")\n```\n'
+        '```bendycode\nbendy.look(0)\n```\n'
+        'Then act:\n'
+        '```bendycode  \nbendy.wait(10)\n```\n'
+    )
+    blocks = extract_bendycode(reply)
+    assert blocks == ['bendy.look(0)\n', 'bendy.wait(10)\n']
+    assert extract_bendycode('just prose, no block') == []
+
+
+def test_example_1_exploration_raycast_and_diff():
+    """Run exploration, FOV raycast, gravity wait, and obs_ckpt diff end to end."""
+    btn_pb = make_ent(
+        5,
+        1,
+        cls='prop_button',
+        name='drop_btn',
+        pos=(128.0, 0.0, 32.0),
+        mark=5,
+        fields={'m_nSequence': 0},
+    )
+    transport = MockTransport(make_state(tick=1, entities=[btn_pb]))
+
+    def handler(req, state):
+        cmd = req.WhichOneof('cmd')
+        state.server_tick += 10
+        if cmd == 'look':
+            state.camera.y = req.look.angles.yaw
+            state.camera.x = req.look.angles.pitch
+        elif cmd == 'goto':
+            state.position.CopyFrom(req.goto.target)
+        elif cmd == 'use' and req.use.target_mark == 5:
+            state.entity_snapshot.is_full_snapshot = False
+            del state.entity_snapshot.entities[:]
+            state.entity_snapshot.entities.append(
+                make_ent(
+                    5,
+                    1,
+                    cls='prop_button',
+                    name='drop_btn',
+                    pos=(128.0, 0.0, 32.0),
+                    mark=5,
+                    fields={'m_nSequence': 3},
+                )
+            )
+        elif cmd == 'wait':
+            state.entity_snapshot.is_full_snapshot = False
+            del state.entity_snapshot.entities[:]
+            state.entity_snapshot.entities.append(
+                make_ent(
+                    6,
+                    1,
+                    cls='prop_weighted_cube',
+                    name='dropped_cube',
+                    pos=(192.0, 0.0, 0.0),
+                    mark=6,
+                    fields={'m_nCubeType': 0},
+                )
+            )
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=10), state
+
+    transport.macro_handler = handler
+    bendy = Bendy(transport)
+    bendy.start_episode('ex1', auto_save_start=False)
+
+    script = """\
+for yaw in (0, 90, 180, -90):
+    bendy.look(yaw=yaw, pitch=0)
+    bendy.obs_ckpt(label=f'yaw_{yaw}')
+hit = bendy.raycast(yaw=bendy.me.yaw, pitch=35)
+print(f'pit: dist={hit.dist:.0f}u z={hit.pos[2]:.0f} portalable={hit.portalable}')
+if btns := bendy.entities.where(cls='prop_button'):
+    bendy.goto(btns[0].pos)
+    bendy.press(btns[0])
+    bendy.wait(120)
+    bendy.obs_ckpt('diff', frame=True, label='after_dropper')
+"""
+    report = run_turn(bendy, script)
+    assert report.stop_reason == 'COMPLETED'
+    assert report.returned_early is False
+    assert 'pit: dist=120u z=-64 portalable=True' in report.stdout
+    assert len(report.ckpts) == 5
+    assert 'after_dropper' == report.ckpts[-1].label
+    assert '+ entity [6] prop_weighted_cube' in report.ckpts[-1].text
+    # Script ended directly on obs_ckpt(frame=True), so no duplicate final frame.
+    assert report.final_frame_png is None
+    assert len(report.frames()) == 5
+
+
+def test_example_2_dual_role_laser_solve():
+    """Run dual-role reflector cube NumPy recipe through run_turn to SOLVED."""
+    btn_pos = (256.0, 100.0, 0.0)
+    recv_pos = (512.0, 100.0, 32.0)
+    cube_pos = (64.0, 0.0, 0.0)
+    door_pos = (512.0, 300.0, 0.0)
+
+    ents = [
+        make_ent(
+            1,
+            1,
+            cls='prop_floor_button',
+            name='btn_1',
+            pos=btn_pos,
+            mark=1,
+            fields={'m_bButtonState': False},
+        ),
+        make_ent(
+            2,
+            1,
+            cls='point_laser_target',
+            name='recv_1',
+            pos=recv_pos,
+            mark=2,
+            fields={'m_bPowered': False},
+        ),
+        make_ent(
+            3,
+            1,
+            cls='prop_weighted_cube',
+            name='ref_cube',
+            pos=cube_pos,
+            mark=3,
+            fields={'m_nCubeType': 2, 'm_bActivated': False},
+        ),
+        make_ent(
+            4,
+            1,
+            cls='prop_testchamber_door',
+            name='@exit_door',
+            pos=door_pos,
+            mark=4,
+        ),
+    ]
+    beam = make_beam(10, (0.0, 100.0, 32.0), (1.0, 0.0, 0.0), (600.0, 100.0, 32.0))
+    transport = MockTransport(make_state(tick=1, entities=ents, beams=[beam]))
+
+    def handler(req, state):
+        cmd = req.WhichOneof('cmd')
+        state.server_tick += 10
+        state.entity_snapshot.is_full_snapshot = False
+        del state.entity_snapshot.entities[:]
+        if cmd == 'goto':
+            state.position.CopyFrom(req.goto.target)
+        elif cmd == 'use' and req.use.expect_grab:
+            state.held_mark = req.use.target_mark
+        elif cmd == 'place':
+            assert req.place.has_yaw
+            assert req.place.yaw == pytest.approx(0.0, abs=1e-3)
+            state.held_mark = 0
+            state.entity_snapshot.entities.append(
+                make_ent(
+                    1,
+                    1,
+                    cls='prop_floor_button',
+                    name='btn_1',
+                    pos=btn_pos,
+                    mark=1,
+                    fields={'m_bButtonState': True},
+                )
+            )
+            state.entity_snapshot.entities.append(
+                make_ent(
+                    2,
+                    1,
+                    cls='point_laser_target',
+                    name='recv_1',
+                    pos=recv_pos,
+                    mark=2,
+                    fields={'m_bPowered': True},
+                )
+            )
+        elif cmd == 'wait':
+            state.chamber_complete = True
+            state.exit_signal_mask = 32
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=10), state
+
+    transport.macro_handler = handler
+    bendy = Bendy(transport)
+    bendy.start_episode('dual_role', auto_save_start=False)
+
+    script = """\
+import numpy as np
+
+em = bendy.beams[0]
+btn = bendy.entities.first(cls='prop_floor_button')
+recv = bendy.entities.first(cls='point_laser_target')
+cube = bendy.entities.first(cls='prop_weighted_cube', cube_type='reflective')
+door = bendy.entities.by_name('@exit_door')
+
+rel_xy = btn.pos[:2] - em.origin[:2]
+fwd_xy = em.forward[:2] / np.linalg.norm(em.forward[:2])
+assert np.linalg.norm(rel_xy - np.dot(rel_xy, fwd_xy) * fwd_xy) <= 24.0
+
+d = recv.pos - btn.pos
+yaw_deg = float(np.degrees(np.arctan2(d[1], d[0])))
+
+bendy.goto(cube.pos)
+bendy.grab(cube)
+bendy.goto(btn.pos)
+bendy.place(btn.pos, yaw=yaw_deg)
+bendy.obs_ckpt([btn, recv], frame=True, label='dual_role_check')
+assert bendy.entities[btn.mark].state['pressed']
+assert bendy.entities[recv.mark].state['powered']
+bendy.goto(door.pos)
+bendy.move('forward', ticks=60)
+bendy.wait(180)
+"""
+    report = run_turn(bendy, script)
+    assert report.stop_reason == 'SOLVED'
+    assert report.is_terminal is True
+    assert report.returned_early is True
+    assert report.stopped_at_line == 25
+    assert "'pressed': True" in report.ckpts[0].text
+    assert "'powered': True" in report.ckpts[0].text
+    assert report.final_frame_png is not None
+    assert 'SOLVED' in report.to_prompt_text()
+
+
+def test_example_3_rollback_and_portal_matrix(tmp_path):
+    """Run rollback and exact 4x4 portal linkage matrix M recipe via run_turn."""
+    s2 = make_panel(
+        2, (1, 0, 0), [(0, 1000, 0), (0, 1400, 0), (0, 1400, 400), (0, 1000, 400)]
+    )
+    t14 = make_ent(
+        14,
+        1,
+        cls='point_laser_target',
+        name='lasercatch42',
+        pos=(448, 1280, 288),
+        mark=14,
+    )
+    beam = make_beam(10, (832, -16, 146), (0, 1, 0), (832, 1280, 146))
+    saved = make_state(tick=50, entities=[t14], panels=[s2], beams=[beam])
+
+    transport = MockTransport(saved)
+    bendy = Bendy(transport, save_dir=tmp_path, max_rollbacks=5)
+    bendy.start_episode('azorae')
+    bendy.save('fizzler_off')
+
+    # Maps beam.endpoint -> (0,1248,288) and forward (0,1,0) -> (1,0,0),
+    # 32u offset in Y from target t14 at (448,1280,288).
+    rot = np.array(
+        [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    p_in = np.array([832.0, 1280.0, 146.0], dtype=np.float32)
+    p_out = np.array([0.0, 1248.0, 288.0], dtype=np.float32)
+    mat = np.eye(4, dtype=np.float32)
+    mat[:3, :3] = rot
+    mat[:3, 3] = p_out - rot @ p_in
+
+    def handler(req, state):
+        cmd = req.WhichOneof('cmd')
+        state.server_tick += 5
+        if cmd == 'shoot' and req.shoot.color == pb.BLUE:
+            state.blue_portal.CopyFrom(
+                pb.PortalInfo(
+                    active=True,
+                    linked=False,
+                    mouth_center=req.shoot.target,
+                    mouth_normal=make_vec(0, -1, 0),
+                )
+            )
+        elif cmd == 'shoot' and req.shoot.color == pb.ORANGE:
+            state.orange_portal.CopyFrom(
+                pb.PortalInfo(
+                    active=True,
+                    linked=True,
+                    mouth_center=req.shoot.target,
+                    mouth_normal=make_vec(1, 0, 0),
+                )
+            )
+            state.blue_portal.linked = True
+            del state.blue_portal.matrix_to_linked[:]
+            state.blue_portal.matrix_to_linked.extend(mat.flatten().tolist())
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=5), state
+
+    transport.macro_handler = handler
+
+    miss_line = (
+        "print(f'exited_beam_miss="
+        "{np.linalg.norm(np.cross(t14.pos - exit_origin, exit_dir)):.1f}u')"
+    )
+    script = (
+        'import numpy as np\n\n'
+        "bendy.load('fizzler_off')\n"
+        'bendy.goto(np.array([704.0, 860.0, 0.0]))\n'
+        'beam, s2, t14 = bendy.beams[0], bendy.panels[2], bendy.entities[14]\n'
+        "bendy.shoot('blue', beam.endpoint)\n"
+        "bendy.shoot('orange', np.array([s2.center[0], t14.pos[1] - 32.0, "
+        't14.pos[2]]))\n'
+        'M = bendy.portals.blue.M\n'
+        'exit_origin = (M @ np.append(beam.endpoint, 1.0))[:3]\n'
+        'exit_dir = M[:3, :3] @ beam.forward\n'
+        f'{miss_line}\n'
+        "bendy.obs_ckpt([t14, 'portals'], frame=True, label='exit_side_rig')\n"
+    )
+    report = run_turn(bendy, script)
+    assert report.stop_reason == 'COMPLETED'
+    assert 'exited_beam_miss=32.0u' in report.stdout
+    assert bendy.ledger.rollbacks_used == 1
+    assert 'portal.blue' in report.ckpts[0].text
+    assert 'lasercatch42' in report.ckpts[0].text
+    assert report.final_frame_png is None
+
+
+@pytest.mark.parametrize(
+    'evil_script',
+    [
+        'import os\nprint(os.getcwd())',
+        'import sys\nprint(sys.path)',
+        'import subprocess\nsubprocess.run(["ls"])',
+        'from os import path',
+        'from . import bendy',
+        'open("/etc/passwd")',
+        'eval("1 + 1")',
+        'exec("x = 1")',
+        '().__class__.__bases__[0].__subclasses__()',
+        'print(bendy._transport)',
+        '__import__("os")',
+        'getattr(bendy, "_transport")',
+    ],
+)
+def test_runner_sandbox_blocks_escapes(evil_script):
+    """Every unsafe import, builtin, dunder, and private-attribute escape fails."""
+    transport = MockTransport(make_state(tick=1))
+    bendy = Bendy(transport)
+    bendy.start_episode('m1', auto_save_start=False)
+
+    report = run_turn(bendy, evil_script)
+    assert report.stop_reason == 'SCRIPT_ERROR'
+    assert report.returned_early is True
+    assert report.stopped_at_line == 1
+    assert report.final_frame_png is not None
+
+
+def test_runner_allows_numpy_and_math_imports_and_catches_action_error():
+    """Safe imports work; caught ActionError resumes, uncaught reports line."""
+    transport = MockTransport(make_state(tick=1))
+
+    def handler(req, state):
+        if req.WhichOneof('cmd') == 'goto':
+            return pb.MacroResult(ok=False, code=pb.NO_ROUTE, detail='pit'), state
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=2), state
+
+    transport.macro_handler = handler
+    bendy = Bendy(transport)
+    bendy.start_episode('m1', auto_save_start=False)
+
+    # Caught ActionError lets script recover cleanly.
+    r1 = run_turn(
+        bendy,
+        (
+            'import numpy as np\n'
+            'from math import atan2, degrees\n'
+            'try:\n'
+            '    bendy.goto([10, 0, 0])\n'
+            'except ActionError as e:\n'
+            '    print(f"recovered:{e.code}:{degrees(atan2(1, 0)):.0f}")\n'
+            '    bendy.wait(2)\n'
+        ),
+    )
+    assert r1.stop_reason == 'COMPLETED'
+    assert 'recovered:NO_ROUTE:90' in r1.stdout
+    assert r1.final_frame_png is not None
+
+    # Uncaught ActionError reports exact line number in bendycode.
+    r2 = run_turn(bendy, 'x = 1\ny = 2\nbendy.goto([10, 0, 0])\n')
+    assert r2.stop_reason == 'ACTION_ERROR'
+    assert r2.stopped_at_line == 3
+    assert 'NO_ROUTE' in r2.error_detail
+
+
+def test_runner_abort_cannot_be_swallowed_even_by_bare_except():
+    """Both `except Exception:` and bare `except:` fail to suppress terminal aborts."""
+    transport = MockTransport(make_state(tick=1))
+
+    def solve_handler(req, state):
+        state.chamber_complete = True
+        state.exit_signal_mask = 32
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=1), state
+
+    transport.macro_handler = solve_handler
+    bendy = Bendy(transport)
+    bendy.start_episode('m1', auto_save_start=False)
+
+    r_bare = run_turn(
+        bendy,
+        ('try:\n    bendy.wait(1)\nexcept:\n    bendy.move("forward", 10)\n'),
+    )
+    assert r_bare.stop_reason == 'SOLVED'
+    assert r_bare.is_terminal is True
+    assert bendy.ledger.total_actions == 1
+
+    # give_up also terminates cleanly.
+    transport2 = MockTransport(make_state(tick=1))
+    bendy2 = Bendy(transport2)
+    bendy2.start_episode('m1', auto_save_start=False)
+    r_give = run_turn(bendy2, 'bendy.give_up("trapped")\n')
+    assert r_give.stop_reason == 'GIVE_UP'
+    assert r_give.error_detail == 'trapped'
+    assert r_give.is_terminal is True
+
+
+def test_runner_enforces_max_loads_per_script_and_zero_blind_turn(tmp_path):
+    """Enforce max_loads_per_script=1 and zero-blind-turn auto-frame logic."""
+    transport = MockTransport(make_state(tick=1))
+    bendy = Bendy(transport, save_dir=tmp_path, max_rollbacks=5)
+    bendy.start_episode('m1', auto_save_start=True)
+
+    # Two loads in one script must fail on the second load.
+    r_loads = run_turn(bendy, 'bendy.load("start")\nbendy.load("start")\n')
+    assert r_loads.stop_reason == 'ACTION_ERROR'
+    assert r_loads.stopped_at_line == 2
+    assert 'LOAD_LIMIT_PER_SCRIPT' in r_loads.error_detail
+    assert bendy.ledger.rollbacks_used == 1
+
+    # Stale frame (obs_ckpt followed by action) triggers final_frame_png auto-capture.
+    r_stale = run_turn(bendy, 'bendy.obs_ckpt(label="mid")\nbendy.wait(5)\n')
+    assert r_stale.stop_reason == 'COMPLETED'
+    assert r_stale.final_frame_png is not None
+    assert [lbl for lbl, _ in r_stale.frames()] == ['mid', 'final']
+
+    # Fresh frame (script ends on obs_ckpt(frame=True)) omits duplicate final frame.
+    r_fresh = run_turn(bendy, 'bendy.wait(5)\nbendy.obs_ckpt(label="end")\n')
+    assert r_fresh.stop_reason == 'COMPLETED'
+    assert r_fresh.final_frame_png is None
+    assert [lbl for lbl, _ in r_fresh.frames()] == ['end']
+
+
+class FakeChatBackend:
+    """Deterministic scripted ChatBackend recording every call for driver tests."""
+
+    def __init__(self, replies: list[ModelReply | str]):
+        """Queue ordered model replies."""
+        self._replies = list(replies)
+        self.received: list[tuple[str, list[tuple[str, bytes]], str | None]] = []
+
+    def send(
+        self,
+        text: str,
+        images: Any = (),
+        *,
+        system: str | None = None,
+    ) -> ModelReply | str:
+        """Record incoming user message and return the next queued reply."""
+        self.received.append((text, list(images), system))
+        return self._replies.pop(0)
+
+
+def test_driver_nudge_solve_and_jsonl_trajectory(tmp_path):
+    """Driver injects SKILL.md + PNG, nudges missing code, solves, and logs JSONL."""
+    transport = MockTransport(make_state(tick=1))
+
+    def handler(req, state):
+        state.server_tick += 5
+        if req.WhichOneof('cmd') == 'wait' and req.wait.ticks == 99:
+            state.chamber_complete = True
+            state.exit_signal_mask = 32
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=5), state
+
+    transport.macro_handler = handler
+    bendy = Bendy(transport, save_dir=tmp_path / 'saves')
+    backend = FakeChatBackend(
+        [
+            'Thinking out loud with no code block yet.',
+            ModelReply(
+                text='```bendycode\nbendy.look(90)\n```',
+                thinking='look around first',
+                usage={'input': 100, 'output': 20},
+            ),
+            '```bendycode\nbendy.wait(99)\n```',
+        ]
+    )
+
+    traj_path = tmp_path / 'run.trajectory'
+    result = run_episode(
+        bendy,
+        backend,
+        map_name='chamber_01',
+        max_turns=5,
+        trajectory_path=traj_path,
+        embed_frames_b64=True,
+    )
+    assert result.stop_reason == 'SOLVED'
+    assert result.turns == 2
+    assert result.ledger.total_turns == 2
+    assert result.ledger.total_actions == 2
+
+    # First backend call carried SKILL.md system prompt and initial PNG frame.
+    init_text, init_imgs, sys_prompt = backend.received[0]
+    assert sys_prompt is not None and 'name: bendy' in sys_prompt
+    assert 'Episode started' in init_text
+    assert len(init_imgs) == 1 and init_imgs[0][0] == 'initial'
+
+    # Second call was a nudge after the missing bendycode reply.
+    assert 'No ```bendycode``` block' in backend.received[1][0]
+
+    # Third call fed TurnReport + final PNG frame back to the model.
+    assert 'Turn 1 | stop=COMPLETED' in backend.received[2][0]
+    assert len(backend.received[2][1]) == 1
+
+    # Verify JSONL trajectory log structure.
+    records = [
+        json.loads(line) for line in traj_path.read_text(encoding='utf-8').splitlines()
+    ]
+    types = [r['type'] for r in records]
+    assert types == ['header', 'nudge', 'turn', 'turn', 'summary']
+    assert records[0]['map_name'] == 'chamber_01'
+    assert records[2]['thinking'] == 'look around first'
+    assert records[2]['final_frame_b64']
+    assert records[-1]['stop_reason'] == 'SOLVED'
+
+
+def test_driver_no_code_and_turn_limit(tmp_path):
+    """Driver stops cleanly on NO_CODE after nudges and TURN_LIMIT on budget."""
+    t1 = MockTransport(make_state(tick=1))
+    b1 = Bendy(t1)
+    backend_no_code = FakeChatBackend(['no code 1', 'still no code', 'nope'])
+    res1 = run_episode(
+        b1, backend_no_code, max_turns=5, max_nudges_per_turn=2, skill_prompt='test'
+    )
+    assert res1.stop_reason == 'NO_CODE'
+    assert res1.turns == 0
+
+    t2 = MockTransport(make_state(tick=1))
+    b2 = Bendy(t2)
+    backend_cap = FakeChatBackend(
+        ['```bendycode\nbendy.wait(1)\n```', '```bendycode\nbendy.wait(1)\n```']
+    )
+    res2 = run_episode(b2, backend_cap, max_turns=2, skill_prompt='test')
+    assert res2.stop_reason == 'TURN_LIMIT'
+    assert res2.turns == 2
+
+
+def test_portable_skill_md_and_claude_symlink():
+    """Verify SKILL.md content and .claude/skills/bendy relative symlink."""
+    repo_root = Path(__file__).resolve().parents[2]
+    skill_md = repo_root / '.agents' / 'skills' / 'bendy' / 'SKILL.md'
+    symlink = repo_root / '.claude' / 'skills' / 'bendy'
+
+    assert skill_md == DEFAULT_SKILL_PATH
+    assert skill_md.is_file()
+    assert symlink.is_symlink()
+    assert os.readlink(symlink) == '../../.agents/skills/bendy'
+    assert (symlink / 'SKILL.md').resolve() == skill_md.resolve()
+
+    text = load_skill_prompt()
+    assert text.startswith('---\nname: bendy\n')
+    assert 'obs_ckpt' in text
+    assert 'out_of_fov' in text
+    assert 'np.arctan2' in text
+    assert 'M @ np.append' in text
+    assert 'M[:3, :3]' in text

@@ -437,6 +437,25 @@ class Bendy:
             and self._last_frame_action_seq == self._action_seq
         )
 
+    @property
+    def turn_trace(self) -> tuple[ActionRecord, ...]:
+        """Recorded action trace for the current turn."""
+        return tuple(self._turn_trace)
+
+    @property
+    def turn_ckpts(self) -> tuple[ObsCkpt, ...]:
+        """Recorded obs_ckpt entries for the current turn."""
+        return tuple(self._turn_ckpts)
+
+    @property
+    def terminal_abort(self) -> _HarnessAbort | None:
+        """Latched terminal abort signal if one fired."""
+        return self._terminal_abort
+
+    def scene_summary(self) -> str:
+        """Return a compact textual summary of the current world snapshot."""
+        return self._format_scene_summary()
+
     def _abort(self, stop_reason: str, detail: str = '') -> NoReturn:
         """Record and raise an uncatchable _HarnessAbort."""
         exc = _HarnessAbort(stop_reason, detail)
@@ -444,7 +463,9 @@ class Bendy:
         raise exc
 
     def _check_budget(self) -> None:
-        """Abort if action or tick budgets have been exhausted."""
+        """Abort if a terminal abort already fired or action/tick budgets ran out."""
+        if self._terminal_abort is not None:
+            raise self._terminal_abort
         if (
             self._ledger.max_actions is not None
             and self._ledger.total_actions >= self._ledger.max_actions
@@ -704,6 +725,7 @@ class Bendy:
 
     def load(self, tag: str) -> WorldSnapshot:
         """Restore a .p2sav checkpoint, enforcing rollback and per-script caps."""
+        self._check_budget()
         clean_tag = _validate_tag(tag)
         if not self._save_dir:
             raise ActionError('NO_SAVE_DIR', 'savestates are not configured')
