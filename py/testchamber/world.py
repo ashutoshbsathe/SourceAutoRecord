@@ -1,0 +1,788 @@
+"""Immutable NumPy world model, delta-snapshot merger, and semantic diff."""
+
+from collections.abc import Iterator
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from p2harness import harness_pb2
+
+_CUBE_TYPES = {
+    0: 'standard',
+    1: 'companion',
+    2: 'reflective',
+    3: 'sphere',
+    4: 'antique',
+}
+
+_OFF_MAP_DOOR_KEYWORDS = ('airlock', 'elevator')
+_DEFAULT_OFF_MAP_DIST = 2500.0
+_OFF_MAP_DOOR_DIST = 1500.0
+_PANEL_BBOX_PAD = 1024.0
+
+
+def _vec3(v: harness_pb2.Vector3) -> np.ndarray:
+    """Convert a protobuf Vector3 into a read-only float32 (3,) array."""
+    arr = np.array((v.x, v.y, v.z), dtype=np.float32)
+    arr.setflags(write=False)
+    return arr
+
+
+def _field_value(field: harness_pb2.EntityField) -> Any:
+    """Extract the active oneof value from an EntityField, or None if unset."""
+    which = field.WhichOneof('value')
+    if not which:
+        return None
+    val = getattr(field, which)
+    if which == 'vec3_val':
+        return _vec3(val)
+    return val
+
+
+def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
+    """Decode class-specific semantic status fields from merged entity fields."""
+    if class_name == 'prop_weighted_cube':
+        return {
+            'cube_type': _CUBE_TYPES.get(fields.get('m_nCubeType'), 'standard'),
+            'on_button': bool(fields.get('m_bActivated', False)),
+        }
+    if class_name == 'point_laser_target':
+        return {'powered': bool(fields.get('m_bPowered', False))}
+    if class_name == 'trigger_portal_cleanser':
+        return {'active': not bool(fields.get('m_bDisabled', False))}
+    if class_name == 'prop_button':
+        return {'pressed': fields.get('m_nSequence') == 3}
+    if 'button' in class_name:
+        return {'pressed': bool(fields.get('m_bButtonState', False))}
+    if 'door' in class_name:
+        return {}
+    if class_name == 'env_portal_laser' and 'm_bLaserOn' in fields:
+        return {'on': bool(fields['m_bLaserOn'])}
+    return {}
+
+
+def _panel_kind(normal: np.ndarray) -> str:
+    """Classify a surface normal into floor, ceiling, wall, or angled."""
+    nz = float(normal[2])
+    if nz > 0.9:
+        return 'floor'
+    if nz < -0.9:
+        return 'ceiling'
+    if abs(nz) < 0.1:
+        return 'wall'
+    return 'angled'
+
+
+def _plane_axes(normal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Compute an orthonormal (u, v) basis on a plane with the given normal."""
+    n = normal.astype(np.float64)
+    norm = np.linalg.norm(n)
+    if norm < 1e-6:
+        return np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    n = n / norm
+    up = np.array([0.0, 0.0, 1.0]) if abs(n[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    u = np.cross(n, up)
+    u /= np.linalg.norm(u)
+    v = np.cross(n, u)
+    v /= np.linalg.norm(v)
+    return u, v
+
+
+def _panel_corners(sm: harness_pb2.SurfaceMark, normal: np.ndarray) -> np.ndarray:
+    """Build read-only (4, 3) float32 corners from a SurfaceMark."""
+    if len(sm.corners) == 4:
+        arr = np.array(
+            [(c.x, c.y, c.z) for c in sm.corners],
+            dtype=np.float32,
+        )
+        arr.setflags(write=False)
+        return arr
+
+    # Fallback for snapshots without explicit corners: project AABB onto plane.
+    u, v = _plane_axes(normal)
+    mins = np.array((sm.mins.x, sm.mins.y, sm.mins.z), dtype=np.float64)
+    maxs = np.array((sm.maxs.x, sm.maxs.y, sm.maxs.z), dtype=np.float64)
+    center = np.array((sm.center.x, sm.center.y, sm.center.z), dtype=np.float64)
+    n = normal.astype(np.float64)
+    n_norm = np.linalg.norm(n)
+    if n_norm > 1e-6:
+        n = n / n_norm
+    dist = float(np.dot(center, n))
+    box_pts = np.array(
+        [
+            [
+                mins[0] if (i & 1) == 0 else maxs[0],
+                mins[1] if (i & 2) == 0 else maxs[1],
+                mins[2] if (i & 4) == 0 else maxs[2],
+            ]
+            for i in range(8)
+        ],
+        dtype=np.float64,
+    )
+    us = box_pts @ u
+    vs = box_pts @ v
+    umin, umax = float(us.min()), float(us.max())
+    vmin, vmax = float(vs.min()), float(vs.max())
+    arr = np.array(
+        [
+            umin * u + vmin * v + dist * n,
+            umax * u + vmin * v + dist * n,
+            umax * u + vmax * v + dist * n,
+            umin * u + vmax * v + dist * n,
+        ],
+        dtype=np.float32,
+    )
+    arr.setflags(write=False)
+    return arr
+
+
+@dataclass(frozen=True)
+class PhysicsConstants:
+    """Engine movement and sensing constants from InitialHandshake."""
+
+    tickrate: float = 60.0
+    gravity: float = 600.0
+    walk_speed: float = 175.0
+    jump_speed: float = 158.75
+    player_eye_z: float = 64.0
+    grab_range: float = 96.0
+
+    @classmethod
+    def from_proto(cls, pb: harness_pb2.PhysicsConstants | None) -> 'PhysicsConstants':
+        """Construct constants from protobuf, falling back to defaults if unset."""
+        defaults = cls()
+        if pb is None:
+            return defaults
+        return cls(
+            tickrate=pb.tickrate or defaults.tickrate,
+            gravity=pb.gravity or defaults.gravity,
+            walk_speed=pb.walk_speed or defaults.walk_speed,
+            jump_speed=pb.jump_speed or defaults.jump_speed,
+            player_eye_z=pb.player_eye_z or defaults.player_eye_z,
+            grab_range=pb.grab_range or defaults.grab_range,
+        )
+
+
+@dataclass(frozen=True)
+class PlayerView:
+    """Snapshot of Bendy's pose, velocity, health, and held entity."""
+
+    pos: np.ndarray
+    eye_pos: np.ndarray
+    vel: np.ndarray
+    yaw: float
+    pitch: float
+    health: int
+    crouching: bool
+    held_mark: int | None
+
+
+@dataclass(frozen=True)
+class Entity:
+    """Snapshot of one marked puzzle entity."""
+
+    mark: int
+    cls: str
+    name: str
+    pos: np.ndarray
+    angles: np.ndarray
+    vel: np.ndarray
+    obb_mins: np.ndarray
+    obb_maxs: np.ndarray
+    visible: bool
+    seen: bool
+    state: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Panel:
+    """Snapshot of one portalable surface quad."""
+
+    id: int
+    kind: str
+    normal: np.ndarray
+    corners: np.ndarray
+    center: np.ndarray
+    visible: bool
+    seen: bool
+
+    def uv(self, u: float, v: float) -> np.ndarray:
+        """Return the 3D world point on the quad at bilinear coordinates (u, v)."""
+        c0, c1, c2, c3 = self.corners
+        bot = c0 + np.float32(u) * (c1 - c0)
+        top = c3 + np.float32(u) * (c2 - c3)
+        return (bot + np.float32(v) * (top - bot)).astype(np.float32)
+
+    def world_to_uv(self, pt: np.ndarray | Sequence[float]) -> tuple[float, float]:
+        """Project a 3D world point onto this quad's (u, v) coordinates."""
+        p = np.asarray(pt, dtype=np.float64)
+        c0, c1, c2, c3 = self.corners.astype(np.float64)
+        du = c1 - c0
+        dv = c3 - c0
+        if np.linalg.norm(du) < 1e-6 or np.linalg.norm(dv) < 1e-6:
+            return (0.5, 0.5)
+
+        basis = np.column_stack((du, dv))
+        uv_sol, *_ = np.linalg.lstsq(basis, p - c0, rcond=None)
+        u, v = float(uv_sol[0]), float(uv_sol[1])
+
+        # Refine for non-parallelogram quads via Gauss-Newton on the bilinear map.
+        twist = c0 - c1 + c2 - c3
+        if np.linalg.norm(twist) > 1e-4:
+            for _ in range(4):
+                q = (1.0 - v) * ((1.0 - u) * c0 + u * c1) + v * (
+                    (1.0 - u) * c3 + u * c2
+                )
+                dq_du = (1.0 - v) * (c1 - c0) + v * (c2 - c3)
+                dq_dv = (1.0 - u) * (c3 - c0) + u * (c2 - c1)
+                jac = np.column_stack((dq_du, dq_dv))
+                delta, *_ = np.linalg.lstsq(jac, p - q, rcond=None)
+                u += float(delta[0])
+                v += float(delta[1])
+                if float(np.linalg.norm(delta)) < 1e-7:
+                    break
+        return (u, v)
+
+
+@dataclass(frozen=True)
+class Portal:
+    """Snapshot of one portal slot (blue or orange)."""
+
+    active: bool
+    linked: bool
+    center: np.ndarray
+    normal: np.ndarray
+    M: np.ndarray | None
+
+
+@dataclass(frozen=True)
+class PortalsView:
+    """Pair of blue and orange portal snapshots."""
+
+    blue: Portal
+    orange: Portal
+
+    def __getitem__(self, color: str) -> Portal:
+        """Index portal by color name ('blue' or 'orange')."""
+        key = color.lower()
+        if key == 'blue':
+            return self.blue
+        if key == 'orange':
+            return self.orange
+        raise KeyError(color)
+
+
+@dataclass(frozen=True)
+class Beam:
+    """Snapshot of one active laser beam segment."""
+
+    emitter_mark: int
+    origin: np.ndarray
+    forward: np.ndarray
+    endpoint: np.ndarray
+    visible: bool
+    seen: bool
+
+    @property
+    def length(self) -> float:
+        """Return Euclidean length of the beam segment in world units."""
+        return float(np.linalg.norm(self.endpoint - self.origin))
+
+    def at(self, t: float) -> np.ndarray:
+        """Return parametric point origin + t * (endpoint - origin) for t in [0, 1]."""
+        return (self.origin + np.float32(t) * (self.endpoint - self.origin)).astype(
+            np.float32
+        )
+
+
+@dataclass(frozen=True)
+class RaycastHit:
+    """Result of a camera-FOV-gated raycast."""
+
+    hit: bool
+    pos: np.ndarray
+    normal: np.ndarray
+    dist: float
+    portalable: bool
+    hit_mark: int | None
+    out_of_fov: bool
+
+    @classmethod
+    def from_proto(cls, resp: harness_pb2.RaycastResponse) -> 'RaycastHit':
+        """Construct a RaycastHit from a protobuf RaycastResponse."""
+        return cls(
+            hit=bool(resp.hit),
+            pos=_vec3(resp.pos),
+            normal=_vec3(resp.normal),
+            dist=float(resp.dist),
+            portalable=bool(resp.portalable),
+            hit_mark=resp.hit_mark or None,
+            out_of_fov=bool(resp.out_of_fov),
+        )
+
+
+class EntityCollection:
+    """Read-only indexed collection of marked entities sorted by mark."""
+
+    def __init__(self, entities: Sequence[Entity] = ()):
+        """Build an entity collection sorted by ascending mark."""
+        ordered = tuple(sorted(entities, key=lambda e: e.mark))
+        self._items = ordered
+        self._by_mark = {e.mark: e for e in ordered}
+
+    def __getitem__(self, mark: int) -> Entity:
+        """Return entity with the given integer mark, or raise KeyError."""
+        return self._by_mark[mark]
+
+    def __contains__(self, item: object) -> bool:
+        """Check membership by integer mark or Entity instance."""
+        if isinstance(item, Entity):
+            return item.mark in self._by_mark
+        return item in self._by_mark
+
+    def __iter__(self) -> Iterator[Entity]:
+        """Iterate over entities in ascending mark order."""
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        """Return number of entities."""
+        return len(self._items)
+
+    def get(self, mark: int, default: Any = None) -> Any:
+        """Return entity by mark, or default if absent."""
+        return self._by_mark.get(mark, default)
+
+    def where(
+        self,
+        cls: str | None = None,
+        *,
+        visible: bool | None = None,
+        seen: bool | None = None,
+        name: str | None = None,
+        **state: Any,
+    ) -> list[Entity]:
+        """Filter entities by class, visibility, seen bit, name, and state keys."""
+        out: list[Entity] = []
+        for ent in self._items:
+            if cls is not None and ent.cls != cls:
+                continue
+            if visible is not None and ent.visible is not visible:
+                continue
+            if seen is not None and ent.seen is not seen:
+                continue
+            if name is not None and ent.name != name:
+                continue
+            if state and not all(
+                k in ent.state and ent.state[k] == v for k, v in state.items()
+            ):
+                continue
+            out.append(ent)
+        return out
+
+    def first(
+        self,
+        cls: str | None = None,
+        *,
+        visible: bool | None = None,
+        seen: bool | None = None,
+        name: str | None = None,
+        **state: Any,
+    ) -> Entity | None:
+        """Return the first entity matching the filters, or None."""
+        matches = self.where(cls, visible=visible, seen=seen, name=name, **state)
+        return matches[0] if matches else None
+
+    def by_name(self, name: str) -> Entity | None:
+        """Return the entity matching targetname (exact first, then substring)."""
+        for ent in self._items:
+            if ent.name == name:
+                return ent
+        for ent in self._items:
+            if name and name in ent.name:
+                return ent
+        return None
+
+    def __repr__(self) -> str:
+        """Return a concise collection representation."""
+        return f'EntityCollection({len(self._items)} entities)'
+
+
+class PanelCollection:
+    """Read-only indexed collection of portalable panels sorted by id."""
+
+    def __init__(self, panels: Sequence[Panel] = ()):
+        """Build a panel collection sorted by ascending panel id."""
+        ordered = tuple(sorted(panels, key=lambda p: p.id))
+        self._items = ordered
+        self._by_id = {p.id: p for p in ordered}
+
+    def __getitem__(self, panel_id: int) -> Panel:
+        """Return panel with the given integer id, or raise KeyError."""
+        return self._by_id[panel_id]
+
+    def __contains__(self, item: object) -> bool:
+        """Check membership by integer id or Panel instance."""
+        if isinstance(item, Panel):
+            return item.id in self._by_id
+        return item in self._by_id
+
+    def __iter__(self) -> Iterator[Panel]:
+        """Iterate over panels in ascending id order."""
+        return iter(self._items)
+
+    def __len__(self) -> int:
+        """Return number of panels."""
+        return len(self._items)
+
+    def get(self, panel_id: int, default: Any = None) -> Any:
+        """Return panel by id, or default if absent."""
+        return self._by_id.get(panel_id, default)
+
+    def where(
+        self,
+        kind: str | None = None,
+        *,
+        visible: bool | None = None,
+        seen: bool | None = None,
+    ) -> list[Panel]:
+        """Filter panels by kind, visibility, and seen bit."""
+        out: list[Panel] = []
+        for panel in self._items:
+            if kind is not None and panel.kind != kind:
+                continue
+            if visible is not None and panel.visible is not visible:
+                continue
+            if seen is not None and panel.seen is not seen:
+                continue
+            out.append(panel)
+        return out
+
+    def first(
+        self,
+        kind: str | None = None,
+        *,
+        visible: bool | None = None,
+        seen: bool | None = None,
+    ) -> Panel | None:
+        """Return the first panel matching the filters, or None."""
+        matches = self.where(kind, visible=visible, seen=seen)
+        return matches[0] if matches else None
+
+    def __repr__(self) -> str:
+        """Return a concise collection representation."""
+        return f'PanelCollection({len(self._items)} panels)'
+
+
+@dataclass(frozen=True)
+class WorldSnapshot:
+    """Immutable snapshot of the entire parsed chamber state at one server tick."""
+
+    tick: int
+    me: PlayerView
+    entities: EntityCollection
+    panels: PanelCollection
+    portals: PortalsView
+    beams: tuple[Beam, ...]
+    solved: bool
+    exit_signal_mask: int
+
+
+def _portal_from_proto(pinfo: harness_pb2.PortalInfo) -> Portal:
+    """Build a Portal dataclass from protobuf PortalInfo."""
+    mat = None
+    if len(pinfo.matrix_to_linked) == 16:
+        mat = np.array(pinfo.matrix_to_linked, dtype=np.float32).reshape(4, 4)
+        mat.setflags(write=False)
+    return Portal(
+        active=bool(pinfo.active),
+        linked=bool(pinfo.linked),
+        center=_vec3(pinfo.mouth_center),
+        normal=_vec3(pinfo.mouth_normal),
+        M=mat,
+    )
+
+
+def _panel_bounds(panels: Sequence[Panel]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Return padded (mins, maxs) bounding box across all panels, or None."""
+    if not panels:
+        return None
+    pts = np.concatenate([p.corners for p in panels], axis=0)
+    return (
+        pts.min(axis=0) - _PANEL_BBOX_PAD,
+        pts.max(axis=0) + _PANEL_BBOX_PAD,
+    )
+
+
+def _is_off_map_distractor(
+    ent: Entity,
+    player_pos: np.ndarray,
+    held_mark: int | None,
+    panel_bbox: tuple[np.ndarray, np.ndarray] | None,
+    max_dist: float,
+) -> bool:
+    """Identify baked off-map elevator/airlock frames far outside the chamber."""
+    if ent.visible or ent.mark == held_mark:
+        return False
+    dist = float(np.linalg.norm(ent.pos - player_pos))
+    if ent.cls == 'prop_testchamber_door' and dist > _OFF_MAP_DOOR_DIST:
+        lower = ent.name.lower()
+        if any(kw in lower for kw in _OFF_MAP_DOOR_KEYWORDS):
+            return True
+    if dist <= max_dist:
+        return False
+    if panel_bbox is not None:
+        bmin, bmax = panel_bbox
+        in_chamber = bool(np.all(ent.pos >= bmin) and np.all(ent.pos <= bmax))
+        if in_chamber:
+            return False
+    return True
+
+
+def _fmt_xyz(vec: np.ndarray) -> str:
+    """Format a 3D vector compactly as (x,y,z)."""
+    return f'({vec[0]:.0f},{vec[1]:.0f},{vec[2]:.0f})'
+
+
+def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
+    """Produce a compact human-readable diff between two WorldSnapshots."""
+    if before is None:
+        return (
+            f'initial tick={after.tick} pos={_fmt_xyz(after.me.pos)} '
+            f'entities={len(after.entities)} panels={len(after.panels)}'
+        )
+
+    lines: list[str] = []
+    p_move = float(np.linalg.norm(after.me.pos - before.me.pos))
+    if p_move > 4.0:
+        lines.append(
+            f'player moved {_fmt_xyz(before.me.pos)} -> {_fmt_xyz(after.me.pos)} '
+            f'({p_move:.0f}u)'
+        )
+    if before.me.held_mark != after.me.held_mark:
+        lines.append(f'held: {before.me.held_mark} -> {after.me.held_mark}')
+    if before.me.health != after.me.health:
+        lines.append(f'health: {before.me.health} -> {after.me.health}')
+
+    before_marks = {e.mark: e for e in before.entities}
+    after_marks = {e.mark: e for e in after.entities}
+
+    for mark in sorted(after_marks.keys() - before_marks.keys()):
+        e = after_marks[mark]
+        tag = f' "{e.name}"' if e.name else ''
+        lines.append(f'+ entity [{mark}] {e.cls}{tag} @{_fmt_xyz(e.pos)} {e.state}')
+
+    for mark in sorted(before_marks.keys() - after_marks.keys()):
+        e = before_marks[mark]
+        lines.append(f'- entity [{mark}] {e.cls}')
+
+    for mark in sorted(before_marks.keys() & after_marks.keys()):
+        b, a = before_marks[mark], after_marks[mark]
+        if b.state != a.state:
+            changed = {
+                k: (b.state.get(k), a.state.get(k))
+                for k in sorted(set(b.state) | set(a.state))
+                if b.state.get(k) != a.state.get(k)
+            }
+            changes = ', '.join(f'{k}: {ov}->{nv}' for k, (ov, nv) in changed.items())
+            lines.append(f'~ [{mark}] {a.cls}: {changes}')
+        delta = float(np.linalg.norm(a.pos - b.pos))
+        if delta > 8.0:
+            lines.append(
+                f'~ [{mark}] {a.cls} moved {_fmt_xyz(b.pos)} -> {_fmt_xyz(a.pos)}'
+            )
+        if not b.seen and a.seen:
+            lines.append(f'~ [{mark}] {a.cls} newly seen')
+
+    newly_seen_panels = [
+        p.id
+        for p in after.panels
+        if p.seen and (before.panels.get(p.id) is None or not before.panels[p.id].seen)
+    ]
+    if newly_seen_panels:
+        lines.append(f'panels newly seen: {newly_seen_panels}')
+
+    for color in ('blue', 'orange'):
+        bp = before.portals[color]
+        ap = after.portals[color]
+        if bp.active != ap.active or bp.linked != ap.linked:
+            lines.append(
+                f'portal.{color}: active={ap.active} linked={ap.linked} '
+                f'@{_fmt_xyz(ap.center)}'
+            )
+        elif ap.active and float(np.linalg.norm(ap.center - bp.center)) > 4.0:
+            lines.append(
+                f'portal.{color} moved {_fmt_xyz(bp.center)} -> {_fmt_xyz(ap.center)}'
+            )
+
+    b_beams = {b.emitter_mark: b for b in before.beams}
+    a_beams = {b.emitter_mark: b for b in after.beams}
+    for em in sorted(a_beams.keys() - b_beams.keys()):
+        b = a_beams[em]
+        lines.append(f'+ beam[{em}] -> {_fmt_xyz(b.endpoint)} ({b.length:.0f}u)')
+    for em in sorted(b_beams.keys() - a_beams.keys()):
+        lines.append(f'- beam[{em}]')
+    for em in sorted(b_beams.keys() & a_beams.keys()):
+        bb, ab = b_beams[em], a_beams[em]
+        if float(np.linalg.norm(ab.endpoint - bb.endpoint)) > 8.0:
+            lines.append(
+                f'~ beam[{em}] endpoint {_fmt_xyz(bb.endpoint)} -> '
+                f'{_fmt_xyz(ab.endpoint)}'
+            )
+
+    if not before.solved and after.solved:
+        lines.append('SOLVED!')
+
+    return '\n'.join(lines) if lines else '(no state change)'
+
+
+class WorldView:
+    """Running delta-snapshot merger producing immutable WorldSnapshots."""
+
+    def __init__(self, *, off_map_dist: float = _DEFAULT_OFF_MAP_DIST):
+        """Initialize an empty WorldView with configurable off-map cull radius."""
+        self._off_map_dist = float(off_map_dist)
+        self._ents: dict[int, dict[str, Any]] = {}
+        self._snapshot: WorldSnapshot | None = None
+
+    @property
+    def snapshot(self) -> WorldSnapshot | None:
+        """Return the latest merged immutable WorldSnapshot, if any."""
+        return self._snapshot
+
+    def reset(self) -> None:
+        """Clear accumulated delta state (e.g. across map reset or load)."""
+        self._ents.clear()
+        self._snapshot = None
+
+    def observe(
+        self,
+        state: harness_pb2.GameState,
+        physics: PhysicsConstants | None = None,
+    ) -> WorldSnapshot:
+        """Merge a full or delta GameState and return an immutable WorldSnapshot."""
+        snap = state.entity_snapshot
+        if snap.is_full_snapshot:
+            self._ents.clear()
+
+        for ent_pb in snap.entities:
+            if ent_pb.deleted:
+                rec = self._ents.get(ent_pb.entity_index)
+                if rec is not None and rec['serial'] == ent_pb.serial_number:
+                    del self._ents[ent_pb.entity_index]
+                continue
+
+            rec = self._ents.get(ent_pb.entity_index)
+            if rec is None or rec['serial'] != ent_pb.serial_number:
+                rec = {'serial': ent_pb.serial_number, 'fields': {}, 'seen': False}
+                self._ents[ent_pb.entity_index] = rec
+
+            rec['mark'] = ent_pb.mark
+            rec['cls'] = ent_pb.class_name
+            rec['name'] = ent_pb.target_name
+            rec['pos'] = _vec3(ent_pb.position)
+            rec['angles'] = _vec3(ent_pb.angles)
+            rec['vel'] = _vec3(ent_pb.velocity)
+            rec['obb_mins'] = _vec3(ent_pb.obb_mins)
+            rec['obb_maxs'] = _vec3(ent_pb.obb_maxs)
+            rec['visible'] = bool(ent_pb.visible)
+            rec['seen'] = bool(rec['seen'] or ent_pb.seen)
+            for field in ent_pb.fields:
+                rec['fields'][field.name] = _field_value(field)
+
+        player_pos = _vec3(state.position)
+        eye_z = physics.player_eye_z if physics is not None else 64.0
+        if state.HasField('eye_pos'):
+            eye_pos = _vec3(state.eye_pos)
+        else:
+            offset_z = 28.0 if state.is_crouching else eye_z
+            eye_arr = np.array(
+                (player_pos[0], player_pos[1], player_pos[2] + offset_z),
+                dtype=np.float32,
+            )
+            eye_arr.setflags(write=False)
+            eye_pos = eye_arr
+
+        held_mark = state.held_mark or None
+        me = PlayerView(
+            pos=player_pos,
+            eye_pos=eye_pos,
+            vel=_vec3(state.velocity),
+            yaw=float(state.camera.y),
+            pitch=float(state.camera.x),
+            health=int(state.health),
+            crouching=bool(state.is_crouching),
+            held_mark=held_mark,
+        )
+
+        panels: list[Panel] = []
+        for sm in state.surface_marks:
+            normal = _vec3(sm.plane_normal)
+            corners = _panel_corners(sm, normal)
+            panels.append(
+                Panel(
+                    id=int(sm.mark),
+                    kind=_panel_kind(normal),
+                    normal=normal,
+                    corners=corners,
+                    center=_vec3(sm.center),
+                    visible=bool(sm.visible),
+                    seen=bool(sm.seen),
+                )
+            )
+        panel_col = PanelCollection(panels)
+        panel_bbox = _panel_bounds(panels)
+
+        entities: list[Entity] = []
+        for rec in self._ents.values():
+            mark = rec.get('mark', 0)
+            if mark <= 0:
+                continue
+            ent = Entity(
+                mark=int(mark),
+                cls=rec['cls'],
+                name=rec['name'],
+                pos=rec['pos'],
+                angles=rec['angles'],
+                vel=rec['vel'],
+                obb_mins=rec['obb_mins'],
+                obb_maxs=rec['obb_maxs'],
+                visible=rec['visible'],
+                seen=rec['seen'],
+                state=_project_state(rec['cls'], rec['fields']),
+            )
+            if _is_off_map_distractor(
+                ent, player_pos, held_mark, panel_bbox, self._off_map_dist
+            ):
+                continue
+            entities.append(ent)
+
+        portals = PortalsView(
+            blue=_portal_from_proto(state.blue_portal),
+            orange=_portal_from_proto(state.orange_portal),
+        )
+
+        beams = tuple(
+            Beam(
+                emitter_mark=int(b.emitter_mark),
+                origin=_vec3(b.origin),
+                forward=_vec3(b.forward),
+                endpoint=_vec3(b.endpoint),
+                visible=bool(b.visible),
+                seen=bool(b.seen),
+            )
+            for b in state.beams
+        )
+
+        world_snap = WorldSnapshot(
+            tick=int(state.server_tick),
+            me=me,
+            entities=EntityCollection(entities),
+            panels=panel_col,
+            portals=portals,
+            beams=beams,
+            solved=bool(state.chamber_complete),
+            exit_signal_mask=int(state.exit_signal_mask),
+        )
+        self._snapshot = world_snap
+        return world_snap
