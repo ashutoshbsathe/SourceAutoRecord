@@ -16,11 +16,13 @@
 #include "Features/Tas/TasScript.hpp"
 #include "HdemReader.hpp"
 #include "HdemRecorder.hpp"
+#include "MarkTable.hpp"
 #include "Modules/Client.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/FileSystem.hpp"
 #include "Modules/Server.hpp"
+#include "PuzzleAnnotate.hpp"
 #include "RolloutRecorder.hpp"
 #include "SAR.hpp"
 #include "Scheduler.hpp"
@@ -216,6 +218,11 @@ void Harness::StopServer() {
     this->tickCV.notify_all();
   }
   {
+    std::lock_guard<std::mutex> lock(this->restoreMutex);
+    this->hasPendingRestore = false;
+    this->pendingRestore.Clear();
+  }
+  {
     std::lock_guard<std::mutex> lock(this->resetMutex);
     this->resetCV.notify_all();
   }
@@ -239,18 +246,45 @@ void Harness::StopServer() {
 // ================================================================
 
 ON_EVENT(SESSION_START) {
-  if (harness && harness->entitySnapshotter) {
-    harness->entitySnapshotter->DiscoverSchema();
+  bool restoring = false;
+  portal2_harness::HarnessSaveState restoreState;
+  if (harness) {
+    std::lock_guard<std::mutex> lock(harness->restoreMutex);
+    if (harness->hasPendingRestore) {
+      restoring = true;
+      restoreState = std::move(harness->pendingRestore);
+      harness->pendingRestore.Clear();
+      harness->hasPendingRestore = false;
+    }
   }
+
+  if (restoring) {
+    if (harness->entitySnapshotter) {
+      delete harness->entitySnapshotter;
+      harness->entitySnapshotter = new EntitySnapshotter();
+      harness->entitySnapshotter->DiscoverSchema();
+    }
+    markTable.Restore(restoreState.mark_table());
+    SeenTracker::Restore(restoreState.seen_state());
+  } else {
+    if (harness && harness->entitySnapshotter) {
+      harness->entitySnapshotter->DiscoverSchema();
+    }
+    markTable.Clear();
+    SeenTracker::Clear();
+  }
+
   if (!harness || !harness->IsEnabled() || harness->isRecordingRollout) return;
 
+  int warmupTicks =
+      restoring ? Harness::LOAD_WARMUP_TICKS : HARNESS_WARMUP_TICKS;
   console->Print(
       "Harness: Session started, activating TasPlayer and starting %d warmup "
       "ticks...\n",
-      HARNESS_WARMUP_TICKS);
+      warmupTicks);
 
   ActivateHarnessTasPlayer();
-  harness->warmupTicksRemaining = HARNESS_WARMUP_TICKS;
+  harness->warmupTicksRemaining = warmupTicks;
   harness->harnessControlActive = false;
 }
 

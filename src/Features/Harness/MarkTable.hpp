@@ -8,6 +8,10 @@
 
 #include "Utils/SDK/Math.hpp"
 
+namespace portal2_harness {
+class MarkTableState;
+}
+
 // Assigns a stable integer "mark" to each puzzle entity. Once seen, an entity
 // keeps its mark for the rest of the episode even as others spawn/despawn, so
 // dynamic chambers (e.g. cube droppers) never renumber existing marks mid-run.
@@ -43,6 +47,9 @@ class MarkTable {
   std::pair<int, uint16_t> GetEntityFromMark(int mark);
 
   void Clear();
+
+  void Serialize(portal2_harness::MarkTableState* out);
+  void Restore(const portal2_harness::MarkTableState& in);
 
  private:
   // key = index << 16 | serial. `assigned` holds every key's mark for the whole
