@@ -1,19 +1,18 @@
-import grpc
+"""Python gRPC client for the Portal 2 SAR Harness."""
+
 import queue
 import threading
-from multiprocessing import shared_memory, resource_tracker
+from multiprocessing import resource_tracker
+from multiprocessing import shared_memory
+
+import grpc
 import numpy as np
 
 from . import harness_pb2
 from . import harness_pb2_grpc
 
-# Verbs whose server-side march can run hundreds of ticks need a client timeout
-# well above the AgentLoop default; every other verb resolves quickly.
-_SLOW_VERBS = frozenset({'go_to', 'interact', 'move'})
+_SLOW_CMDS = frozenset({'goto', 'move', 'traverse'})
 
-# Keepalive keeps a long-idle stream warm through minutes of client think-time
-# between macros; the server tolerates the pings (Harness.cpp). The ack timeout
-# is generous so a slow macro is never mistaken for a dead connection.
 _CHANNEL_OPTIONS = [
     ('grpc.keepalive_time_ms', 60000),
     ('grpc.keepalive_timeout_ms', 150000),
@@ -22,18 +21,16 @@ _CHANNEL_OPTIONS = [
 ]
 
 
-def macro_timeout(verb: str) -> float:
-    """A client timeout comfortably above a verb's server-side tick budget."""
-    return 120.0 if verb in _SLOW_VERBS else 30.0
+def macro_timeout(cmd: str | None) -> float:
+    """Return a client timeout above the command's server-side tick budget."""
+    return 120.0 if cmd in _SLOW_CMDS else 30.0
 
 
 class P2Harness:
-    """
-    A unified Pythonic interface for controlling Portal 2 via the SAR gRPC Harness.
-    Wraps all RPCs and provides a high-performance Thread+Queue based AgentLoop.
-    """
+    """Python interface for controlling Portal 2 via the SAR gRPC Harness."""
 
     def __init__(self, address: str = 'localhost:50051'):
+        """Initialize the gRPC channel and stub for the given server address."""
         self.address = address
         self.channel = grpc.insecure_channel(self.address, options=_CHANNEL_OPTIONS)
         self.stub = harness_pb2_grpc.Portal2HarnessStub(self.channel)
@@ -41,7 +38,6 @@ class P2Harness:
         self.shm_width = 0
         self.shm_height = 0
 
-        # AgentLoop threading components
         self._action_queue = None
         self._response_queue = None
         self._stream_thread = None
@@ -50,7 +46,7 @@ class P2Harness:
     def handshake(
         self, client_version: str = 'P2Harness Python', client_id: str = 'p2harness'
     ) -> harness_pb2.HandshakeResponse:
-        """Perform InitialHandshake and map the shared memory framebuffer if available."""
+        """Perform InitialHandshake and map the shared memory framebuffer."""
         req = harness_pb2.HandshakeRequest(
             client_version=client_version, client_id=client_id
         )
@@ -60,29 +56,57 @@ class P2Harness:
         self.shm_height = resp.shm_height
 
         if resp.shm_size > 0:
+            shm_name = resp.shm_name if resp.shm_name else 'portal2_harness_framebuffer'
             try:
-                # If an old shm object is lying around, close it
                 if self.shm is not None:
                     self.shm.close()
-                # Server tells us the SHM name; fall back to legacy name for old builds
-                shm_name = (
-                    resp.shm_name if resp.shm_name else 'portal2_harness_framebuffer'
-                )
                 self.shm = shared_memory.SharedMemory(name=shm_name)
-                # Unregister so the python resource tracker doesn't complain about leaks
-                # TODO(absathe): kinda suspect, wonder if this should be done during cleanup
                 resource_tracker.unregister(self.shm._name, 'shared_memory')
             except FileNotFoundError:
                 print(
-                    f"Warning: Server reported SHM size, but failed to open shared memory file '{shm_name}'."
+                    'Warning: Server reported SHM size, but failed to open '
+                    f"shared memory file '{shm_name}'."
                 )
                 self.shm = None
 
         return resp
 
-    def observe(self) -> harness_pb2.GameState:
-        """Call Observe RPC to get current state."""
-        return self.stub.Observe(harness_pb2.Empty())
+    def observe(self, copy_pixels: bool = False) -> harness_pb2.GameState:
+        """Call Observe RPC to fetch the current game state."""
+        return self.stub.Observe(
+            harness_pb2.ObserveRequest(copy_pixels_to_shm=copy_pixels)
+        )
+
+    def raycast(
+        self, yaw: float, pitch: float, timeout: float = 10.0
+    ) -> harness_pb2.RaycastResponse:
+        """Call camera-FOV-gated Raycast RPC along (yaw, pitch)."""
+        return self.stub.Raycast(
+            harness_pb2.RaycastRequest(yaw=yaw, pitch=pitch), timeout=timeout
+        )
+
+    def save_state(
+        self, save_dir: str, tag: str, timeout: float = 30.0
+    ) -> harness_pb2.SaveResponse:
+        """Call SaveState RPC to write an atomic .p2sav checkpoint."""
+        return self.stub.SaveState(
+            harness_pb2.SaveRequest(save_dir=save_dir, tag=tag), timeout=timeout
+        )
+
+    def load_state(
+        self,
+        save_dir: str,
+        tag: str,
+        copy_pixels: bool = False,
+        timeout: float = 60.0,
+    ) -> harness_pb2.LoadResponse:
+        """Call LoadState RPC to restore a .p2sav checkpoint."""
+        return self.stub.LoadState(
+            harness_pb2.LoadRequest(
+                save_dir=save_dir, tag=tag, copy_pixels_to_shm=copy_pixels
+            ),
+            timeout=timeout,
+        )
 
     def act(self, action: harness_pb2.ActionRequest) -> harness_pb2.ActionResponse:
         """Call Act RPC to send a synchronous action."""
@@ -103,7 +127,7 @@ class P2Harness:
         capture_pixels: bool = True,
         timeout: float | None = None,
     ) -> harness_pb2.RenderDemoResponse:
-        """Call RenderDemo RPC to convert a demo file to a rollout end-to-end synchronously."""
+        """Call RenderDemo RPC to convert a demo file to a rollout."""
         req = harness_pb2.RenderDemoRequest(
             demo_path=demo_path,
             output_path=output_path,
@@ -111,28 +135,35 @@ class P2Harness:
         )
         return self.stub.RenderDemo(req, timeout=timeout)
 
-    def reset(self, map_name: str = '') -> harness_pb2.ResetResponse:
-        """Call Reset RPC. Restart level or change map."""
-        # Stop existing stream if any, as server will drop it on reset anyway
+    def reset(
+        self,
+        map_name: str = '',
+        obs_mode: int = 0,
+        copy_pixels: bool = False,
+    ) -> harness_pb2.ResetResponse:
+        """Call Reset RPC to restart the level or load a map."""
         self.stop_agent_loop()
-        req = harness_pb2.ResetRequest(map_name=map_name)
+        req = harness_pb2.ResetRequest(
+            map_name=map_name,
+            obs_mode=obs_mode,
+            copy_pixels_to_shm=copy_pixels,
+        )
         return self.stub.Reset(req)
 
     def _private_action_generator(self):
-        """Internal generator required by gRPC stream to consume our Action Queue."""
+        """Yield queued AgentMessages for the bidirectional gRPC stream."""
         while True:
             stop = self._stop_event
             if stop is None or stop.is_set():
                 break
             try:
-                # Use a timeout to periodically check the stop event
                 action_msg = self._action_queue.get(timeout=0.1)
                 yield action_msg
             except queue.Empty:
                 continue
 
     def _stream_worker(self):
-        """Background thread that manages the AgentLoop bidirectional stream."""
+        """Manage the AgentLoop bidirectional stream on a background thread."""
         try:
             responses = self.stub.AgentLoop(self._private_action_generator())
             for resp in responses:
@@ -146,7 +177,7 @@ class P2Harness:
             self._response_queue.put(e)
 
     def start_agent_loop(self):
-        """Start the background stream thread."""
+        """Start the background AgentLoop stream thread."""
         self.stop_agent_loop()
 
         self._stop_event = threading.Event()
@@ -157,7 +188,7 @@ class P2Harness:
         self._stream_thread.start()
 
     def stop_agent_loop(self):
-        """Stop the background stream thread if running."""
+        """Stop the background AgentLoop stream thread if running."""
         if self._stop_event is not None:
             self._stop_event.set()
         if self._stream_thread is not None:
@@ -168,16 +199,12 @@ class P2Harness:
     def step_agent_loop(
         self, action_msg: harness_pb2.AgentMessage, timeout: float = 5.0
     ) -> harness_pb2.EnvironmentMessage:
-        """
-        Push an action to the stream and block for the corresponding environment response.
-        If copy_pixels_to_shm is True, the response implies pixels have been updated in SHM.
-        """
+        """Push one AgentMessage to the stream and wait for its EnvironmentMessage."""
         if self._stream_thread is None or not self._stream_thread.is_alive():
             raise RuntimeError(
                 'AgentLoop stream is not running. Call start_agent_loop() first.'
             )
 
-        # We must ensure the queue is empty before sending, just in case
         while not self._response_queue.empty():
             self._response_queue.get_nowait()
 
@@ -197,16 +224,9 @@ class P2Harness:
         copy_pixels: bool = False,
         timeout: float | None = None,
     ) -> tuple[harness_pb2.MacroResult, harness_pb2.GameState]:
-        """Send one closed-verb macro; return its (MacroResult, refreshed GameState).
-
-        Wraps the AgentLoop stream (start_agent_loop() must be running). The macro
-        blocks server-side for as many engine ticks as the verb needs, so the
-        timeout defaults to a generous per-verb budget (marches need the most);
-        pass an explicit timeout to override. copy_pixels refreshes the SHM
-        framebuffer on the macro's final observation, for the visual percept.
-        """
+        """Send one typed macro command and return (MacroResult, GameState)."""
         if timeout is None:
-            timeout = macro_timeout(macro_req.verb)
+            timeout = macro_timeout(macro_req.WhichOneof('cmd'))
         env = self.step_agent_loop(
             harness_pb2.AgentMessage(macro=macro_req, copy_pixels_to_shm=copy_pixels),
             timeout=timeout,
@@ -214,24 +234,27 @@ class P2Harness:
         return env.macro_result, env.state
 
     def get_shm_pixels(self) -> np.ndarray:
-        """Read the RGB pixels from shared memory."""
+        """Read a copy of the RGB framebuffer from shared memory."""
         if self.shm is None or self.shm_width == 0 or self.shm_height == 0:
             raise RuntimeError(
-                'Shared memory not initialized. Did you call handshake() and did the server report SHM size?'
+                'Shared memory not initialized. Call handshake() first and verify '
+                'the server reported a non-zero SHM size.'
             )
         frame = np.ndarray(
             (self.shm_height, self.shm_width, 3), dtype=np.uint8, buffer=self.shm.buf
         )
-        # We make a copy to prevent the numpy array holding onto the shm buffer directly
-        # which can be overwritten by the game thread next tick.
         return frame.copy()
 
     def close(self):
+        """Stop the stream, detach shared memory, and close the gRPC channel."""
         self.stop_agent_loop()
         if self.shm is not None:
             self.shm.close()
             self.shm = None
-        self.channel.close()
+        if self.channel is not None:
+            self.channel.close()
+            self.channel = None
 
     def __del__(self):
+        """Release stream, shared memory, and channel resources."""
         self.close()
