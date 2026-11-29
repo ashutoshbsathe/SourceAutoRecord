@@ -48,7 +48,7 @@ constexpr float kPitchLimit = 89.0f;
 constexpr int kGoToMaxTicks = 400;
 constexpr int kGoToSettle = 24;
 constexpr float kReachRadius = 48.0f;
-constexpr float kGoToReach = 32.0f;
+constexpr float kGoToReach = 12.0f;
 constexpr int kMaxReplans = 2;
 constexpr float kFollowAdvance = 24.0f;
 constexpr float kFollowStallEps = 2.0f;
@@ -369,37 +369,59 @@ void SeatEntity(void* ent, const Vector& origin, const QAngle& angles) {
 }
 
 bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
-                        ServerEnt* player, Vector* out) {
+                        ServerEnt* player, Vector* out,
+                        bool hasAvoidYaw = false, float avoidYaw = 0.0f) {
   ICollideable& pcoll = player->collision();
   Vector pmin = pcoll.OBBMins(), pmax = pcoll.OBBMaxs();
   float ringR = footprintHalfW + HalfWidthXY(player) + kStandoffMargin;
-  float feetZ = player->abs_origin().z;
+  Vector curPos = player->abs_origin();
+  float feetZ = curPos.z;
 
   CTraceFilterSimple filter;
   filter.SetPassEntity(player);
-  for (int i = 0; i < kStandoffBearings; ++i) {
-    QAngle a{0, (360.0f / kStandoffBearings) * i, 0};
-    Vector dir;
-    Math::AngleVectors(a, &dir);
-    float cx = ringCenter.x + dir.x * ringR;
-    float cy = ringCenter.y + dir.y * ringR;
+  auto findBest = [&](bool respectAvoid) -> bool {
+    bool found = false;
+    float bestDistSq = 1e30f;
+    Vector bestPos{0, 0, 0};
+    for (int i = 0; i < kStandoffBearings; ++i) {
+      float deg = (360.0f / kStandoffBearings) * i;
+      if (respectAvoid && hasAvoidYaw &&
+          std::fabs(NormalizeYaw(deg - avoidYaw)) < 35.0f)
+        continue;
+      QAngle a{0, deg, 0};
+      Vector dir;
+      Math::AngleVectors(a, &dir);
+      float cx = ringCenter.x + dir.x * ringR;
+      float cy = ringCenter.y + dir.y * ringR;
 
-    Vector top{cx, cy, feetZ + kProbeHeight};
-    QAngle down{90, 0, 0};
-    CGameTrace floorTr;
-    if (!engine->Trace(top, down, kProbeHeight + kStepDownMax, MASK_PLAYERSOLID,
-                       filter, floorTr))
-      continue;
+      Vector top{cx, cy, feetZ + kProbeHeight};
+      QAngle down{90, 0, 0};
+      CGameTrace floorTr;
+      if (!engine->Trace(top, down, kProbeHeight + kStepDownMax,
+                         MASK_PLAYERSOLID, filter, floorTr))
+        continue;
 
-    Vector at{cx, cy, floorTr.endpos.z + kStandoffLift};
-    CGameTrace hullTr;
-    if (engine->TraceHull(at, at, pmin, pmax, MASK_PLAYERSOLID, filter, hullTr))
-      continue;
+      Vector at{cx, cy, floorTr.endpos.z + kStandoffLift};
+      CGameTrace hullTr;
+      if (engine->TraceHull(at, at, pmin, pmax, MASK_PLAYERSOLID, filter,
+                            hullTr))
+        continue;
 
-    *out = Vector{cx, cy, floorTr.endpos.z};
-    return true;
-  }
-  return false;
+      float dx = cx - curPos.x;
+      float dy = cy - curPos.y;
+      float d2 = dx * dx + dy * dy;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestPos = Vector{cx, cy, floorTr.endpos.z};
+        found = true;
+      }
+    }
+    if (found) *out = bestPos;
+    return found;
+  };
+
+  if (hasAvoidYaw && findBest(true)) return true;
+  return findBest(false);
 }
 
 struct TraceSkip2 : public CTraceFilterSimple {
@@ -598,7 +620,9 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
               return;
             }
             Vector feet = step->feet;
-            if ((feet - stand).Length() <= reachRadius) {
+            if (Vector{feet.x - stand.x, feet.y - stand.y, 0}.Length2D() <=
+                    reachRadius &&
+                std::fabs(feet.z - stand.z) <= 24.0f) {
               step->arrived = true;
               return;
             }
@@ -1102,6 +1126,7 @@ p2h::MacroResult OrientProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
 
 p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
   Vector targetPos = FromProto(cmd.pos());
+  const bool hasYaw = cmd.has_yaw();
   struct Pre {
     p2h::ResultCode code = p2h::OK;
     std::string detail;
@@ -1175,9 +1200,10 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
           pre->detail = FairnessFailReason(f);
           return;
         }
-        pre->clearR = pre->onButton ? std::max(HalfWidthXY(SE(hitEnt)),
-                                               HalfWidthXY(held.ent))
-                                    : HalfWidthXY(held.ent);
+        pre->clearR = pre->onButton
+                          ? std::max(std::min(HalfWidthXY(SE(hitEnt)), 52.0f),
+                                     HalfWidthXY(held.ent))
+                          : HalfWidthXY(held.ent);
       }))
     return ctx.Cancelled();
 
@@ -1200,7 +1226,7 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
     Vector seatedOrigin{0, 0, 0};
   };
   auto step = std::make_shared<SeatStep>();
-  if (!ctx.OnMain([step, pre]() {
+  if (!ctx.OnMain([step, pre, hasYaw]() {
         ServerEnt* cube = EntFromKey(pre->heldKey);
         ServerEnt* pl = server->GetPlayer(1);
         if (!cube || !pl) return;
@@ -1212,8 +1238,8 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
         float overlapR = HalfWidthXY(pl) + HalfWidthXY(cube) + kStandoffMargin;
         if (pre->selfOnSeat || gapXY < overlapR) {
           Vector standoff;
-          if (!FindPlayerStandoff(pre->seatOrigin, pre->clearR, pl,
-                                  &standoff)) {
+          if (!FindPlayerStandoff(pre->seatOrigin, pre->clearR, pl, &standoff,
+                                  hasYaw, pre->targetYaw)) {
             step->noStandoff = true;
             return;
           }
@@ -1256,6 +1282,28 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
 
   ctx.Step(kSeatSettle);
   if (pre->onButton) ctx.Step(kSeatDwellGap);
+
+  if (hasYaw) {
+    auto resnapped = std::make_shared<bool>(false);
+    if (!ctx.OnMain([resnapped, pre, step]() {
+          ServerEnt* cube = EntFromKey(pre->heldKey);
+          if (!cube) return;
+          Vector pos = cube->abs_origin();
+          float tol = HalfWidthXY(cube);
+          float driftXY = Vector{pos.x - step->seatedOrigin.x,
+                                 pos.y - step->seatedOrigin.y, 0}
+                              .Length2D();
+          if (driftXY > tol) return;
+          QAngle cur = cube->abs_angles();
+          if (std::fabs(NormalizeYaw(cur.y - pre->targetYaw)) > 0.5f ||
+              std::fabs(cur.x) > 1.0f || std::fabs(cur.z) > 1.0f) {
+            SeatEntity(cube, pos, QAngle{0.0f, pre->targetYaw, 0.0f});
+            *resnapped = true;
+          }
+        }))
+      return ctx.Cancelled();
+    if (*resnapped) ctx.Step(12);
+  }
 
   struct Final {
     bool settled = false;

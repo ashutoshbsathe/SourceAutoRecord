@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include "Entity.hpp"
@@ -29,6 +30,7 @@ namespace {
 
 constexpr uint32_t kSaveFormatVersion = 1;
 constexpr int kTickTimeoutMs = 5000;
+constexpr int kSaveFlushTimeoutMs = 3000;
 constexpr int kLoadTimeoutMs = 30000;
 
 bool IsValidTag(const std::string& tag) {
@@ -157,6 +159,50 @@ bool WriteAllBytes(const std::filesystem::path& path, const std::string& data,
   return true;
 }
 
+bool WaitAndReadSav(grpc::ServerContext* context,
+                    const std::filesystem::path& path, std::string* out,
+                    std::string* err) {
+  auto deadline = std::chrono::steady_clock::now() +
+                  std::chrono::milliseconds(kSaveFlushTimeoutMs);
+  uintmax_t lastSize = 0;
+  int extraTicks = 0;
+
+  while (true) {
+    if (context && context->IsCancelled()) {
+      *err = "Cancelled while waiting for save flush";
+      return false;
+    }
+
+    std::error_code ec;
+    uintmax_t sz = std::filesystem::exists(path, ec)
+                       ? std::filesystem::file_size(path, ec)
+                       : 0;
+    if (!ec && sz >= 16) {
+      if (sz == lastSize) {
+        if (ReadAllBytes(path, out, err) && out->size() >= 4 &&
+            std::memcmp(out->data(), "JSAV", 4) == 0) {
+          return true;
+        }
+      }
+      lastSize = sz;
+    } else if (extraTicks < 3) {
+      // Some Source builds flush pending save commands on a subsequent tick.
+      AdvanceNeutralTick(context);
+      ++extraTicks;
+    }
+
+    if (std::chrono::steady_clock::now() >= deadline) {
+      if (!ReadAllBytes(path, out, err)) return false;
+      if (out->size() < 4 || std::memcmp(out->data(), "JSAV", 4) != 0) {
+        *err = "Save file missing JSAV header: " + path.string();
+        return false;
+      }
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+  }
+}
+
 void ClearPendingRestore() {
   if (!harness) return;
   std::lock_guard<std::mutex> lock(harness->restoreMutex);
@@ -248,7 +294,8 @@ grpc::Status SaveState(Portal2HarnessImpl* impl, grpc::ServerContext* context,
   TempSaveGuard guard{preflight->saveDir / tempName};
   guard.Cleanup();
 
-  std::string saveCmd = "save " + tempName;
+  std::string saveCmd = "save_async 0; save_screenshot 0; save " + tempName +
+                        "; save_finish_async";
   Scheduler::OnMainThread(
       [saveCmd]() { engine->ExecuteCommand(saveCmd.c_str(), true); });
   if (!AdvanceNeutralTick(context)) {
@@ -290,7 +337,7 @@ grpc::Status SaveState(Portal2HarnessImpl* impl, grpc::ServerContext* context,
   tempSavPath += ".sav";
   std::string savBytes;
   std::string ioErr;
-  bool readOk = ReadAllBytes(tempSavPath, &savBytes, &ioErr);
+  bool readOk = WaitAndReadSav(context, tempSavPath, &savBytes, &ioErr);
   guard.Cleanup();
   if (!readOk) {
     response->set_ok(false);

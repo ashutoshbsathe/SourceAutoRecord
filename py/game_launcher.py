@@ -15,7 +15,25 @@ _ENV_PATH = os.path.join(
 load_dotenv(_ENV_PATH)
 STEAM_ROOT = os.environ.get('STEAM_ROOT', '~/.steam/root')
 
-DEFAULT_STEAM_RUNTIME_SH = '~/.steam/root/ubuntu12_32/steam-runtime/run.sh'
+
+def _resolve_steam_runtime_sh() -> str:
+    """Resolve a working 32-bit Steam runtime runner."""
+    override = os.environ.get('STEAM_RUNTIME_SH')
+    if override:
+        return override
+    for candidate in (
+        f'{STEAM_ROOT}/steamapps/common/LegacySteamRuntime/run.sh',
+        '~/.steam/root/steamapps/common/LegacySteamRuntime/run.sh',
+        f'{STEAM_ROOT}/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh',
+        '~/.steam/root/steamapps/common/SteamLinuxRuntime/steam-runtime/run.sh',
+        '~/.steam/root/ubuntu12_32/steam-runtime/run.sh',
+    ):
+        if os.path.isfile(os.path.expanduser(candidate)):
+            return candidate
+    return '~/.steam/root/ubuntu12_32/steam-runtime/run.sh'
+
+
+DEFAULT_STEAM_RUNTIME_SH = _resolve_steam_runtime_sh()
 DEFAULT_PORTAL2_SH = f'{STEAM_ROOT}/steamapps/common/Portal 2/portal2.sh'
 
 DEFAULT_GAMESCOPE_ARGS = [

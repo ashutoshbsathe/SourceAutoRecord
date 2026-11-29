@@ -120,7 +120,7 @@ class SmokeConfig:
     azorae_map: str = DEFAULT_AZORAE_MAP
     out_dir: Path | None = None
     save_dir: Path | None = None
-    corridor_ticks: int = 200
+    corridor_ticks: int = 0
     valve_save_dir: Path | None = None
     check_local_maps: bool = True
 
@@ -762,9 +762,19 @@ def _run_g4_dual_role(ctx: SmokeContext) -> str:
                 matched_btn = btn
                 matched_beam = beam
 
+    beam_desc = [
+        (
+            b.emitter_mark,
+            tuple(round(float(x), 1) for x in b.origin),
+            tuple(round(float(x), 2) for x in b.forward),
+        )
+        for b in bendy.beams
+    ]
+    btn_desc = [(b.mark, tuple(round(float(x), 1) for x in b.pos)) for b in buttons]
     require(
         matched_btn is not None and matched_beam is not None,
-        'no floor button within 24u of any active laser beam',
+        f'no floor button within 24u of any active laser beam '
+        f'(beams={beam_desc}, buttons={btn_desc})',
     )
 
     ordered_targets = sorted(
@@ -974,8 +984,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         '--corridor-ticks',
         type=int,
-        default=200,
-        help='forward ticks after reset to clear an entry corridor (0 = off)',
+        default=0,
+        help='extra forward ticks after reset (0 = off; PeTI airlock auto-skipped)',
     )
     parser.add_argument(
         '--timeout',

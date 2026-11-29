@@ -235,6 +235,16 @@ def _fmt_vec(v: np.ndarray) -> str:
     return f'({v[0]:.1f},{v[1]:.1f},{v[2]:.1f})'
 
 
+_AIRLOCK_WORLDPORTAL_JUMP = 1000.0
+_AIRLOCK_MAX_APPROACH_ITERS = 10
+_AIRLOCK_APPROACH_WALK_TICKS = 40
+_AIRLOCK_APPROACH_WAIT_TICKS = 20
+_AIRLOCK_VESTIBULE_TRIGGER_TICKS = 45
+_AIRLOCK_DOOR_OPEN_WAIT_TICKS = 130
+_AIRLOCK_CHAMBER_WALK_TICKS = 140
+_AIRLOCK_SETTLE_TICKS = 35
+
+
 class Bendy:
     """Stateful Python SDK actor wrapping the Portal 2 gRPC harness."""
 
@@ -356,6 +366,98 @@ class Bendy:
         """Merge a GameState proto into the running WorldView."""
         return self._world.observe(state, self._physics)
 
+    def _step_setup_ticks(
+        self,
+        ticks: int,
+        *,
+        forward: bool = False,
+        left: bool = False,
+        right: bool = False,
+        copy_pixels: bool = False,
+    ) -> WorldSnapshot:
+        """Advance raw engine ticks in small chunks without billing the ledger."""
+        remaining = max(1, int(ticks))
+        snap: WorldSnapshot | None = None
+        while remaining > 0:
+            chunk = min(50, remaining)
+            remaining -= chunk
+            msg = harness_pb2.AgentMessage(
+                action=harness_pb2.ActionRequest(
+                    num_ticks=chunk,
+                    key_forward=forward,
+                    key_left=left,
+                    key_right=right,
+                ),
+                copy_pixels_to_shm=copy_pixels and remaining == 0,
+            )
+            env = self._transport.step_agent_loop(msg)
+            if not env.success:
+                raise RuntimeError(env.error_message or 'setup tick step failed')
+            snap = self._ingest(env.state)
+        assert snap is not None
+        return snap
+
+    def _step_setup_goto(self, target: np.ndarray) -> WorldSnapshot:
+        """Run an unbilled GoToCmd during pre-episode chamber entry."""
+        req = harness_pb2.MacroRequest(
+            goto=harness_pb2.GoToCmd(target=_vec3_pb(target), reaim_on_stop=False)
+        )
+        _, state = self._transport.step_macro(req, copy_pixels=False)
+        return self._ingest(state)
+
+    def _clear_peti_airlock(
+        self, snap: WorldSnapshot, *, copy_pixels: bool = False
+    ) -> WorldSnapshot:
+        """Walk out of the detached PeTI arrival airlock using pure physics."""
+        crossed_portal = False
+        for _ in range(_AIRLOCK_MAX_APPROACH_ITERS):
+            prev = snap.me.pos.copy()
+            snap = self._step_setup_ticks(_AIRLOCK_APPROACH_WALK_TICKS, forward=True)
+            if float(np.linalg.norm(snap.me.pos - prev)) > _AIRLOCK_WORLDPORTAL_JUMP:
+                crossed_portal = True
+                break
+            prev_wait = snap.me.pos.copy()
+            snap = self._step_setup_ticks(_AIRLOCK_APPROACH_WAIT_TICKS)
+            if (
+                float(np.linalg.norm(snap.me.pos - prev_wait))
+                > _AIRLOCK_WORLDPORTAL_JUMP
+            ):
+                crossed_portal = True
+                break
+
+        if not crossed_portal:
+            if copy_pixels:
+                return self._ingest(self._transport.observe(copy_pixels=True))
+            return snap
+
+        # Cross vestibule trigger to close airlock door and open @entrance_door.
+        snap = self._step_setup_ticks(_AIRLOCK_VESTIBULE_TRIGGER_TICKS, forward=True)
+        snap = self._step_setup_ticks(_AIRLOCK_DOOR_OPEN_WAIT_TICKS)
+
+        door = snap.entities.by_name('@entrance_door')
+        if door is not None:
+            yaw_rad = float(np.radians(snap.me.yaw))
+            inward = np.array([np.cos(yaw_rad), np.sin(yaw_rad), 0.0], dtype=np.float32)
+            snap = self._step_setup_goto(door.pos + inward * 120.0)
+        else:
+            # Handle straight or dogleg entry corridors when @entrance_door is hidden.
+            snap = self._step_setup_ticks(75, forward=True)
+            door = snap.entities.by_name('@entrance_door')
+            if door is not None:
+                yaw_rad = float(np.radians(snap.me.yaw))
+                inward = np.array(
+                    [np.cos(yaw_rad), np.sin(yaw_rad), 0.0], dtype=np.float32
+                )
+                snap = self._step_setup_goto(door.pos + inward * 120.0)
+            else:
+                before_r = snap.me.pos.copy()
+                snap = self._step_setup_ticks(55, right=True)
+                if float(np.linalg.norm(snap.me.pos - before_r)) < 24.0:
+                    snap = self._step_setup_ticks(55, left=True)
+                snap = self._step_setup_ticks(_AIRLOCK_CHAMBER_WALK_TICKS, forward=True)
+
+        return self._step_setup_ticks(_AIRLOCK_SETTLE_TICKS, copy_pixels=copy_pixels)
+
     def start_episode(
         self,
         map_name: str = '',
@@ -363,12 +465,16 @@ class Bendy:
         obs_mode: str | int = 'global',
         copy_pixels: bool = False,
         auto_save_start: bool = True,
+        skip_airlock: bool = True,
     ) -> WorldSnapshot:
         """Reset into a chamber, start AgentLoop, sync state, and auto-save 'start'."""
         self._ensure_handshake()
         mode_val = _obs_mode(obs_mode)
+        will_clear = skip_airlock and map_name.startswith('workshop/')
         resp = self._transport.reset(
-            map_name=map_name, obs_mode=mode_val, copy_pixels=copy_pixels
+            map_name=map_name,
+            obs_mode=mode_val,
+            copy_pixels=copy_pixels and not will_clear,
         )
         if not resp.success:
             raise RuntimeError(resp.error_message or 'reset failed')
@@ -381,7 +487,11 @@ class Bendy:
         if resp.HasField('initial_state'):
             snap = self._ingest(resp.initial_state)
         else:
-            snap = self._ingest(self._transport.observe(copy_pixels=copy_pixels))
+            snap = self._ingest(
+                self._transport.observe(copy_pixels=copy_pixels and not will_clear)
+            )
+        if will_clear:
+            snap = self._clear_peti_airlock(snap, copy_pixels=copy_pixels)
         self._last_diff_snapshot = snap
 
         if auto_save_start and self._save_dir:

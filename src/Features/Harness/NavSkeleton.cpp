@@ -146,11 +146,32 @@ void NavSkeleton::Flood(const std::vector<Vector>& seeds) {
     Vector at{center(cx), center(cy),
               tr.endpos.z + hullLift(tr.plane.normal.z)};
     CGameTrace hull;
-    if (engine->TraceHull(at, at, hmin, hmax, MASK_PLAYERSOLID, filter, hull))
-      return false;
-    *z = tr.endpos.z;
-    *nz = tr.plane.normal.z;
-    *gate = moverGate(tr.m_pEnt);
+    float resolvedZ = tr.endpos.z;
+    float resolvedNz = tr.plane.normal.z;
+    void* resolvedEnt = tr.m_pEnt;
+    if (engine->TraceHull(at, at, hmin, hmax, MASK_PLAYERSOLID, filter, hull)) {
+      Vector hi{center(cx), center(cy), tr.endpos.z + kStepClimb + kLift};
+      Vector lo{center(cx), center(cy), tr.endpos.z};
+      CGameTrace stepDown;
+      if (!engine->TraceHull(hi, lo, hmin, hmax, MASK_PLAYERSOLID, filter,
+                             stepDown) ||
+          stepDown.startsolid || stepDown.allsolid ||
+          stepDown.plane.normal.z < 0.7f ||
+          stepDown.endpos.z - tr.endpos.z > kStepClimb)
+        return false;
+      Vector lifted{center(cx), center(cy),
+                    stepDown.endpos.z + hullLift(stepDown.plane.normal.z)};
+      CGameTrace recheck;
+      if (engine->TraceHull(lifted, lifted, hmin, hmax, MASK_PLAYERSOLID,
+                            filter, recheck))
+        return false;
+      resolvedZ = stepDown.endpos.z;
+      resolvedNz = stepDown.plane.normal.z;
+      resolvedEnt = stepDown.m_pEnt;
+    }
+    *z = resolvedZ;
+    *nz = resolvedNz;
+    *gate = moverGate(resolvedEnt);
     return true;
   };
   auto add = [&](int cx, int cy, float z, float nz, uint32_t gate) {

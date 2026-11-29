@@ -1548,3 +1548,56 @@ def test_portable_skill_md_and_claude_symlink():
     assert 'np.arctan2' in text
     assert 'M @ np.append' in text
     assert 'M[:3, :3]' in text
+
+
+def test_start_episode_skip_peti_airlock(tmp_path):
+    """Pure-physics PeTI airlock clear detects worldportal jump and bills 0 ledger."""
+    door = make_ent(
+        3,
+        1,
+        cls='prop_testchamber_door',
+        name='@entrance_door',
+        pos=(192, -13, 256),
+        mark=3,
+    )
+    transport = MockTransport(
+        make_state(tick=1, pos=(-1904.0, 2800.0, 16.0), yaw=90.0, entities=[door])
+    )
+    walk_calls = 0
+
+    def raw_handler(msg: pb.AgentMessage, state: pb.GameState):
+        nonlocal walk_calls
+        state.server_tick += msg.action.num_ticks
+        if msg.action.key_forward:
+            walk_calls += 1
+            if walk_calls == 2:
+                state.position.x = 96.0
+                state.position.y = -464.0
+                state.position.z = 256.0
+        out = pb.GameState()
+        out.CopyFrom(state)
+        return pb.EnvironmentMessage(state=out, success=True)
+
+    def macro_handler(req: pb.MacroRequest, state: pb.GameState):
+        if req.WhichOneof('cmd') == 'goto':
+            state.position.x = req.goto.target.x
+            state.position.y = req.goto.target.y
+            state.position.z = req.goto.target.z
+        out = pb.GameState()
+        out.CopyFrom(state)
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=20), out
+
+    transport.raw_handler = raw_handler
+    transport.macro_handler = macro_handler
+    bendy = Bendy(transport, save_dir=tmp_path / 'saves')
+    snap = bendy.start_episode('workshop/test', copy_pixels=True, auto_save_start=True)
+
+    assert snap.me.pos[0] == pytest.approx(192.0)
+    assert snap.me.pos[1] == pytest.approx(107.0, abs=1.0)
+    assert bendy.ledger.total_actions == 0
+    assert bendy.ledger.total_ticks == 0
+    assert any(c.name == 'save_state' and c.args[1] == 'start' for c in transport.calls)
+    assert any(
+        c.name == 'step_macro' and c.args[0].WhichOneof('cmd') == 'goto'
+        for c in transport.calls
+    )
