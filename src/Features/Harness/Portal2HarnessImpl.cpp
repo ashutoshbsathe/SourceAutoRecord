@@ -8,7 +8,6 @@
 #include <mutex>
 #include <string>
 #include <thread>
-#include <unordered_map>
 #include <vector>
 
 #include "Entity.hpp"
@@ -36,6 +35,7 @@
 #include "PuzzleExit.hpp"
 #include "RolloutRecorder.hpp"
 #include "SAR.hpp"
+#include "SaveState.hpp"
 #include "Scheduler.hpp"
 #include "SurfaceMarkTable.hpp"
 #include "Utils/Math.hpp"
@@ -79,10 +79,6 @@ void AdvanceFrameSyncTicks() {
   });
   AdvanceTicksBlocking(kFrameSyncTicks);
 }
-
-std::mutex g_visDeltaMutex;
-std::unordered_map<const Portal2HarnessImpl*, std::unordered_map<int, uint32_t>>
-    g_observeLastVis;
 }  // namespace
 
 ON_EVENT(FRAME) {
@@ -262,13 +258,13 @@ grpc::Status Portal2HarnessImpl::Raycast(
 grpc::Status Portal2HarnessImpl::SaveState(
     grpc::ServerContext* context, const portal2_harness::SaveRequest* request,
     portal2_harness::SaveResponse* response) {
-  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
+  return HarnessSave::SaveState(this, context, request, response);
 }
 
 grpc::Status Portal2HarnessImpl::LoadState(
     grpc::ServerContext* context, const portal2_harness::LoadRequest* request,
     portal2_harness::LoadResponse* response) {
-  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
+  return HarnessSave::LoadState(this, context, request, response);
 }
 
 template <typename T>
@@ -643,8 +639,7 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   }
 
   if (harness && harness->entitySnapshotter) {
-    std::lock_guard<std::mutex> visLock(g_visDeltaMutex);
-    auto& visMap = g_observeLastVis[this];
+    auto& visMap = observeLastVis;
     if (observeLastVersion.size() != (size_t)Offsets::NUM_ENT_ENTRIES) {
       observeLastVersion.assign(Offsets::NUM_ENT_ENTRIES, 0);
       observeLastSerial.assign(Offsets::NUM_ENT_ENTRIES, 0);
@@ -737,6 +732,7 @@ void Portal2HarnessImpl::ResetObserveState() {
   observeLastVersion.clear();
   observeLastSerial.clear();
   observeLastState.clear();
+  observeLastVis.clear();
   observeIsFirst = true;
   observeLastTick = -1;
 }

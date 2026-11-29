@@ -513,6 +513,7 @@ grpc::Status LoadState(Portal2HarnessImpl* impl, grpc::ServerContext* context,
   if (!RunOnMainThreadSync(context, [impl, obs]() {
         if (!harness || !harness->IsEnabled()) return;
         impl->ResetObserveState();
+        UpdateHarnessVisibility();
         obs->ok = impl->InternalObserve(&obs->state);
       })) {
     return grpc::Status::CANCELLED;

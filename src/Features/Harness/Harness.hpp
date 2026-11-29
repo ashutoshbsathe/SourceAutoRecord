@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 
 #include "Command.hpp"
 #include "Features/Feature.hpp"
@@ -132,6 +133,7 @@ class Portal2HarnessImpl final
   std::vector<uint32_t> observeLastVersion;
   std::vector<uint16_t> observeLastSerial;
   std::vector<std::vector<uint8_t>> observeLastState;
+  std::unordered_map<int, uint32_t> observeLastVis;
   bool observeIsFirst = true;
   int observeLastTick = -1;
 };
