@@ -44,7 +44,9 @@ Each game instance is keyed by `+sar_harness_instance N`: it listens on gRPC por
 This is the part that requires reading multiple files to understand.
 
 **Harness (gRPC server, in the game process).** `src/Features/Harness/Harness.{hpp,cpp}` registers a SAR `Feature` (added in `src/SAR.cpp` as `AddFeature<Harness>(&harness)`) and runs a gRPC server. `Portal2HarnessImpl.cpp` implements the service defined in `harness.proto`:
-- `Observe` / `Act` / `Reset` — single-step RPCs.
+- `Observe` / `Act` / `Reset` / `Raycast` — single-step RPCs (camera-FOV-gated `Raycast`, `OBS_GLOBAL` vs `OBS_EGOCENTRIC` `obs_mode`).
+- `ExecuteMacro` — 8 typed C++ primitives (`MacroExecutor.cpp`): `Look`, `Move`, `GoTo`, `Use`, `Grab`, `Place`, `ShootPortal`, `TraversePortal`.
+- `SaveState` / `LoadState` — atomic single-file `.p2sav` (`HarnessSaveState`) rollback (`SaveState.cpp`), restoring engine `.sav` + `MarkTable` + `SeenTracker`.
 - `AgentLoop` — bidirectional stream that is the hot path for RL (one `ActionRequest` in, one `GameState` out per step).
 - `RenderDemo` — play a `.dem` end-to-end and emit a rollout.
 
@@ -72,13 +74,15 @@ Game state (position, velocity, camera, health, plus a delta-compressed `EntityS
 
 - C++: C++17, Google clang-format (`.clang-format`), formatted via `format.sh` (only Harness sources — never the generated `*.pb.cpp`/`*.grpc.pb.*`).
 - Design notes for non-trivial Harness/RL work are kept as markdown in `brainstorm/`; read the relevant one before changing entity snapshotting, hdem, or the rollout visualizer.
-- **Harness smoke test:** every PR that changes the gRPC surface (proto messages, RPCs, or telemetry fields) adds/updates a self-contained check in `py/agentloop_smoke.py` — the by-hand end-to-end gate (it boots a real game; run after the change). Behaviour that can't be asserted in-process (e.g. the `mark`↔on-screen-label match) stays a documented manual visual check.
+- **Harness smoke test:** every PR that changes the gRPC surface (proto messages, RPCs, or telemetry fields) adds/updates a self-contained check in `py/testchamber/smoke.py` (`PYTHONPATH=py uv run python -m testchamber.smoke [--gate g1|g2|g3|g4|all]`) — the by-hand end-to-end gate (it boots a real game; run after the change), plus offline mock unit tests in `py/tests/` (`uv run --with pytest pytest -v py/tests`).
 
-## LLM percept/act harness (annotated-env reasoning eval)
+## TestChamber (`bendy`) — code-execution LLM/VLM reasoning harness
 
 > **Start with [`brainstorm/ROADMAP.md`](brainstorm/ROADMAP.md)** — the single source of truth for project state, milestones, and design decisions; it indexes every other `brainstorm/` doc. Read it before any harness/RL/percept work.
 
-A frozen-LLM ReAct eval on annotated chambers, designed in `brainstorm/llm_percept_act_grammar.md` + `llm_percept_act_phased_plan.md` (Track A in-engine annotation A1–A5 is built; `HarnessAnnotate.cpp`).
+Frozen-LLM/VLM Portal 2 benchmark where agents emit multi-step Python + NumPy scripts (```` ```bendycode``` ````) over a stateful `bendy` actor, designed in `brainstorm/testchamber_bendy_design.md` and `brainstorm/testchamber_impl_plan.md`:
 
+- **Python SDK & runner (`py/testchamber/`):** `world.py` (NumPy world model, `Panel.uv`/`world_to_uv`, `Portal.M`, `Beam.at`), `bendy.py` (`Bendy` actor, `ActionError`, monotonic episode ledger, `obs_ckpt`, pure-physics PeTI airlock entry), `runner.py` (sandboxed `bendycode` exec), `driver.py` (pluggable `ChatBackend` open-loop driver + JSONL `.trajectory`), `repl.py` (interactive `bendy`+`np` REPL), `smoke.py` (live gates G1–G4).
+- **Portable Agent Skill:** `.agents/skills/bendy/SKILL.md` (symlinked at `.claude/skills/bendy`).
+- **C++ substrate (`src/Features/Harness/`):** `PuzzleAnnotate.{hpp,cpp}` (pre-overlay `SeenTracker` + HUD annotations), `PortalRead.{hpp,cpp}` (`m_matrixThisToLinked` 4×4 `M`), `NavSkeleton.{hpp,cpp}` (runtime hull-trace flood + step-up probe), `MacroExecutor.cpp` (8 typed primitives), `SaveState.{hpp,cpp}` (`.p2sav` round-trip).
 - **v0 element scope = stock Portal 2 Puzzle Maker (PeTI) elements** an average researcher can place out of the box — see `brainstorm/puzzlemaker_elements.md`. Custom/BEEmod/Hammer elements (e.g. Sendificate) are **P1**, out of v0.
-- Per-class **status fields** (button pressed / door open / catcher powered / turret alive) are mapped via the `sar_harness_dump_fields` recon command; protocol + results in `brainstorm/status_field_recon.md`.

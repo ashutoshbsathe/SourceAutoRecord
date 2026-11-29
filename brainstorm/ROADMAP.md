@@ -18,18 +18,21 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
-## Top of mind (2026-11-29) — TESTCHAMBER (`bendy`) CLEAN-SLATE DESIGN LOCKED; `PointExpr` AST SCRAPPED
+## Top of mind (2026-11-29) — TESTCHAMBER (`bendy`) CL1–CL8 SHIPPED & VERIFIED IN-GAME (4/4 GATES PASS)
 
 **The 29-CL `PointExpr` protobuf AST (`verb_grammar_genie_design.md`) is retired.** Replaced by
-**[testchamber_bendy_design.md](testchamber_bendy_design.md)**: a clean-slate breaking redesign
-named **TestChamber** with Python actor handle **`bendy`**. Instead of 1 JSON verb/turn or a C++
-geometry AST, agents emit multi-step Python + NumPy scripts (fenced ```` ```bendycode``` ````)
-driven by a portable **`skills/bendy/SKILL.md`**, executing over **8 typed C++ primitives** (zero
-string lexing, `interpose`/`redirect_to` nuked, raw `use()` + reach-gated `place(pos, yaw)` /
-`orient(cube, yaw)` kept), `visible`/`seen` + `raycast(yaw, pitch)` (`frontiers()` deferred),
-100%-Python `obs_ckpt()`, and single-file **`HarnessSaveState` (`.p2sav`)** protobuf rollbacks
-(`LOAD_WARMUP_TICKS = 3`, `g_heldEntityKey` nuked). Implementation plan locked in
-[testchamber_impl_plan.md](testchamber_impl_plan.md) (ready for parallel `/swarm` execution).
+**[testchamber_bendy_design.md](testchamber_bendy_design.md)** + **[testchamber_impl_plan.md](testchamber_impl_plan.md)**:
+a clean-slate breaking redesign named **TestChamber** with Python actor handle **`bendy`**,
+fully implemented across CL1–CL8 on branch `yeeh` and **verified end-to-end in live Portal 2**:
+
+- **C++ Harness (`src/Features/Harness/`):** `verbs/` + string lexer + mega-verbs + 19 recon commands + `g_heldEntityKey` deleted; `harness.proto` collapsed onto **8 typed `MacroRequest` primitives** + `PhysicsConstants` + `OBS_GLOBAL`/`OBS_EGOCENTRIC` + FOV-gated `Raycast` + `PortalInfo.matrix_this_to_linked` (`M`) + `BeamInfo` + 4-corner dynamic panels; pre-overlay `SeenTracker` (`PuzzleAnnotate.cpp`); live step-up `NavSkeleton.cpp`; beam-avoiding standoff + post-button-settle yaw re-snap (`MacroExecutor.cpp`); atomic single-file `.p2sav` `HarnessSaveState` with `save_async 0` sync flush + `LOAD_WARMUP_TICKS = 3` (`SaveState.cpp`).
+- **Python SDK & Runner (`py/testchamber/`):** NumPy `WorldView` (`world.py`), stateful `Bendy` with monotonic ledger / `obs_ckpt` / pure-physics PeTI airlock entry (`bendy.py`), sandboxed `bendycode` executor (`runner.py`), pluggable `ChatBackend` driver + `.trajectory` logger (`driver.py`), interactive REPL (`repl.py`), portable skill `.agents/skills/bendy/SKILL.md` (`.claude/skills/bendy` symlink), and `py/testchamber/smoke.py` replacing `py/agentloop_smoke.py`.
+- **Verification (2026-11-29):** `make -j$(nproc)` clean (0 warnings in Harness), `ruff check` clean, offline `pytest -v py/tests` **42/42 passed**, live Portal 2 **`py/testchamber/smoke.py` 4/4 gates PASS (0 skipped)**:
+  - **G1 (19.7s):** `PhysicsConstants`, OBBs/panels/beams, `M` (`center_err=0.00u`, `normal_err=0.000`), FOV raycast, frame-sync, `OBS_EGOCENTRIC` gating.
+  - **G2 (29.1s):** all 8 typed commands + `ActionError` fail-fast.
+  - **G3 (24.2s):** 2× `.p2sav` round-trip (`max 1037ms`), held cube + portals restored, Valve `SAVE/` clean.
+  - **G4 (23.8s):** dual-role laser NumPy solve (`btn=7 pressed, recv=12 powered, lat=0.0u, yaw=0.0`) + Azorae portal `M @ p` (`0.00u` err).
+- **NEXT:** wire a real VLM/LLM `ChatBackend` (e.g. Gemini via `google-genai`) into `testchamber.driver`, curate a tiered Workshop PeTI eval suite + batch eval runner, run first live `bendy` benchmark trajectories, then add Phase-2 element telemetry (funnels, light bridges, faith plates, turrets, gels) as harder map tiers enter.
 
 ---
 
