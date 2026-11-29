@@ -12,9 +12,6 @@
 #include <utility>
 #include <vector>
 
-#include "Command.hpp"
-#include "Modules/Console.hpp"
-#include "Modules/Engine.hpp"
 #include "Modules/FileSystem.hpp"
 
 namespace {
@@ -654,50 +651,4 @@ std::vector<DynamicPanelRest> BspFilePanelSource::EnumerateDynamicRests(
   BspFile bsp;
   if (!LoadByMap(mapName, &bsp)) return {};
   return ExtractDynamicRests(bsp);
-}
-
-CON_COMMAND(sar_harness_bsp_geo_dump,
-            "sar_harness_bsp_geo_dump - parse the current map's .bsp and print "
-            "the geometry lump counts, the portalable white-tile face count, "
-            "and the clustered panels. Read-only.\n") {
-  if (!engine) {
-    console->Print("bsp geo dump: no engine.\n");
-    return;
-  }
-  BspFile bsp;
-  if (!LoadByMap(engine->GetCurrentMapName(), &bsp)) {
-    console->Print("bsp geo dump: couldn't load the current map's .bsp.\n");
-    return;
-  }
-  console->Print(
-      "bsp geo: %d planes  %d verts  %d edges  %d surfedges  %d faces  "
-      "%d texinfos  %d texdatas\n",
-      (int)bsp.planes.size(), (int)bsp.verts.size(), (int)bsp.edges.size(),
-      (int)bsp.surfedges.size(), (int)bsp.faces.size(),
-      (int)bsp.texinfos.size(), (int)bsp.texdatas.size());
-
-  int n = 0;
-  for (const auto& f : bsp.faces) {
-    FaceGeo g;
-    if (ExtractFace(bsp, f, &g) && IsPortalable(g)) ++n;
-  }
-  console->Print("    %d portalable white-tile faces\n", n);
-
-  auto panels = ClusterPanels(bsp);
-  for (const auto& p : panels)
-    console->Msg("    S%d  center %.0f %.0f %.0f  normal %.0f %.0f %.0f\n",
-                 p.mark, p.center.x, p.center.y, p.center.z, p.planeNormal.x,
-                 p.planeNormal.y, p.planeNormal.z);
-  console->Print("bsp geo dump: %d panels.\n", (int)panels.size());
-
-  auto rests = ExtractDynamicRests(bsp);
-  for (const auto& r : rests)
-    console->Msg(
-        "    dyn \"%s\"  normal %.2f %.2f %.2f  local (%.1f %.1f %.1f)..(%.1f "
-        "%.1f %.1f)\n",
-        r.targetname.c_str(), r.normal.x, r.normal.y, r.normal.z,
-        r.corners[0].x, r.corners[0].y, r.corners[0].z, r.corners[2].x,
-        r.corners[2].y, r.corners[2].z);
-  console->Print("    %d dynamic (brush-entity) panel faces\n",
-                 (int)rests.size());
 }
