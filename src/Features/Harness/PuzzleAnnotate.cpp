@@ -20,6 +20,7 @@
 #include "Utils/Math.hpp"
 #include "Utils/SDK/Trace.hpp"
 #include "Variable.hpp"
+#include "harness.pb.h"
 
 Variable sar_harness_annotate(
     "sar_harness_annotate", "0", 0, 1,
@@ -271,3 +272,16 @@ ON_EVENT(RENDER) {
                            /*alts*/ {});
   }
 }
+
+namespace SeenTracker {
+void Clear() {}
+void Serialize(portal2_harness::SeenState*) {}
+void Restore(const portal2_harness::SeenState&) {}
+bool IsEntityVisible(int) { return false; }
+bool IsEntitySeen(int) { return false; }
+bool IsPanelVisible(int) { return false; }
+bool IsPanelSeen(int) { return false; }
+bool IsBeamVisible(int) { return false; }
+bool IsBeamSeen(int) { return false; }
+void MarkBeamVisibility(int, bool) {}
+}  // namespace SeenTracker

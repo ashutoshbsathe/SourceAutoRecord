@@ -9,7 +9,14 @@ service Portal2Harness {
   rpc InitialHandshake(HandshakeRequest) returns (HandshakeResponse);
 
   // Get the current state of the player and world
-  rpc Observe(Empty) returns (GameState);
+  rpc Observe(ObserveRequest) returns (GameState);
+
+  // Camera-FOV-gated raycast along (yaw, pitch)
+  rpc Raycast(RaycastRequest) returns (RaycastResponse);
+
+  // Atomic .p2sav savestate capture and restore
+  rpc SaveState(SaveRequest) returns (SaveResponse);
+  rpc LoadState(LoadRequest) returns (LoadResponse);
 
   // Send an action to be executed in the next game tick
   rpc Act(ActionRequest) returns (ActionResponse);
@@ -37,6 +44,59 @@ message Vector3 {
   float z = 3;
 }
 
+enum PortalColor {
+  BLUE = 0;
+  ORANGE = 1;
+}
+
+enum MoveDir {
+  FORWARD = 0;
+  BACK = 1;
+  LEFT = 2;
+  RIGHT = 3;
+}
+
+enum ObsMode {
+  OBS_GLOBAL = 0;
+  OBS_EGOCENTRIC = 1;
+}
+
+enum ResultCode {
+  OK = 0;
+  REACHED_PROJECTION = 1;
+  NO_ROUTE = 2;
+  STUCK = 3;
+  WALL = 4;
+  EDGE = 5;
+  BAD_MARK = 6;
+  WRONG_KIND = 7;
+  OUT_OF_REACH = 8;
+  HANDS_FULL = 9;
+  NOT_HOLDING = 10;
+  GRAB_FAILED = 11;
+  STILL_HELD = 12;
+  NOT_SEATED = 13;
+  NOT_FAIR = 14;
+  NO_LOS = 15;
+  FIZZLED = 16;
+  CANT_FIT = 17;
+  OVERLAP = 18;
+  NOT_PORTALABLE = 19;
+  UNLINKED = 20;
+  NOT_GROUND = 21;
+  NOT_AT_MOUTH = 22;
+  CANCELLED = 23;
+}
+
+message PhysicsConstants {
+  float tickrate = 1;
+  float gravity = 2;
+  float walk_speed = 3;
+  float jump_speed = 4;
+  float player_eye_z = 5;
+  float grab_range = 6;
+}
+
 // --- Streaming Messages ---
 
 message AgentMessage {
@@ -49,9 +109,6 @@ message AgentMessage {
   // N ticks (e.g. every 4-10 ticks) rather than every tick.
   bool copy_pixels_to_shm = 2;
 
-  // One closed semantic verb (defined below). When present (has_macro()),
-  // the server runs the macro executor instead of the raw `action` framebulk
-  // path -- no oneof, so the existing `action` path is untouched.
   MacroRequest macro = 3;
 }
 
@@ -59,44 +116,175 @@ message EnvironmentMessage {
   GameState state = 1;
   bool success = 2;
   string error_message = 3;
-
-  // Set only on macro steps: the structured outcome of the verb. The refreshed
-  // percept rides on `state` above (AgentLoop already calls Observe).
   MacroResult macro_result = 4;
 }
 
-// --- Macro Messages ---
-// Closed semantic verbs for the LLM percept/act harness. One verb per step.
-// See brainstorm/macro_executor_impl_plan.md and llm_percept_act_grammar.md.
+// --- Typed Motor Primitives ---
 
 message MacroRequest {
-  string verb = 1;  // aim_at|look|go_to|move|pick_up|release|interact|...
-  // The thing the verb acts on, as a percept mark label: "<n>" entity mark |
-  // "S<n>" surface panel | "Pb"/"Po" portal. Empty for verbs that take none.
-  string target = 2;
-  string aim = 3;     // secondary target: interpose/redirect_to redirect aim
-  int32 ticks = 4;    // wait() AND move(): hold duration in ticks
-  string dir = 5;     // move(): forward|back|left|right (relative to facing)
-  int32 yaw = 6;      // look(): signed degrees, lexer-snapped to 15
-  int32 pitch = 7;    // look(): signed degrees, snapped to 15, engine-clamped
-  float percent = 8;  // interpose: position along the beam [0,1]
-  string color = 9;   // place_portal: blue|orange (which portal to create)
-  string where = 10;  // place_portal: sub-panel anchor (reserved; CENTER v0)
+  oneof cmd {
+    GoToCmd goto = 1;
+    MoveCmd move = 2;
+    LookCmd look = 3;
+    WaitCmd wait = 4;
+    UseCmd use = 5;
+    PlaceCmd place = 6;
+    ShootPortalCmd shoot = 7;
+    TraverseCmd traverse = 8;
+  }
+}
+
+message GoToCmd {
+  Vector3 target = 1;
+  bool reaim_on_stop = 2;
+}
+
+message MoveCmd {
+  MoveDir dir = 1;
+  int32 ticks = 2;
+  bool jump = 3;
+  bool crouch = 4;
+}
+
+message LookCmd {
+  oneof mode {
+    Vector3 point = 1;
+    LookAngles angles = 2;
+  }
+}
+
+message LookAngles {
+  float yaw = 1;
+  float pitch = 2;
+  bool relative = 3;
+}
+
+message WaitCmd {
+  int32 ticks = 1;
+}
+
+message UseCmd {
+  int32 target_mark = 1;
+  bool expect_grab = 2;
+}
+
+message PlaceCmd {
+  Vector3 pos = 1;
+  bool has_yaw = 2;
+  float yaw = 3;
+  int32 prop_mark = 4;
+}
+
+message ShootPortalCmd {
+  PortalColor color = 1;
+  Vector3 target = 2;
+}
+
+message TraverseCmd {
+  PortalColor color = 1;
+  bool jump = 2;
+  int32 drop_mark = 3;
 }
 
 message MacroResult {
   bool ok = 1;
-  string result_code =
-      2;  // machine-parseable status, e.g. SUCCESS|DONE|BAD_MARK|GRAB_FAILED|
-          // STUCK|BLOCKED|UNREACHABLE|EDGE|WALL|CANCELLED|NOT_READY
+  ResultCode code = 2;
   string detail = 3;
-  bool reached = 4;      // go_to
-  float final_dist = 5;  // go_to
-  float moved_dist =
-      6;  // move (so the model calibrates ticks->distance from feedback)
-  float aim_pitch = 7;  // aim_at/look: the view pitch the verb commanded (deg)
-  float aim_yaw = 8;    // aim_at/look: the view yaw the verb commanded (deg)
+  Vector3 resolved_point = 4;
+  float residual = 5;
+  float moved_dist = 6;
+  int32 ticks_elapsed = 7;
 }
+
+// --- Observe & Raycast Messages ---
+
+message ObserveRequest {
+  bool copy_pixels_to_shm = 1;
+}
+
+message RaycastRequest {
+  float yaw = 1;
+  float pitch = 2;
+}
+
+message RaycastResponse {
+  bool hit = 1;
+  Vector3 pos = 2;
+  Vector3 normal = 3;
+  float dist = 4;
+  bool portalable = 5;
+  int32 hit_mark = 6;
+  bool out_of_fov = 7;
+}
+
+// --- Savestate (.p2sav) Messages ---
+
+message MarkTableState {
+  message Entry {
+    uint32 entity_key = 1;
+    int32 mark = 2;
+    string targetname = 3;
+    string classname = 4;
+    Vector3 origin = 5;
+  }
+  message NameEntry {
+    string canonical_name = 1;
+    int32 mark = 2;
+    Vector3 birth_origin = 3;
+  }
+  message SuppressedEntry {
+    uint32 entity_key = 1;
+    Vector3 origin = 2;
+  }
+  int32 next_mark = 1;
+  bool primed = 2;
+  repeated Entry assigned = 3;
+  repeated NameEntry name_marks = 4;
+  repeated SuppressedEntry suppressed = 5;
+}
+
+message SeenState {
+  repeated int32 seen_entity_marks = 1;
+  repeated int32 seen_panel_ids = 2;
+  repeated int32 seen_beam_emitters = 3;
+}
+
+message HarnessSaveState {
+  uint32 format_version = 1;
+  string tag = 2;
+  string map_name = 3;
+  int32 server_tick = 4;
+  int64 created_unix_ms = 5;
+  bytes source_sav_bytes = 6;
+  MarkTableState mark_table = 7;
+  SeenState seen_state = 8;
+  GameState summary = 9;
+}
+
+message SaveRequest {
+  string save_dir = 1;
+  string tag = 2;
+}
+
+message SaveResponse {
+  bool ok = 1;
+  string error = 2;
+  string path = 3;
+}
+
+message LoadRequest {
+  string save_dir = 1;
+  string tag = 2;
+  bool copy_pixels_to_shm = 3;
+}
+
+message LoadResponse {
+  bool ok = 1;
+  string error = 2;
+  GameState state = 3;
+}
+
+// --- Sensing Messages ---
 
 message EntityField {
   string name = 1;
@@ -120,8 +308,11 @@ message EntityState {
   Vector3 velocity = 7;
   repeated EntityField fields = 8;
   bool deleted = 9;
-  int32 mark =
-      10;  // canonical MarkTable mark (0 = unmarked); frame<->telemetry bridge
+  int32 mark = 10;
+  bool visible = 11;
+  bool seen = 12;
+  Vector3 obb_mins = 13;
+  Vector3 obb_maxs = 14;
 }
 
 message EntitySnapshot {
@@ -131,19 +322,32 @@ message EntitySnapshot {
 }
 
 message SurfaceMark {
-  int32 mark = 1;  // panel mark, own namespace (1..N)
+  int32 mark = 1;
   Vector3 plane_normal = 2;
   Vector3 center = 3;
-  Vector3 mins = 4;  // panel world AABB
+  Vector3 mins = 4;
   Vector3 maxs = 5;
-  int32 anchor_flags = 6;  // available where-anchors (reserved)
+  int32 anchor_flags = 6;
+  bool visible = 7;
+  bool seen = 8;
+  repeated Vector3 corners = 9;
 }
 
 message PortalInfo {
-  bool active = 1;           // a live placed portal of this color exists
-  Vector3 mouth_center = 2;  // real face center (server abs origin)
-  Vector3 mouth_normal = 3;  // portal forward, out of the surface
-  bool linked = 4;           // partner portal resolves
+  bool active = 1;
+  Vector3 mouth_center = 2;
+  Vector3 mouth_normal = 3;
+  bool linked = 4;
+  repeated float matrix_to_linked = 5;
+}
+
+message BeamInfo {
+  int32 emitter_mark = 1;
+  bool visible = 2;
+  bool seen = 3;
+  Vector3 origin = 4;
+  Vector3 forward = 5;
+  Vector3 endpoint = 6;
 }
 
 message GameState {
@@ -155,11 +359,13 @@ message GameState {
   int32 server_tick = 6;
   EntitySnapshot entity_snapshot = 7;
   bool chamber_complete = 8;
-  int32 exit_signal_mask = 9;  // which exit signal(s) fired
-  int32 held_mark = 10;  // mark of the cube the player holds (0 = empty hands)
-  repeated SurfaceMark surface_marks = 11;  // portalable wall panels
-  PortalInfo blue_portal = 12;  // the placed pair, referenced by color
+  int32 exit_signal_mask = 9;
+  int32 held_mark = 10;
+  repeated SurfaceMark surface_marks = 11;
+  PortalInfo blue_portal = 12;
   PortalInfo orange_portal = 13;
+  Vector3 eye_pos = 14;
+  repeated BeamInfo beams = 15;
 }
 
 // --- Action Messages ---
@@ -207,13 +413,15 @@ message CommandResponse {
 // --- Reset Messages ---
 
 message ResetRequest {
-  string map_name = 1;  // optional: if empty, restart current map
+  string map_name = 1;
+  ObsMode obs_mode = 2;
+  bool copy_pixels_to_shm = 3;
 }
 
 message ResetResponse {
   bool success = 1;
   string error_message = 2;
-  GameState initial_state = 3;  // first observation after reset
+  GameState initial_state = 3;
 }
 
 // --- Handshake Messages ---
@@ -225,11 +433,12 @@ message HandshakeRequest {
 
 message HandshakeResponse {
   string game_version = 1;
-  string map_name = 2;  // null if no map is loaded
-  int32 shm_width = 3;  // Resolution for the shared memory buffer
+  string map_name = 2;
+  int32 shm_width = 3;
   int32 shm_height = 4;
-  int32 shm_size = 5;   // Total bytes allocated
-  string shm_name = 6;  // POSIX SHM name (without leading /), set by server
+  int32 shm_size = 5;
+  string shm_name = 6;
+  PhysicsConstants physics = 7;
 }
 
 // --- Rollout Recorder Messages ---
@@ -239,7 +448,7 @@ message RolloutHeader {
   int32 shm_width = 2;
   int32 shm_height = 3;
   float tickrate = 4;
-  string shm_name = 5;  // not always needed tbh
+  string shm_name = 5;
 }
 
 message RolloutStep {
@@ -247,8 +456,6 @@ message RolloutStep {
   ActionRequest action = 2;
   bytes image_data = 3;
 }
-
-message Empty {}
 
 // --- Render Demo Messages ---
 

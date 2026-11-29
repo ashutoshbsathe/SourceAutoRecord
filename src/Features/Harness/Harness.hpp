@@ -39,6 +39,9 @@ class Harness : public Feature {
   // Warmup state
   std::atomic<int> warmupTicksRemaining{0};
 
+  // Observation visibility mode (portal2_harness::ObsMode)
+  std::atomic<int> obsMode{0};
+
   // Rollout Recording
   void RecordDemoAction(const CUserCmd& cmd);
   std::atomic<bool> isRecordingRollout{false};
@@ -76,8 +79,17 @@ class Portal2HarnessImpl final
       const portal2_harness::HandshakeRequest* request,
       portal2_harness::HandshakeResponse* response) override;
   grpc::Status Observe(grpc::ServerContext* context,
-                       const portal2_harness::Empty* request,
+                       const portal2_harness::ObserveRequest* request,
                        portal2_harness::GameState* response) override;
+  grpc::Status Raycast(grpc::ServerContext* context,
+                       const portal2_harness::RaycastRequest* request,
+                       portal2_harness::RaycastResponse* response) override;
+  grpc::Status SaveState(grpc::ServerContext* context,
+                         const portal2_harness::SaveRequest* request,
+                         portal2_harness::SaveResponse* response) override;
+  grpc::Status LoadState(grpc::ServerContext* context,
+                         const portal2_harness::LoadRequest* request,
+                         portal2_harness::LoadResponse* response) override;
   grpc::Status Act(grpc::ServerContext* context,
                    const portal2_harness::ActionRequest* request,
                    portal2_harness::ActionResponse* response) override;
@@ -101,14 +113,9 @@ class Portal2HarnessImpl final
 
   bool InternalObserve(portal2_harness::GameState* response);
   void ResetObserveState();
-
- private:
-  // Copy the current (annotated) framebuffer into SHM on the engine main
-  // thread. Returns false only if the client cancelled the stream mid-read.
   bool CopyPixelsToShm(grpc::ServerContext* context);
 
-  // Run one closed semantic verb (delegates to MacroExecutor). context lets the
-  // executor abort cleanly if the client drops the stream mid-macro.
+ private:
   void ExecuteMacro(grpc::ServerContext* context,
                     const portal2_harness::MacroRequest* request,
                     portal2_harness::MacroResult* result);

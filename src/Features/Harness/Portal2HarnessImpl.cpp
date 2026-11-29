@@ -71,13 +71,33 @@ grpc::Status Portal2HarnessImpl::InitialHandshake(
   return grpc::Status::OK;
 }
 
-grpc::Status Portal2HarnessImpl::Observe(grpc::ServerContext* context,
-                                         const portal2_harness::Empty* request,
-                                         portal2_harness::GameState* response) {
+grpc::Status Portal2HarnessImpl::Observe(
+    grpc::ServerContext* context,
+    const portal2_harness::ObserveRequest* request,
+    portal2_harness::GameState* response) {
   if (this->InternalObserve(response)) {
     return grpc::Status::OK;
   }
   return grpc::Status(grpc::StatusCode::INTERNAL, "Failed to observe state");
+}
+
+grpc::Status Portal2HarnessImpl::Raycast(
+    grpc::ServerContext* context,
+    const portal2_harness::RaycastRequest* request,
+    portal2_harness::RaycastResponse* response) {
+  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
+}
+
+grpc::Status Portal2HarnessImpl::SaveState(
+    grpc::ServerContext* context, const portal2_harness::SaveRequest* request,
+    portal2_harness::SaveResponse* response) {
+  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
+}
+
+grpc::Status Portal2HarnessImpl::LoadState(
+    grpc::ServerContext* context, const portal2_harness::LoadRequest* request,
+    portal2_harness::LoadResponse* response) {
+  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
 }
 
 template <typename T>
@@ -648,9 +668,9 @@ grpc::Status Portal2HarnessImpl::AgentLoop(
       }
     }
 
-    portal2_harness::Empty empty_req;
+    portal2_harness::ObserveRequest obs_req;
     grpc::Status obs_status =
-        this->Observe(context, &empty_req, env_msg.mutable_state());
+        this->Observe(context, &obs_req, env_msg.mutable_state());
     if (!obs_status.ok()) {
       env_msg.set_success(false);
       env_msg.set_error_message("Observe failed: " +

@@ -1,8 +1,21 @@
 #pragma once
 
-// True if className is a puzzle class the harness boxes, labels, and marks.
-bool IsHarnessMarkedClass(const char* className);
+namespace portal2_harness {
+class SeenState;
+}
 
-// Per-entity form of IsHarnessMarkedClass: also rejects transform-bogus
-// entities (a redirected laser's transient (0,0,0) re-emit segments).
+bool IsHarnessMarkedClass(const char* className);
 bool IsHarnessMarkedEntity(void* ent, const char* className);
+
+namespace SeenTracker {
+void Clear();
+void Serialize(portal2_harness::SeenState* out);
+void Restore(const portal2_harness::SeenState& in);
+bool IsEntityVisible(int mark);
+bool IsEntitySeen(int mark);
+bool IsPanelVisible(int panel_id);
+bool IsPanelSeen(int panel_id);
+bool IsBeamVisible(int emitter_mark);
+bool IsBeamSeen(int emitter_mark);
+void MarkBeamVisibility(int emitter_mark, bool visible);
+}  // namespace SeenTracker

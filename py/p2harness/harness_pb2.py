@@ -4,78 +4,135 @@
 # source: harness.proto
 # Protobuf Python Version: 6.31.1
 """Generated protocol buffer code."""
-
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import descriptor_pool as _descriptor_pool
 from google.protobuf import runtime_version as _runtime_version
 from google.protobuf import symbol_database as _symbol_database
 from google.protobuf.internal import builder as _builder
-
 _runtime_version.ValidateProtobufRuntimeVersion(
-    _runtime_version.Domain.PUBLIC, 6, 31, 1, '', 'harness.proto'
+    _runtime_version.Domain.PUBLIC,
+    6,
+    31,
+    1,
+    '',
+    'harness.proto'
 )
 # @@protoc_insertion_point(imports)
 
 _sym_db = _symbol_database.Default()
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(
-    b'\n\rharness.proto\x12\x0fportal2_harness"*\n\x07Vector3\x12\t\n\x01x\x18\x01 \x01(\x02\x12\t\n\x01y\x18\x02 \x01(\x02\x12\t\n\x01z\x18\x03 \x01(\x02"\x88\x01\n\x0c\x41gentMessage\x12.\n\x06\x61\x63tion\x18\x01 \x01(\x0b\x32\x1e.portal2_harness.ActionRequest\x12\x1a\n\x12\x63opy_pixels_to_shm\x18\x02 \x01(\x08\x12,\n\x05macro\x18\x03 \x01(\x0b\x32\x1d.portal2_harness.MacroRequest"\x9b\x01\n\x12\x45nvironmentMessage\x12)\n\x05state\x18\x01 \x01(\x0b\x32\x1a.portal2_harness.GameState\x12\x0f\n\x07success\x18\x02 \x01(\x08\x12\x15\n\rerror_message\x18\x03 \x01(\t\x12\x32\n\x0cmacro_result\x18\x04 \x01(\x0b\x32\x1c.portal2_harness.MacroResult"\xa0\x01\n\x0cMacroRequest\x12\x0c\n\x04verb\x18\x01 \x01(\t\x12\x0e\n\x06target\x18\x02 \x01(\t\x12\x0b\n\x03\x61im\x18\x03 \x01(\t\x12\r\n\x05ticks\x18\x04 \x01(\x05\x12\x0b\n\x03\x64ir\x18\x05 \x01(\t\x12\x0b\n\x03yaw\x18\x06 \x01(\x05\x12\r\n\x05pitch\x18\x07 \x01(\x05\x12\x0f\n\x07percent\x18\x08 \x01(\x02\x12\r\n\x05\x63olor\x18\t \x01(\t\x12\r\n\x05where\x18\n \x01(\t"\x9b\x01\n\x0bMacroResult\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\x13\n\x0bresult_code\x18\x02 \x01(\t\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x0f\n\x07reached\x18\x04 \x01(\x08\x12\x12\n\nfinal_dist\x18\x05 \x01(\x02\x12\x12\n\nmoved_dist\x18\x06 \x01(\x02\x12\x11\n\taim_pitch\x18\x07 \x01(\x02\x12\x0f\n\x07\x61im_yaw\x18\x08 \x01(\x02"\xba\x01\n\x0b\x45ntityField\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x13\n\tfloat_val\x18\x02 \x01(\x02H\x00\x12\x11\n\x07int_val\x18\x03 \x01(\x05H\x00\x12,\n\x08vec3_val\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3H\x00\x12\x12\n\x08\x62ool_val\x18\x05 \x01(\x08H\x00\x12\x14\n\nstring_val\x18\x06 \x01(\tH\x00\x12\x14\n\nhandle_val\x18\x07 \x01(\x05H\x00\x42\x07\n\x05value"\xb2\x02\n\x0b\x45ntityState\x12\x14\n\x0c\x65ntity_index\x18\x01 \x01(\x05\x12\x15\n\rserial_number\x18\x02 \x01(\x05\x12\x12\n\nclass_name\x18\x03 \x01(\t\x12\x13\n\x0btarget_name\x18\x04 \x01(\t\x12*\n\x08position\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x61ngles\x18\x06 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08velocity\x18\x07 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12,\n\x06\x66ields\x18\x08 \x03(\x0b\x32\x1c.portal2_harness.EntityField\x12\x0f\n\x07\x64\x65leted\x18\t \x01(\x08\x12\x0c\n\x04mark\x18\n \x01(\x05"h\n\x0e\x45ntitySnapshot\x12.\n\x08\x65ntities\x18\x01 \x03(\x0b\x32\x1c.portal2_harness.EntityState\x12\x18\n\x10is_full_snapshot\x18\x02 \x01(\x08\x12\x0c\n\x04tick\x18\x03 \x01(\x05"\xdb\x01\n\x0bSurfaceMark\x12\x0c\n\x04mark\x18\x01 \x01(\x05\x12.\n\x0cplane_normal\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x63\x65nter\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12&\n\x04mins\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12&\n\x04maxs\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x14\n\x0c\x61nchor_flags\x18\x06 \x01(\x05"\x8c\x01\n\nPortalInfo\x12\x0e\n\x06\x61\x63tive\x18\x01 \x01(\x08\x12.\n\x0cmouth_center\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12.\n\x0cmouth_normal\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0e\n\x06linked\x18\x04 \x01(\x08"\xe4\x03\n\tGameState\x12*\n\x08position\x18\x01 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08velocity\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x63\x61mera\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0e\n\x06health\x18\x04 \x01(\x05\x12\x14\n\x0cis_crouching\x18\x05 \x01(\x08\x12\x13\n\x0bserver_tick\x18\x06 \x01(\x05\x12\x38\n\x0f\x65ntity_snapshot\x18\x07 \x01(\x0b\x32\x1f.portal2_harness.EntitySnapshot\x12\x18\n\x10\x63hamber_complete\x18\x08 \x01(\x08\x12\x18\n\x10\x65xit_signal_mask\x18\t \x01(\x05\x12\x11\n\theld_mark\x18\n \x01(\x05\x12\x33\n\rsurface_marks\x18\x0b \x03(\x0b\x32\x1c.portal2_harness.SurfaceMark\x12\x30\n\x0b\x62lue_portal\x18\x0c \x01(\x0b\x32\x1b.portal2_harness.PortalInfo\x12\x32\n\rorange_portal\x18\r \x01(\x0b\x32\x1b.portal2_harness.PortalInfo"\xa8\x02\n\rActionRequest\x12\x11\n\tnum_ticks\x18\x01 \x01(\x05\x12\x13\n\x0bkey_forward\x18\x02 \x01(\x08\x12\x10\n\x08key_left\x18\x03 \x01(\x08\x12\x14\n\x0ckey_backward\x18\x04 \x01(\x08\x12\x11\n\tkey_right\x18\x05 \x01(\x08\x12\x0f\n\x07key_use\x18\x06 \x01(\x08\x12\x12\n\nkey_zoomin\x18\x07 \x01(\x08\x12\x13\n\x0bkey_zoomout\x18\x08 \x01(\x08\x12\x12\n\nkey_crouch\x18\t \x01(\x08\x12\x16\n\x0eportal_primary\x18\n \x01(\x08\x12\x18\n\x10portal_secondary\x18\x0b \x01(\x08\x12\x10\n\x08key_jump\x18\x0c \x01(\x08\x12\x10\n\x08mouse_dx\x18\r \x01(\x02\x12\x10\n\x08mouse_dy\x18\x0e \x01(\x02"8\n\x0e\x41\x63tionResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t"!\n\x0e\x43ommandRequest\x12\x0f\n\x07\x63ommand\x18\x01 \x01(\t"9\n\x0f\x43ommandResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t" \n\x0cResetRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t"j\n\rResetResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\x12\x31\n\rinitial_state\x18\x03 \x01(\x0b\x32\x1a.portal2_harness.GameState"=\n\x10HandshakeRequest\x12\x16\n\x0e\x63lient_version\x18\x01 \x01(\t\x12\x11\n\tclient_id\x18\x02 \x01(\t"\x86\x01\n\x11HandshakeResponse\x12\x14\n\x0cgame_version\x18\x01 \x01(\t\x12\x10\n\x08map_name\x18\x02 \x01(\t\x12\x11\n\tshm_width\x18\x03 \x01(\x05\x12\x12\n\nshm_height\x18\x04 \x01(\x05\x12\x10\n\x08shm_size\x18\x05 \x01(\x05\x12\x10\n\x08shm_name\x18\x06 \x01(\t"l\n\rRolloutHeader\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12\x11\n\tshm_width\x18\x02 \x01(\x05\x12\x12\n\nshm_height\x18\x03 \x01(\x05\x12\x10\n\x08tickrate\x18\x04 \x01(\x02\x12\x10\n\x08shm_name\x18\x05 \x01(\t"|\n\x0bRolloutStep\x12)\n\x05state\x18\x01 \x01(\x0b\x32\x1a.portal2_harness.GameState\x12.\n\x06\x61\x63tion\x18\x02 \x01(\x0b\x32\x1e.portal2_harness.ActionRequest\x12\x12\n\nimage_data\x18\x03 \x01(\x0c"\x07\n\x05\x45mpty"S\n\x11RenderDemoRequest\x12\x11\n\tdemo_path\x18\x01 \x01(\t\x12\x13\n\x0boutput_path\x18\x02 \x01(\t\x12\x16\n\x0e\x63\x61pture_pixels\x18\x03 \x01(\x08"\x84\x01\n\x12RenderDemoResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\x12\x19\n\x11\x66inal_output_path\x18\x03 \x01(\t\x12\x16\n\x0erecorded_ticks\x18\x04 \x01(\x05\x12\x13\n\x0btotal_bytes\x18\x05 \x01(\x03\x32\xbb\x04\n\x0ePortal2Harness\x12Y\n\x10InitialHandshake\x12!.portal2_harness.HandshakeRequest\x1a".portal2_harness.HandshakeResponse\x12=\n\x07Observe\x12\x16.portal2_harness.Empty\x1a\x1a.portal2_harness.GameState\x12\x46\n\x03\x41\x63t\x12\x1e.portal2_harness.ActionRequest\x1a\x1f.portal2_harness.ActionResponse\x12S\n\x0e\x45xecuteCommand\x12\x1f.portal2_harness.CommandRequest\x1a .portal2_harness.CommandResponse\x12\x46\n\x05Reset\x12\x1d.portal2_harness.ResetRequest\x1a\x1e.portal2_harness.ResetResponse\x12S\n\tAgentLoop\x12\x1d.portal2_harness.AgentMessage\x1a#.portal2_harness.EnvironmentMessage(\x01\x30\x01\x12U\n\nRenderDemo\x12".portal2_harness.RenderDemoRequest\x1a#.portal2_harness.RenderDemoResponseb\x06proto3'
-)
+
+
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\rharness.proto\x12\x0fportal2_harness\"*\n\x07Vector3\x12\t\n\x01x\x18\x01 \x01(\x02\x12\t\n\x01y\x18\x02 \x01(\x02\x12\t\n\x01z\x18\x03 \x01(\x02\"\x87\x01\n\x10PhysicsConstants\x12\x10\n\x08tickrate\x18\x01 \x01(\x02\x12\x0f\n\x07gravity\x18\x02 \x01(\x02\x12\x12\n\nwalk_speed\x18\x03 \x01(\x02\x12\x12\n\njump_speed\x18\x04 \x01(\x02\x12\x14\n\x0cplayer_eye_z\x18\x05 \x01(\x02\x12\x12\n\ngrab_range\x18\x06 \x01(\x02\"\x88\x01\n\x0c\x41gentMessage\x12.\n\x06\x61\x63tion\x18\x01 \x01(\x0b\x32\x1e.portal2_harness.ActionRequest\x12\x1a\n\x12\x63opy_pixels_to_shm\x18\x02 \x01(\x08\x12,\n\x05macro\x18\x03 \x01(\x0b\x32\x1d.portal2_harness.MacroRequest\"\x9b\x01\n\x12\x45nvironmentMessage\x12)\n\x05state\x18\x01 \x01(\x0b\x32\x1a.portal2_harness.GameState\x12\x0f\n\x07success\x18\x02 \x01(\x08\x12\x15\n\rerror_message\x18\x03 \x01(\t\x12\x32\n\x0cmacro_result\x18\x04 \x01(\x0b\x32\x1c.portal2_harness.MacroResult\"\xf5\x02\n\x0cMacroRequest\x12(\n\x04goto\x18\x01 \x01(\x0b\x32\x18.portal2_harness.GoToCmdH\x00\x12(\n\x04move\x18\x02 \x01(\x0b\x32\x18.portal2_harness.MoveCmdH\x00\x12(\n\x04look\x18\x03 \x01(\x0b\x32\x18.portal2_harness.LookCmdH\x00\x12(\n\x04wait\x18\x04 \x01(\x0b\x32\x18.portal2_harness.WaitCmdH\x00\x12&\n\x03use\x18\x05 \x01(\x0b\x32\x17.portal2_harness.UseCmdH\x00\x12*\n\x05place\x18\x06 \x01(\x0b\x32\x19.portal2_harness.PlaceCmdH\x00\x12\x30\n\x05shoot\x18\x07 \x01(\x0b\x32\x1f.portal2_harness.ShootPortalCmdH\x00\x12\x30\n\x08traverse\x18\x08 \x01(\x0b\x32\x1c.portal2_harness.TraverseCmdH\x00\x42\x05\n\x03\x63md\"J\n\x07GoToCmd\x12(\n\x06target\x18\x01 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x15\n\rreaim_on_stop\x18\x02 \x01(\x08\"]\n\x07MoveCmd\x12%\n\x03\x64ir\x18\x01 \x01(\x0e\x32\x18.portal2_harness.MoveDir\x12\r\n\x05ticks\x18\x02 \x01(\x05\x12\x0c\n\x04jump\x18\x03 \x01(\x08\x12\x0e\n\x06\x63rouch\x18\x04 \x01(\x08\"k\n\x07LookCmd\x12)\n\x05point\x18\x01 \x01(\x0b\x32\x18.portal2_harness.Vector3H\x00\x12-\n\x06\x61ngles\x18\x02 \x01(\x0b\x32\x1b.portal2_harness.LookAnglesH\x00\x42\x06\n\x04mode\":\n\nLookAngles\x12\x0b\n\x03yaw\x18\x01 \x01(\x02\x12\r\n\x05pitch\x18\x02 \x01(\x02\x12\x10\n\x08relative\x18\x03 \x01(\x08\"\x18\n\x07WaitCmd\x12\r\n\x05ticks\x18\x01 \x01(\x05\"2\n\x06UseCmd\x12\x13\n\x0btarget_mark\x18\x01 \x01(\x05\x12\x13\n\x0b\x65xpect_grab\x18\x02 \x01(\x08\"b\n\x08PlaceCmd\x12%\n\x03pos\x18\x01 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0f\n\x07has_yaw\x18\x02 \x01(\x08\x12\x0b\n\x03yaw\x18\x03 \x01(\x02\x12\x11\n\tprop_mark\x18\x04 \x01(\x05\"g\n\x0eShootPortalCmd\x12+\n\x05\x63olor\x18\x01 \x01(\x0e\x32\x1c.portal2_harness.PortalColor\x12(\n\x06target\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\"[\n\x0bTraverseCmd\x12+\n\x05\x63olor\x18\x01 \x01(\x0e\x32\x1c.portal2_harness.PortalColor\x12\x0c\n\x04jump\x18\x02 \x01(\x08\x12\x11\n\tdrop_mark\x18\x03 \x01(\x05\"\xc3\x01\n\x0bMacroResult\x12\n\n\x02ok\x18\x01 \x01(\x08\x12)\n\x04\x63ode\x18\x02 \x01(\x0e\x32\x1b.portal2_harness.ResultCode\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x30\n\x0eresolved_point\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x10\n\x08residual\x18\x05 \x01(\x02\x12\x12\n\nmoved_dist\x18\x06 \x01(\x02\x12\x15\n\rticks_elapsed\x18\x07 \x01(\x05\",\n\x0eObserveRequest\x12\x1a\n\x12\x63opy_pixels_to_shm\x18\x01 \x01(\x08\",\n\x0eRaycastRequest\x12\x0b\n\x03yaw\x18\x01 \x01(\x02\x12\r\n\x05pitch\x18\x02 \x01(\x02\"\xb7\x01\n\x0fRaycastResponse\x12\x0b\n\x03hit\x18\x01 \x01(\x08\x12%\n\x03pos\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06normal\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0c\n\x04\x64ist\x18\x04 \x01(\x02\x12\x12\n\nportalable\x18\x05 \x01(\x08\x12\x10\n\x08hit_mark\x18\x06 \x01(\x05\x12\x12\n\nout_of_fov\x18\x07 \x01(\x08\"\xa0\x04\n\x0eMarkTableState\x12\x11\n\tnext_mark\x18\x01 \x01(\x05\x12\x0e\n\x06primed\x18\x02 \x01(\x08\x12\x37\n\x08\x61ssigned\x18\x03 \x03(\x0b\x32%.portal2_harness.MarkTableState.Entry\x12=\n\nname_marks\x18\x04 \x03(\x0b\x32).portal2_harness.MarkTableState.NameEntry\x12\x43\n\nsuppressed\x18\x05 \x03(\x0b\x32/.portal2_harness.MarkTableState.SuppressedEntry\x1az\n\x05\x45ntry\x12\x12\n\nentity_key\x18\x01 \x01(\r\x12\x0c\n\x04mark\x18\x02 \x01(\x05\x12\x12\n\ntargetname\x18\x03 \x01(\t\x12\x11\n\tclassname\x18\x04 \x01(\t\x12(\n\x06origin\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x1a\x61\n\tNameEntry\x12\x16\n\x0e\x63\x61nonical_name\x18\x01 \x01(\t\x12\x0c\n\x04mark\x18\x02 \x01(\x05\x12.\n\x0c\x62irth_origin\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x1aO\n\x0fSuppressedEntry\x12\x12\n\nentity_key\x18\x01 \x01(\r\x12(\n\x06origin\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\"Z\n\tSeenState\x12\x19\n\x11seen_entity_marks\x18\x01 \x03(\x05\x12\x16\n\x0eseen_panel_ids\x18\x02 \x03(\x05\x12\x1a\n\x12seen_beam_emitters\x18\x03 \x03(\x05\"\xa3\x02\n\x10HarnessSaveState\x12\x16\n\x0e\x66ormat_version\x18\x01 \x01(\r\x12\x0b\n\x03tag\x18\x02 \x01(\t\x12\x10\n\x08map_name\x18\x03 \x01(\t\x12\x13\n\x0bserver_tick\x18\x04 \x01(\x05\x12\x17\n\x0f\x63reated_unix_ms\x18\x05 \x01(\x03\x12\x18\n\x10source_sav_bytes\x18\x06 \x01(\x0c\x12\x33\n\nmark_table\x18\x07 \x01(\x0b\x32\x1f.portal2_harness.MarkTableState\x12.\n\nseen_state\x18\x08 \x01(\x0b\x32\x1a.portal2_harness.SeenState\x12+\n\x07summary\x18\t \x01(\x0b\x32\x1a.portal2_harness.GameState\",\n\x0bSaveRequest\x12\x10\n\x08save_dir\x18\x01 \x01(\t\x12\x0b\n\x03tag\x18\x02 \x01(\t\"7\n\x0cSaveResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\r\n\x05\x65rror\x18\x02 \x01(\t\x12\x0c\n\x04path\x18\x03 \x01(\t\"H\n\x0bLoadRequest\x12\x10\n\x08save_dir\x18\x01 \x01(\t\x12\x0b\n\x03tag\x18\x02 \x01(\t\x12\x1a\n\x12\x63opy_pixels_to_shm\x18\x03 \x01(\x08\"T\n\x0cLoadResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\x12\r\n\x05\x65rror\x18\x02 \x01(\t\x12)\n\x05state\x18\x03 \x01(\x0b\x32\x1a.portal2_harness.GameState\"\xba\x01\n\x0b\x45ntityField\x12\x0c\n\x04name\x18\x01 \x01(\t\x12\x13\n\tfloat_val\x18\x02 \x01(\x02H\x00\x12\x11\n\x07int_val\x18\x03 \x01(\x05H\x00\x12,\n\x08vec3_val\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3H\x00\x12\x12\n\x08\x62ool_val\x18\x05 \x01(\x08H\x00\x12\x14\n\nstring_val\x18\x06 \x01(\tH\x00\x12\x14\n\nhandle_val\x18\x07 \x01(\x05H\x00\x42\x07\n\x05value\"\xa9\x03\n\x0b\x45ntityState\x12\x14\n\x0c\x65ntity_index\x18\x01 \x01(\x05\x12\x15\n\rserial_number\x18\x02 \x01(\x05\x12\x12\n\nclass_name\x18\x03 \x01(\t\x12\x13\n\x0btarget_name\x18\x04 \x01(\t\x12*\n\x08position\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x61ngles\x18\x06 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08velocity\x18\x07 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12,\n\x06\x66ields\x18\x08 \x03(\x0b\x32\x1c.portal2_harness.EntityField\x12\x0f\n\x07\x64\x65leted\x18\t \x01(\x08\x12\x0c\n\x04mark\x18\n \x01(\x05\x12\x0f\n\x07visible\x18\x0b \x01(\x08\x12\x0c\n\x04seen\x18\x0c \x01(\x08\x12*\n\x08obb_mins\x18\r \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08obb_maxs\x18\x0e \x01(\x0b\x32\x18.portal2_harness.Vector3\"h\n\x0e\x45ntitySnapshot\x12.\n\x08\x65ntities\x18\x01 \x03(\x0b\x32\x1c.portal2_harness.EntityState\x12\x18\n\x10is_full_snapshot\x18\x02 \x01(\x08\x12\x0c\n\x04tick\x18\x03 \x01(\x05\"\xa5\x02\n\x0bSurfaceMark\x12\x0c\n\x04mark\x18\x01 \x01(\x05\x12.\n\x0cplane_normal\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x63\x65nter\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12&\n\x04mins\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12&\n\x04maxs\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x14\n\x0c\x61nchor_flags\x18\x06 \x01(\x05\x12\x0f\n\x07visible\x18\x07 \x01(\x08\x12\x0c\n\x04seen\x18\x08 \x01(\x08\x12)\n\x07\x63orners\x18\t \x03(\x0b\x32\x18.portal2_harness.Vector3\"\xa6\x01\n\nPortalInfo\x12\x0e\n\x06\x61\x63tive\x18\x01 \x01(\x08\x12.\n\x0cmouth_center\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12.\n\x0cmouth_normal\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0e\n\x06linked\x18\x04 \x01(\x08\x12\x18\n\x10matrix_to_linked\x18\x05 \x03(\x02\"\xc0\x01\n\x08\x42\x65\x61mInfo\x12\x14\n\x0c\x65mitter_mark\x18\x01 \x01(\x05\x12\x0f\n\x07visible\x18\x02 \x01(\x08\x12\x0c\n\x04seen\x18\x03 \x01(\x08\x12(\n\x06origin\x18\x04 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12)\n\x07\x66orward\x18\x05 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08\x65ndpoint\x18\x06 \x01(\x0b\x32\x18.portal2_harness.Vector3\"\xb9\x04\n\tGameState\x12*\n\x08position\x18\x01 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12*\n\x08velocity\x18\x02 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x06\x63\x61mera\x18\x03 \x01(\x0b\x32\x18.portal2_harness.Vector3\x12\x0e\n\x06health\x18\x04 \x01(\x05\x12\x14\n\x0cis_crouching\x18\x05 \x01(\x08\x12\x13\n\x0bserver_tick\x18\x06 \x01(\x05\x12\x38\n\x0f\x65ntity_snapshot\x18\x07 \x01(\x0b\x32\x1f.portal2_harness.EntitySnapshot\x12\x18\n\x10\x63hamber_complete\x18\x08 \x01(\x08\x12\x18\n\x10\x65xit_signal_mask\x18\t \x01(\x05\x12\x11\n\theld_mark\x18\n \x01(\x05\x12\x33\n\rsurface_marks\x18\x0b \x03(\x0b\x32\x1c.portal2_harness.SurfaceMark\x12\x30\n\x0b\x62lue_portal\x18\x0c \x01(\x0b\x32\x1b.portal2_harness.PortalInfo\x12\x32\n\rorange_portal\x18\r \x01(\x0b\x32\x1b.portal2_harness.PortalInfo\x12)\n\x07\x65ye_pos\x18\x0e \x01(\x0b\x32\x18.portal2_harness.Vector3\x12(\n\x05\x62\x65\x61ms\x18\x0f \x03(\x0b\x32\x19.portal2_harness.BeamInfo\"\xa8\x02\n\rActionRequest\x12\x11\n\tnum_ticks\x18\x01 \x01(\x05\x12\x13\n\x0bkey_forward\x18\x02 \x01(\x08\x12\x10\n\x08key_left\x18\x03 \x01(\x08\x12\x14\n\x0ckey_backward\x18\x04 \x01(\x08\x12\x11\n\tkey_right\x18\x05 \x01(\x08\x12\x0f\n\x07key_use\x18\x06 \x01(\x08\x12\x12\n\nkey_zoomin\x18\x07 \x01(\x08\x12\x13\n\x0bkey_zoomout\x18\x08 \x01(\x08\x12\x12\n\nkey_crouch\x18\t \x01(\x08\x12\x16\n\x0eportal_primary\x18\n \x01(\x08\x12\x18\n\x10portal_secondary\x18\x0b \x01(\x08\x12\x10\n\x08key_jump\x18\x0c \x01(\x08\x12\x10\n\x08mouse_dx\x18\r \x01(\x02\x12\x10\n\x08mouse_dy\x18\x0e \x01(\x02\"8\n\x0e\x41\x63tionResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\"!\n\x0e\x43ommandRequest\x12\x0f\n\x07\x63ommand\x18\x01 \x01(\t\"9\n\x0f\x43ommandResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\"h\n\x0cResetRequest\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12*\n\x08obs_mode\x18\x02 \x01(\x0e\x32\x18.portal2_harness.ObsMode\x12\x1a\n\x12\x63opy_pixels_to_shm\x18\x03 \x01(\x08\"j\n\rResetResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\x12\x31\n\rinitial_state\x18\x03 \x01(\x0b\x32\x1a.portal2_harness.GameState\"=\n\x10HandshakeRequest\x12\x16\n\x0e\x63lient_version\x18\x01 \x01(\t\x12\x11\n\tclient_id\x18\x02 \x01(\t\"\xba\x01\n\x11HandshakeResponse\x12\x14\n\x0cgame_version\x18\x01 \x01(\t\x12\x10\n\x08map_name\x18\x02 \x01(\t\x12\x11\n\tshm_width\x18\x03 \x01(\x05\x12\x12\n\nshm_height\x18\x04 \x01(\x05\x12\x10\n\x08shm_size\x18\x05 \x01(\x05\x12\x10\n\x08shm_name\x18\x06 \x01(\t\x12\x32\n\x07physics\x18\x07 \x01(\x0b\x32!.portal2_harness.PhysicsConstants\"l\n\rRolloutHeader\x12\x10\n\x08map_name\x18\x01 \x01(\t\x12\x11\n\tshm_width\x18\x02 \x01(\x05\x12\x12\n\nshm_height\x18\x03 \x01(\x05\x12\x10\n\x08tickrate\x18\x04 \x01(\x02\x12\x10\n\x08shm_name\x18\x05 \x01(\t\"|\n\x0bRolloutStep\x12)\n\x05state\x18\x01 \x01(\x0b\x32\x1a.portal2_harness.GameState\x12.\n\x06\x61\x63tion\x18\x02 \x01(\x0b\x32\x1e.portal2_harness.ActionRequest\x12\x12\n\nimage_data\x18\x03 \x01(\x0c\"S\n\x11RenderDemoRequest\x12\x11\n\tdemo_path\x18\x01 \x01(\t\x12\x13\n\x0boutput_path\x18\x02 \x01(\t\x12\x16\n\x0e\x63\x61pture_pixels\x18\x03 \x01(\x08\"\x84\x01\n\x12RenderDemoResponse\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x15\n\rerror_message\x18\x02 \x01(\t\x12\x19\n\x11\x66inal_output_path\x18\x03 \x01(\t\x12\x16\n\x0erecorded_ticks\x18\x04 \x01(\x05\x12\x13\n\x0btotal_bytes\x18\x05 \x01(\x03*#\n\x0bPortalColor\x12\x08\n\x04\x42LUE\x10\x00\x12\n\n\x06ORANGE\x10\x01*5\n\x07MoveDir\x12\x0b\n\x07\x46ORWARD\x10\x00\x12\x08\n\x04\x42\x41\x43K\x10\x01\x12\x08\n\x04LEFT\x10\x02\x12\t\n\x05RIGHT\x10\x03*-\n\x07ObsMode\x12\x0e\n\nOBS_GLOBAL\x10\x00\x12\x12\n\x0eOBS_EGOCENTRIC\x10\x01*\xf0\x02\n\nResultCode\x12\x06\n\x02OK\x10\x00\x12\x16\n\x12REACHED_PROJECTION\x10\x01\x12\x0c\n\x08NO_ROUTE\x10\x02\x12\t\n\x05STUCK\x10\x03\x12\x08\n\x04WALL\x10\x04\x12\x08\n\x04\x45\x44GE\x10\x05\x12\x0c\n\x08\x42\x41\x44_MARK\x10\x06\x12\x0e\n\nWRONG_KIND\x10\x07\x12\x10\n\x0cOUT_OF_REACH\x10\x08\x12\x0e\n\nHANDS_FULL\x10\t\x12\x0f\n\x0bNOT_HOLDING\x10\n\x12\x0f\n\x0bGRAB_FAILED\x10\x0b\x12\x0e\n\nSTILL_HELD\x10\x0c\x12\x0e\n\nNOT_SEATED\x10\r\x12\x0c\n\x08NOT_FAIR\x10\x0e\x12\n\n\x06NO_LOS\x10\x0f\x12\x0b\n\x07\x46IZZLED\x10\x10\x12\x0c\n\x08\x43\x41NT_FIT\x10\x11\x12\x0b\n\x07OVERLAP\x10\x12\x12\x12\n\x0eNOT_PORTALABLE\x10\x13\x12\x0c\n\x08UNLINKED\x10\x14\x12\x0e\n\nNOT_GROUND\x10\x15\x12\x10\n\x0cNOT_AT_MOUTH\x10\x16\x12\r\n\tCANCELLED\x10\x17\x32\xa6\x06\n\x0ePortal2Harness\x12Y\n\x10InitialHandshake\x12!.portal2_harness.HandshakeRequest\x1a\".portal2_harness.HandshakeResponse\x12\x46\n\x07Observe\x12\x1f.portal2_harness.ObserveRequest\x1a\x1a.portal2_harness.GameState\x12L\n\x07Raycast\x12\x1f.portal2_harness.RaycastRequest\x1a .portal2_harness.RaycastResponse\x12H\n\tSaveState\x12\x1c.portal2_harness.SaveRequest\x1a\x1d.portal2_harness.SaveResponse\x12H\n\tLoadState\x12\x1c.portal2_harness.LoadRequest\x1a\x1d.portal2_harness.LoadResponse\x12\x46\n\x03\x41\x63t\x12\x1e.portal2_harness.ActionRequest\x1a\x1f.portal2_harness.ActionResponse\x12S\n\x0e\x45xecuteCommand\x12\x1f.portal2_harness.CommandRequest\x1a .portal2_harness.CommandResponse\x12\x46\n\x05Reset\x12\x1d.portal2_harness.ResetRequest\x1a\x1e.portal2_harness.ResetResponse\x12S\n\tAgentLoop\x12\x1d.portal2_harness.AgentMessage\x1a#.portal2_harness.EnvironmentMessage(\x01\x30\x01\x12U\n\nRenderDemo\x12\".portal2_harness.RenderDemoRequest\x1a#.portal2_harness.RenderDemoResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'harness_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
-    DESCRIPTOR._loaded_options = None
-    _globals['_VECTOR3']._serialized_start = 34
-    _globals['_VECTOR3']._serialized_end = 76
-    _globals['_AGENTMESSAGE']._serialized_start = 79
-    _globals['_AGENTMESSAGE']._serialized_end = 215
-    _globals['_ENVIRONMENTMESSAGE']._serialized_start = 218
-    _globals['_ENVIRONMENTMESSAGE']._serialized_end = 373
-    _globals['_MACROREQUEST']._serialized_start = 376
-    _globals['_MACROREQUEST']._serialized_end = 536
-    _globals['_MACRORESULT']._serialized_start = 539
-    _globals['_MACRORESULT']._serialized_end = 694
-    _globals['_ENTITYFIELD']._serialized_start = 697
-    _globals['_ENTITYFIELD']._serialized_end = 883
-    _globals['_ENTITYSTATE']._serialized_start = 886
-    _globals['_ENTITYSTATE']._serialized_end = 1192
-    _globals['_ENTITYSNAPSHOT']._serialized_start = 1194
-    _globals['_ENTITYSNAPSHOT']._serialized_end = 1298
-    _globals['_SURFACEMARK']._serialized_start = 1301
-    _globals['_SURFACEMARK']._serialized_end = 1520
-    _globals['_PORTALINFO']._serialized_start = 1523
-    _globals['_PORTALINFO']._serialized_end = 1663
-    _globals['_GAMESTATE']._serialized_start = 1666
-    _globals['_GAMESTATE']._serialized_end = 2150
-    _globals['_ACTIONREQUEST']._serialized_start = 2153
-    _globals['_ACTIONREQUEST']._serialized_end = 2449
-    _globals['_ACTIONRESPONSE']._serialized_start = 2451
-    _globals['_ACTIONRESPONSE']._serialized_end = 2507
-    _globals['_COMMANDREQUEST']._serialized_start = 2509
-    _globals['_COMMANDREQUEST']._serialized_end = 2542
-    _globals['_COMMANDRESPONSE']._serialized_start = 2544
-    _globals['_COMMANDRESPONSE']._serialized_end = 2601
-    _globals['_RESETREQUEST']._serialized_start = 2603
-    _globals['_RESETREQUEST']._serialized_end = 2635
-    _globals['_RESETRESPONSE']._serialized_start = 2637
-    _globals['_RESETRESPONSE']._serialized_end = 2743
-    _globals['_HANDSHAKEREQUEST']._serialized_start = 2745
-    _globals['_HANDSHAKEREQUEST']._serialized_end = 2806
-    _globals['_HANDSHAKERESPONSE']._serialized_start = 2809
-    _globals['_HANDSHAKERESPONSE']._serialized_end = 2943
-    _globals['_ROLLOUTHEADER']._serialized_start = 2945
-    _globals['_ROLLOUTHEADER']._serialized_end = 3053
-    _globals['_ROLLOUTSTEP']._serialized_start = 3055
-    _globals['_ROLLOUTSTEP']._serialized_end = 3179
-    _globals['_EMPTY']._serialized_start = 3181
-    _globals['_EMPTY']._serialized_end = 3188
-    _globals['_RENDERDEMOREQUEST']._serialized_start = 3190
-    _globals['_RENDERDEMOREQUEST']._serialized_end = 3273
-    _globals['_RENDERDEMORESPONSE']._serialized_start = 3276
-    _globals['_RENDERDEMORESPONSE']._serialized_end = 3408
-    _globals['_PORTAL2HARNESS']._serialized_start = 3411
-    _globals['_PORTAL2HARNESS']._serialized_end = 3982
+  DESCRIPTOR._loaded_options = None
+  _globals['_PORTALCOLOR']._serialized_start=6605
+  _globals['_PORTALCOLOR']._serialized_end=6640
+  _globals['_MOVEDIR']._serialized_start=6642
+  _globals['_MOVEDIR']._serialized_end=6695
+  _globals['_OBSMODE']._serialized_start=6697
+  _globals['_OBSMODE']._serialized_end=6742
+  _globals['_RESULTCODE']._serialized_start=6745
+  _globals['_RESULTCODE']._serialized_end=7113
+  _globals['_VECTOR3']._serialized_start=34
+  _globals['_VECTOR3']._serialized_end=76
+  _globals['_PHYSICSCONSTANTS']._serialized_start=79
+  _globals['_PHYSICSCONSTANTS']._serialized_end=214
+  _globals['_AGENTMESSAGE']._serialized_start=217
+  _globals['_AGENTMESSAGE']._serialized_end=353
+  _globals['_ENVIRONMENTMESSAGE']._serialized_start=356
+  _globals['_ENVIRONMENTMESSAGE']._serialized_end=511
+  _globals['_MACROREQUEST']._serialized_start=514
+  _globals['_MACROREQUEST']._serialized_end=887
+  _globals['_GOTOCMD']._serialized_start=889
+  _globals['_GOTOCMD']._serialized_end=963
+  _globals['_MOVECMD']._serialized_start=965
+  _globals['_MOVECMD']._serialized_end=1058
+  _globals['_LOOKCMD']._serialized_start=1060
+  _globals['_LOOKCMD']._serialized_end=1167
+  _globals['_LOOKANGLES']._serialized_start=1169
+  _globals['_LOOKANGLES']._serialized_end=1227
+  _globals['_WAITCMD']._serialized_start=1229
+  _globals['_WAITCMD']._serialized_end=1253
+  _globals['_USECMD']._serialized_start=1255
+  _globals['_USECMD']._serialized_end=1305
+  _globals['_PLACECMD']._serialized_start=1307
+  _globals['_PLACECMD']._serialized_end=1405
+  _globals['_SHOOTPORTALCMD']._serialized_start=1407
+  _globals['_SHOOTPORTALCMD']._serialized_end=1510
+  _globals['_TRAVERSECMD']._serialized_start=1512
+  _globals['_TRAVERSECMD']._serialized_end=1603
+  _globals['_MACRORESULT']._serialized_start=1606
+  _globals['_MACRORESULT']._serialized_end=1801
+  _globals['_OBSERVEREQUEST']._serialized_start=1803
+  _globals['_OBSERVEREQUEST']._serialized_end=1847
+  _globals['_RAYCASTREQUEST']._serialized_start=1849
+  _globals['_RAYCASTREQUEST']._serialized_end=1893
+  _globals['_RAYCASTRESPONSE']._serialized_start=1896
+  _globals['_RAYCASTRESPONSE']._serialized_end=2079
+  _globals['_MARKTABLESTATE']._serialized_start=2082
+  _globals['_MARKTABLESTATE']._serialized_end=2626
+  _globals['_MARKTABLESTATE_ENTRY']._serialized_start=2324
+  _globals['_MARKTABLESTATE_ENTRY']._serialized_end=2446
+  _globals['_MARKTABLESTATE_NAMEENTRY']._serialized_start=2448
+  _globals['_MARKTABLESTATE_NAMEENTRY']._serialized_end=2545
+  _globals['_MARKTABLESTATE_SUPPRESSEDENTRY']._serialized_start=2547
+  _globals['_MARKTABLESTATE_SUPPRESSEDENTRY']._serialized_end=2626
+  _globals['_SEENSTATE']._serialized_start=2628
+  _globals['_SEENSTATE']._serialized_end=2718
+  _globals['_HARNESSSAVESTATE']._serialized_start=2721
+  _globals['_HARNESSSAVESTATE']._serialized_end=3012
+  _globals['_SAVEREQUEST']._serialized_start=3014
+  _globals['_SAVEREQUEST']._serialized_end=3058
+  _globals['_SAVERESPONSE']._serialized_start=3060
+  _globals['_SAVERESPONSE']._serialized_end=3115
+  _globals['_LOADREQUEST']._serialized_start=3117
+  _globals['_LOADREQUEST']._serialized_end=3189
+  _globals['_LOADRESPONSE']._serialized_start=3191
+  _globals['_LOADRESPONSE']._serialized_end=3275
+  _globals['_ENTITYFIELD']._serialized_start=3278
+  _globals['_ENTITYFIELD']._serialized_end=3464
+  _globals['_ENTITYSTATE']._serialized_start=3467
+  _globals['_ENTITYSTATE']._serialized_end=3892
+  _globals['_ENTITYSNAPSHOT']._serialized_start=3894
+  _globals['_ENTITYSNAPSHOT']._serialized_end=3998
+  _globals['_SURFACEMARK']._serialized_start=4001
+  _globals['_SURFACEMARK']._serialized_end=4294
+  _globals['_PORTALINFO']._serialized_start=4297
+  _globals['_PORTALINFO']._serialized_end=4463
+  _globals['_BEAMINFO']._serialized_start=4466
+  _globals['_BEAMINFO']._serialized_end=4658
+  _globals['_GAMESTATE']._serialized_start=4661
+  _globals['_GAMESTATE']._serialized_end=5230
+  _globals['_ACTIONREQUEST']._serialized_start=5233
+  _globals['_ACTIONREQUEST']._serialized_end=5529
+  _globals['_ACTIONRESPONSE']._serialized_start=5531
+  _globals['_ACTIONRESPONSE']._serialized_end=5587
+  _globals['_COMMANDREQUEST']._serialized_start=5589
+  _globals['_COMMANDREQUEST']._serialized_end=5622
+  _globals['_COMMANDRESPONSE']._serialized_start=5624
+  _globals['_COMMANDRESPONSE']._serialized_end=5681
+  _globals['_RESETREQUEST']._serialized_start=5683
+  _globals['_RESETREQUEST']._serialized_end=5787
+  _globals['_RESETRESPONSE']._serialized_start=5789
+  _globals['_RESETRESPONSE']._serialized_end=5895
+  _globals['_HANDSHAKEREQUEST']._serialized_start=5897
+  _globals['_HANDSHAKEREQUEST']._serialized_end=5958
+  _globals['_HANDSHAKERESPONSE']._serialized_start=5961
+  _globals['_HANDSHAKERESPONSE']._serialized_end=6147
+  _globals['_ROLLOUTHEADER']._serialized_start=6149
+  _globals['_ROLLOUTHEADER']._serialized_end=6257
+  _globals['_ROLLOUTSTEP']._serialized_start=6259
+  _globals['_ROLLOUTSTEP']._serialized_end=6383
+  _globals['_RENDERDEMOREQUEST']._serialized_start=6385
+  _globals['_RENDERDEMOREQUEST']._serialized_end=6468
+  _globals['_RENDERDEMORESPONSE']._serialized_start=6471
+  _globals['_RENDERDEMORESPONSE']._serialized_end=6603
+  _globals['_PORTAL2HARNESS']._serialized_start=7116
+  _globals['_PORTAL2HARNESS']._serialized_end=7922
 # @@protoc_insertion_point(module_scope)
