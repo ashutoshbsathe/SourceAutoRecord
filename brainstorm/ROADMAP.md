@@ -18,6 +18,20 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-11-29) — TESTCHAMBER (`bendy`) CLEAN-SLATE DESIGN LOCKED; `PointExpr` AST SCRAPPED
+
+**The 29-CL `PointExpr` protobuf AST (`verb_grammar_genie_design.md`) is retired.** Replaced by
+**[testchamber_bendy_design.md](testchamber_bendy_design.md)**: a clean-slate breaking redesign
+named **TestChamber** with Python actor handle **`bendy`**. Instead of 1 JSON verb/turn or a C++
+geometry AST, agents emit multi-step Python + NumPy scripts (fenced ```` ```bendycode``` ````)
+driven by a portable **`skills/bendy/SKILL.md`**, executing over **8 typed C++ primitives** (zero
+string lexing, `interpose`/`redirect_to` nuked, raw `use()` + reach-gated `place(pos, yaw)` /
+`orient(cube, yaw)` kept), `visible`/`seen` + `raycast(yaw, pitch)` (`frontiers()` deferred),
+100%-Python `obs_ckpt()`, and single-file **`HarnessSaveState` (`.p2sav`)** protobuf rollbacks
+(`LOAD_WARMUP_TICKS = 3`, `g_heldEntityKey` nuked). Implementation plan pending sign-off.
+
+---
+
 ## Top of mind (2026-07-06) — FLOOD PRIMITIVE SHIPPED: NavSkeleton F1–F4, old surface graph deleted
 
 **The "what is a floor" question is answered, shipped, and verified in-game.** The recon
@@ -612,7 +626,8 @@ has crept into `py/` (and likely `src/`). Fix in passing, don't make a project o
 | `llm_act_grammar_altitude.md` | **why closed verbs over Voyager-style code-as-action** (industry sweep + decision) |
 | `llm_percept_act_phased_plan.md` | the **build order** (tracks A–D, phase-by-phase) |
 | `macro_executor_impl_plan.md` | **code-grounded PR plan** for the macro executor + driver (Track C/D detail, PR0–PR7 to first light) |
-| `verb_grammar_genie_seed.md` | **⭐ NEXT-SESSION SEED (2026-07-21)** — the "literal genie" harness philosophy + relational point-algebra refactor. Resolves the §6 unified-point-algebra altitude dilemma: let the algebra name anything, the harness grants the literal *spatial* wish and never closes the wish→intent loop (expressive about execution, silent about diagnosis). Locked decisions + open questions for the wrap-up/cleanup brainstorm; paper delayed until it lands. Read before any verb-grammar work. |
+| `testchamber_bendy_design.md` | **⭐ CURRENT LOCKED DESIGN (2026-11-29)** — **TestChamber (`bendy`)** clean-slate breaking redesign: 8 typed C++ primitives, multi-step `bendycode` + NumPy + portable `SKILL.md`, `obs_ckpt()`, `visible`/`seen`/`raycast`, and `.p2sav` protobuf savestates. Supersedes `verb_grammar_genie_*`. |
+| `verb_grammar_genie_seed.md` | **SUPERSEDED (2026-11-29)** — earlier "literal genie" + `PointExpr` AST seed; retired in favor of `testchamber_bendy_design.md`. |
 | `verb_grammar_rethink.md` | **the chosen v0→M3 verb grammar** — navigate/act-split backbone, the locomotion-vs-puzzle cut, the full verb table (`navigate`/`ride`/`launch`/`place_portal`/`paint`/`press` + laser family), crux decisions (simulate-body/teleport-object), and the SAR-first build order. Read before building any traversal/element verb. |
 | `verb_grammar_transcripts.md` | **per-grammar ReAct transcripts** (third_light + laser + the baited "crossfire" try→fail→realign chamber) for all 7 candidate grammars + the recovery-lens comparison. Read for *why* navigate/act-split wins on failure-legibility + realign-cost. |
 | `portal_verb_recon_design.md` | **⭐ the `place_portal` L0** — recon plan (`sar_harness_portal_probe`/`_fire_spike` + traversal probe), the crux unknowns (does `TraceFirePortal` commit or only preview?), and the surface-designation fan-out verdict (6 schemes → judge panel: target = `surface_center`+coarse `where`; ship-now = `aim_ray_reticle`; the user's fractional-grid is rejected as hand-aim-in-costume). R1 decided pure-ship-right (M=0.678). Read before any portal verb/percept code. |
