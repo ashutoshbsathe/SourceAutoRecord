@@ -200,7 +200,7 @@ class MockTransport:
             tickrate=60.0,
             gravity=600.0,
             walk_speed=175.0,
-            jump_speed=300.0,
+            jump_speed=158.75,
             player_eye_z=64.0,
             grab_range=96.0,
         )
@@ -1345,7 +1345,7 @@ def test_runner_allows_numpy_and_math_imports_and_catches_action_error():
     assert 'NO_ROUTE' in r2.error_detail
 
 
-def test_runner_abort_cannot_be_swallowed_even_by_bare_except():
+def test_runner_abort_cannot_be_swallowed_even_by_bare_except(tmp_path):
     """Both `except Exception:` and bare `except:` fail to suppress terminal aborts."""
     transport = MockTransport(make_state(tick=1))
 
@@ -1355,16 +1355,36 @@ def test_runner_abort_cannot_be_swallowed_even_by_bare_except():
         return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=1), state
 
     transport.macro_handler = solve_handler
-    bendy = Bendy(transport)
+    bendy = Bendy(transport, save_dir=tmp_path)
     bendy.start_episode('m1', auto_save_start=False)
+    calls_before = len(transport.calls)
 
     r_bare = run_turn(
         bendy,
-        ('try:\n    bendy.wait(1)\nexcept:\n    bendy.move("forward", 10)\n'),
+        (
+            'try:\n'
+            '    bendy.wait(1)\n'
+            'except:\n'
+            '    try:\n'
+            '        bendy.raycast(0, 0)\n'
+            '    except:\n'
+            '        pass\n'
+            '    try:\n'
+            '        bendy.save("after_solve")\n'
+            '    except:\n'
+            '        pass\n'
+            '    try:\n'
+            '        bendy.obs_ckpt(label="after_solve")\n'
+            '    except:\n'
+            '        pass\n'
+            '    bendy.move("forward", 10)\n'
+        ),
     )
     assert r_bare.stop_reason == 'SOLVED'
     assert r_bare.is_terminal is True
     assert bendy.ledger.total_actions == 1
+    post_call_names = [c.name for c in transport.calls[calls_before:]]
+    assert post_call_names == ['step_macro', 'observe']
 
     # give_up also terminates cleanly.
     transport2 = MockTransport(make_state(tick=1))
@@ -1523,6 +1543,8 @@ def test_portable_skill_md_and_claude_symlink():
     assert text.startswith('---\nname: bendy\n')
     assert 'obs_ckpt' in text
     assert 'out_of_fov' in text
+    assert 'bendy.physics.jump_speed' in text
+    assert '300 u/s' not in text
     assert 'np.arctan2' in text
     assert 'M @ np.append' in text
     assert 'M[:3, :3]' in text

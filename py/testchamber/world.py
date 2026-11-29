@@ -144,7 +144,7 @@ class PhysicsConstants:
     tickrate: float = 60.0
     gravity: float = 600.0
     walk_speed: float = 175.0
-    jump_speed: float = 300.0
+    jump_speed: float = 158.75
     player_eye_z: float = 64.0
     grab_range: float = 96.0
 

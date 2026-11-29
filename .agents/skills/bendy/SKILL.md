@@ -49,7 +49,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 ## Portal 2 Physics & Gotchas
 
-- **Constants:** `60 Hz` tickrate, `gravity = 600 u/s^2`, `walk_speed = 175 u/s`, `jump_speed = 300 u/s`, standing `eye_z = +64u` (crouching `+28u`), `grab_range = 96u`.
+- **Constants:** read live engine values from `bendy.physics` (`tickrate`, `gravity`, `walk_speed`, `jump_speed`, `player_eye_z`, `grab_range`) — typically `60 Hz`, `gravity = 600 u/s^2`, `walk_speed = 175 u/s`, standing `eye_z = +64u` (crouching `+28u`), `grab_range = 96u`, and `bendy.physics.jump_speed` from `InitialHandshake`.
 - **Coordinates:** `+Z` up; `yaw = 0` faces `+X`, `+yaw` turns left (CCW); `-pitch` looks up, `+pitch` looks down (`+-89 deg`).
 - **Fizzlers:** **lasers pass through active fizzlers**; **portal shots are blocked** (`FIZZLED`); **players walk through unharmed**, which **clears placed portals and dissolves carried cubes**.
 - **Reflector cubes:** rest flat on the floor (horizontal redirection only). To lift or drop a laser beam vertically, route it through a linked portal pair.

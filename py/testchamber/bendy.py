@@ -462,10 +462,14 @@ class Bendy:
         self._terminal_abort = exc
         raise exc
 
-    def _check_budget(self) -> None:
-        """Abort if a terminal abort already fired or action/tick budgets ran out."""
+    def _guard_abort(self) -> None:
+        """Re-raise a latched terminal abort before issuing any transport call."""
         if self._terminal_abort is not None:
             raise self._terminal_abort
+
+    def _check_budget(self) -> None:
+        """Abort if a terminal abort already fired or action/tick budgets ran out."""
+        self._guard_abort()
         if (
             self._ledger.max_actions is not None
             and self._ledger.total_actions >= self._ledger.max_actions
@@ -680,6 +684,7 @@ class Bendy:
 
     def raycast(self, yaw: float, pitch: float) -> RaycastHit:
         """Cast a camera-FOV-gated ray along (yaw, pitch) without advancing ticks."""
+        self._guard_abort()
         resp = self._transport.raycast(float(yaw), float(pitch))
         hit = RaycastHit.from_proto(resp)
         detail = (
@@ -705,6 +710,7 @@ class Bendy:
 
     def save(self, tag: str) -> str:
         """Save an atomic .p2sav checkpoint under save_dir."""
+        self._guard_abort()
         clean_tag = _validate_tag(tag)
         if not self._save_dir:
             raise ActionError('NO_SAVE_DIR', 'savestates are not configured')
@@ -975,6 +981,7 @@ class Bendy:
         label: str = '',
     ) -> ObsCkpt:
         """Record an in-script observation checkpoint and optional SHM PNG frame."""
+        self._guard_abort()
         if len(self._turn_ckpts) >= MAX_CKPTS_PER_TURN:
             return ObsCkpt(
                 label=label,
