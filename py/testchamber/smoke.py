@@ -105,10 +105,10 @@ def map_is_installed(map_name: str) -> bool:
 
 
 def _find_temp_sav_leftovers(save_dir: Path | None) -> list[str]:
-    """Return any lingering _p2h_tmp_* files inside Portal 2's SAVE directory."""
+    """Return any lingering _p2h_tmp_* files under Portal 2's SAVE tree."""
     if save_dir is None or not save_dir.is_dir():
         return []
-    return sorted(p.name for p in save_dir.glob('_p2h_tmp_*'))
+    return sorted(str(p.relative_to(save_dir)) for p in save_dir.rglob('_p2h_tmp_*'))
 
 
 @dataclass
@@ -173,6 +173,7 @@ class SmokeContext:
         """Construct a fresh Bendy handle configured with cached physics & save_dir."""
         save_dir = self.config.save_dir
         if save_dir is not None:
+            save_dir = save_dir.resolve()
             save_dir.mkdir(parents=True, exist_ok=True)
         return Bendy(
             self.transport,
@@ -1004,7 +1005,7 @@ def main(argv: list[str] | None = None) -> int:
 
     should_launch = args.launch or (not args.attach and not args.address)
     address = args.address or f'localhost:{50000 + args.instance}'
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     config = SmokeConfig(

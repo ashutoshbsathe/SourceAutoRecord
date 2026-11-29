@@ -641,10 +641,11 @@ def test_gate_g1_detects_regressions(
 
 
 def test_gate_g3_fails_on_valve_temp_sav_leftover(tmp_path: Path) -> None:
-    """Gate G3 catches lingering _p2h_tmp_* files in Valve SAVE/."""
+    """Gate G3 catches lingering _p2h_tmp_* files inside nested SteamID SAVE dirs."""
     valve_save = tmp_path / 'valve_SAVE'
-    valve_save.mkdir()
-    (valve_save / '_p2h_tmp_0.sav').write_bytes(b'leftover')
+    steam_dir = valve_save / '76561198966338639'
+    steam_dir.mkdir(parents=True)
+    (steam_dir / '_p2h_tmp_0.sav').write_bytes(b'leftover')
     cfg = smoke.SmokeConfig(
         out_dir=tmp_path / 'out',
         save_dir=tmp_path / 'saves',
@@ -655,7 +656,25 @@ def test_gate_g3_fails_on_valve_temp_sav_leftover(tmp_path: Path) -> None:
     ctx = smoke.SmokeContext(SmokeMockTransport(), cfg)
     results, failures = smoke.run_gates(ctx, ['g3'])
     assert failures == 1
-    assert '_p2h_tmp_0.sav' in results[0].detail
+    assert '76561198966338639/_p2h_tmp_0.sav' in results[0].detail
+
+
+def test_smoke_context_resolves_relative_save_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SmokeContext.make_bendy resolves relative save_dir to an absolute path."""
+    monkeypatch.chdir(tmp_path)
+    cfg = smoke.SmokeConfig(
+        out_dir=Path('rel_out'),
+        save_dir=Path('rel_out/saves'),
+        corridor_ticks=0,
+        check_local_maps=False,
+    )
+    ctx = smoke.SmokeContext(SmokeMockTransport(), cfg)
+    bendy = ctx.make_bendy()
+    assert bendy.save_dir is not None
+    assert Path(bendy.save_dir).is_absolute()
+    assert Path(bendy.save_dir) == (tmp_path / 'rel_out/saves').resolve()
 
 
 def test_gate_g4_skips_missing_local_workshop_maps(tmp_path: Path) -> None:
