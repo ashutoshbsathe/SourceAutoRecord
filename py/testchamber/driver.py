@@ -2,6 +2,7 @@
 
 import base64
 import json
+from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import asdict
 from dataclasses import dataclass
@@ -135,6 +136,7 @@ def run_episode(
     trajectory_path: str | Path | None = None,
     start_episode: bool = True,
     embed_frames_b64: bool = False,
+    on_turn: Callable[[TurnReport, ModelReply], None] | None = None,
 ) -> EpisodeResult:
     """Drive one TestChamber episode open-loop until solved, aborted, or capped."""
     system_text = load_skill_prompt() if skill_prompt is None else skill_prompt
@@ -219,6 +221,8 @@ def run_episode(
                     report, reply, code, embed_frames_b64=embed_frames_b64
                 )
             )
+            if on_turn is not None:
+                on_turn(report, reply)
 
             if report.is_terminal:
                 stop_reason = report.stop_reason
