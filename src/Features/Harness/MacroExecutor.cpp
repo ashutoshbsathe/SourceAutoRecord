@@ -1,17 +1,16 @@
 #include "MacroExecutor.hpp"
 
 #include <algorithm>
-#include <atomic>
-#include <cctype>
 #include <cmath>
-#include <cstdlib>
+#include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
 
 #include "Entity.hpp"
-#include "Event.hpp"
 #include "Features/EntityList.hpp"
+#include "Features/Session.hpp"
 #include "Features/Tas/TasController.hpp"
 #include "Features/Tas/TasPlayer.hpp"
 #include "Features/Tas/TasScript.hpp"
@@ -25,8 +24,8 @@
 #include "NavSkeleton.hpp"
 #include "Offsets.hpp"
 #include "PortalRead.hpp"
+#include "PuzzleExit.hpp"
 #include "Scheduler.hpp"
-#include "SurfaceMarkTable.hpp"
 #include "Utils.hpp"
 #include "Utils/Math.hpp"
 #include "Utils/SDK/EntityEdict.hpp"
@@ -39,110 +38,72 @@ Variable sar_harness_goto_debug(
 
 namespace {
 
-// wait() upper bound (~10s @ 60fps): a verb must not freeze the world forever.
+namespace p2h = portal2_harness;
+
 constexpr int kMaxWaitTicks = 600;
-// Source view-pitch limit. The TAS re-apply clamps to the cl_pitch* cvars
-// regardless; this just keeps look()'s requested angle sane before SetAngles.
+constexpr int kMaxMoveTicks = 400;
+constexpr int kTickBatch = 4;
 constexpr float kPitchLimit = 89.0f;
 
-// go_to / move march tuning (flat chambers).
-constexpr int kGoToTickBatch = 4;   // ticks advanced per march iteration
-constexpr int kGoToMaxTicks = 400;  // give up after this many ticks
-constexpr int kGoToSettle = 24;  // ticks to bleed off walk velocity at the end
-constexpr float kReachRadius = 48.0f;  // horizontal dist that counts as arrived
-constexpr float kGoToReach = 32.0f;  // go_to stops this near the target's stand
-                                     // cell -- tighter than kReachRadius so a
-                                     // follow-up pick_up/interact is in range
-// pass_through: approach the mouth, then push straight in until the engine
-// transits the body (feet jump to the far side).
-constexpr float kMouthStandoff = 28.0f;  // approach point in front of the mouth
-constexpr float kMouthReach = 80.0f;  // march must leave us at least this near
-constexpr int kPassBatch = 2;         // ticks per push-into-mouth batch
-constexpr int kPassMaxTicks = 160;    // give up pushing into the mouth
-constexpr float kPassJump = 48.0f;    // feet displacement that flags a transit
-constexpr float kEmergeRadius = 128.0f;  // emerged this near the partner = ok
-// jump_into fling (from the P0 fling recon): jump = a +207 impulse, the funnel
-// centers us over a floor portal given a held down-aim, transit = a huge
-// single-tick position jump (observed 700-880u; 128 clears any real movement).
-constexpr int kJumpHold = 2;        // ticks to hold key_jump (edge-triggered)
-constexpr int kJumpMaxTicks = 200;  // give up waiting for the funnel transit
-constexpr float kJumpTransit =
-    128.0f;  // single-tick pos jump that flags transit
-constexpr float kFloorNormalZ =
-    0.7f;  // portal normal.z gate: floor-ish, <45deg
-constexpr float kJumpApproach =
-    40.0f;                          // approach stops this far short of center
-constexpr int kJumpRunTicks = 120;  // give up approaching the mouth
-constexpr float kJumpMoveSpeed =
-    0.5f;  // gentle forward: arc lands at the mouth
-           // with little horizontal for the funnel to
-           // zero (a full run overshoots)
-constexpr float kDropStandoff =
-    64.0f;  // drop_into object arm: carry-stop this far in front of the mouth
-            // so the straight march never crosses the disc (the object drops
-            // over it)
-constexpr int kMaxReplans = 2;  // re-Build+re-Plan attempts on a stalled follow
-constexpr float kFollowAdvance =
-    24.0f;  // advance to the next plan waypoint within this 2D distance
-constexpr float kFollowStallEps =
-    2.0f;  // per-batch feet move under this counts as no progress
-constexpr int kFollowStallBatches =
-    8;  // consecutive no-progress batches -> re-plan (then STUCK)
-constexpr float kStuckEps = 1.0f;      // <this much progress/iter twice = stuck
-constexpr float kProbeHeight = 18.0f;  // lift the edge ray to ~step height
-constexpr float kStepAhead = 24.0f;    // edge ray is cast this far ahead
-constexpr float kStepDownMax = 64.0f;  // no floor within this below = edge
+constexpr int kGoToMaxTicks = 400;
+constexpr int kGoToSettle = 24;
+constexpr float kReachRadius = 48.0f;
+constexpr float kGoToReach = 32.0f;
+constexpr int kMaxReplans = 2;
+constexpr float kFollowAdvance = 24.0f;
+constexpr float kFollowStallEps = 2.0f;
+constexpr int kFollowStallBatches = 8;
 
-// Interaction-verb tuning (pick_up / release / interact).
-constexpr int kSettle = 20;       // ticks to let a grab/drop/use resolve
-constexpr int kUseHoldTicks = 3;  // hold +use past the press/tick-advance race
-constexpr float kGrabRange = 96.0f;     // reach gate: ~80u radius + half a cube
-constexpr float kReleasePitch = 75.0f;  // mark-less release: look-down pitch
-constexpr int kReleaseDropSettle = 4;   // ticks to free the grab before a seat
-constexpr int kDropTries =
-    3;  // +use drop pulses to retry if the hand stays full
-constexpr int kSeatSettle = 32;    // ticks for the press to register post-seat
-constexpr int kSeatDwellGap = 16;  // ticks between the two press reads
-constexpr int kButtonRiseTicks = 12;  // ticks for a button to rise once the
-                                      // player steps off it
+constexpr int kSettle = 20;
+constexpr int kUseHoldTicks = 3;
+constexpr float kGrabRange = 96.0f;
+constexpr int kReleaseDropSettle = 4;
+constexpr int kDropTries = 3;
+constexpr int kSeatSettle = 32;
+constexpr int kSeatDwellGap = 16;
+constexpr int kButtonRiseTicks = 12;
 
-// Place-on-button seat-find tuning.
-constexpr float kSeatProbeUp =
-    24.0f;  // down-trace starts this far over the button OBB top
-constexpr float kSeatProbeDown =
-    16.0f;  // ...and ends this far under its OBB bottom
-constexpr float kSeatBias =
-    1.0f;  // sink the cube bottom this far into the press volume
-constexpr float kStandoffMargin =
-    8.0f;  // gap past the button footprint for a stepped-off player to stand
-constexpr int kStandoffBearings = 16;  // directions probed around the button
-constexpr float kBeamClearSin =
-    0.4f;  // reject interpose standoffs within ~24 deg of the beam axis (the
-           // player would occlude the beam it's clearing the cube onto)
-constexpr float kStandoffLift =
-    2.0f;  // lift the player-fit hull test off the floor
-constexpr float kPressNormalMin =
-    0.7f;  // press surface must face up at least this much (1 = flat)
-constexpr float kCorridorSlack =
-    8.0f;  // drop sweep may settle at most this far above the seat
-constexpr float kEyeLineSlack =
-    8.0f;  // eye->seat ray may stop at most this short of the seat
-constexpr float kOccupancyLift =
-    2.0f;  // raise the seat-occupancy hull this far clear of the button
+constexpr float kSeatBias = 1.0f;
+constexpr float kStandoffMargin = 8.0f;
+constexpr int kStandoffBearings = 16;
+constexpr float kStandoffLift = 2.0f;
+constexpr float kProbeHeight = 18.0f;
+constexpr float kStepDownMax = 64.0f;
+constexpr float kPressNormalMin = 0.7f;
+constexpr float kCorridorSlack = 8.0f;
+constexpr float kEyeLineSlack = 8.0f;
+constexpr float kOccupancyLift = 2.0f;
+
+constexpr float kShootLosTol = 64.0f;
+
+constexpr float kMouthStandoff = 28.0f;
+constexpr float kMouthReach = 80.0f;
+constexpr int kPassMaxTicks = 160;
+constexpr float kPassJump = 48.0f;
+constexpr float kEmergeRadius = 128.0f;
+constexpr float kFloorNormalZ = 0.7f;
+constexpr int kJumpHold = 2;
+constexpr int kJumpMaxTicks = 200;
+constexpr float kJumpApproach = 40.0f;
+constexpr int kJumpRunTicks = 120;
+constexpr float kJumpMoveSpeed = 0.5f;
+constexpr float kDropStandoff = 64.0f;
+constexpr float kRimNavThreshold = 160.0f;
 
 int Slot() { return GET_SLOT(); }
 
-// index<<16 | serial (MarkTable convention), to match entities by identity.
 uint32_t PackEntKey(int index, uint16_t serial) {
   return (static_cast<uint32_t>(index) << 16) | serial;
 }
 
-// Cube held by the last pick_up (0 = none); go_to skips it as an obstacle.
-std::atomic<uint32_t> g_heldEntityKey{0};
+Vector FromProto(const p2h::Vector3& v) { return Vector{v.x(), v.y(), v.z()}; }
 
-// Wrap a yaw to [-180, 180]. Keeps reported aim angles readable and stops the
-// cumulative look() (cur.y + yaw) from drifting unbounded across many turns, so
-// the model never has to do +-360 mod-arithmetic on its own facing.
+void ToProto(const Vector& v, p2h::Vector3* out) {
+  out->set_x(v.x);
+  out->set_y(v.y);
+  out->set_z(v.z);
+}
+
 float NormalizeYaw(float yaw) {
   yaw = std::fmod(yaw, 360.0f);
   if (yaw > 180.0f) yaw -= 360.0f;
@@ -150,8 +111,10 @@ float NormalizeYaw(float yaw) {
   return yaw;
 }
 
-// Eye position of the host player (slot 0 -> entity index 1): abs_origin +
-// view offset + portal-local eye offset. False if no player. Main thread only.
+bool PlayerAlive(ServerEnt* pl) {
+  return pl && pl->field<int>("m_iHealth") > 0;
+}
+
 bool PlayerEye(Vector* outEye) {
   ServerEnt* pl = server->GetPlayer(1);
   if (!pl) return false;
@@ -160,54 +123,19 @@ bool PlayerEye(Vector* outEye) {
   return true;
 }
 
-// Mark -> live CEntInfo. Revalidates the serial so a recycled slot cannot
-// resolve to a different entity. Sets *code = "BAD_MARK" on an absent/stale
-// mark. Main thread only (touches the live entity list).
-bool ResolveMarkInfo(int mark, CEntInfo** outInfo, std::string* code) {
+bool ResolveMarkInfo(int mark, CEntInfo** outInfo, uint32_t* outKey = nullptr) {
+  if (mark <= 0) return false;
   auto [index, serial] = markTable.GetEntityFromMark(mark);
-  if (index < 0) {
-    *code = "BAD_MARK";
-    return false;
-  }
+  if (index < 0) return false;
   CEntInfo* info = entityList->GetEntityInfoByIndex(index);
   if (!info || !info->m_pEntity ||
-      static_cast<uint16_t>(info->m_SerialNumber) != serial) {
-    *code = "BAD_MARK";
+      static_cast<uint16_t>(info->m_SerialNumber) != serial)
     return false;
-  }
   *outInfo = info;
+  if (outKey) *outKey = PackEntKey(index, serial);
   return true;
 }
 
-// Classes pick_up can actually carry via +use. Gating on this keeps a wrong
-// mark (e.g. a button) from being +use-pressed as a side effect of a bad grab.
-bool IsGrabbableClass(const char* cls) {
-  if (!cls) return false;
-  std::string s(cls);
-  return s == "prop_weighted_cube" || s == "prop_monster_box" ||
-         s == "npc_portal_turret_floor";
-}
-
-// Button classes that accept an object placed on their press surface. The
-// pedestal prop_button is a use-press, not a place, so it is not here.
-bool IsButtonClass(const char* cls) {
-  if (!cls) return false;
-  std::string s(cls);
-  return s == "prop_floor_button" || s == "prop_floor_cube_button" ||
-         s == "prop_floor_ball_button" || s == "prop_under_floor_button";
-}
-
-// OBB centre of an entity, unrotated (origin + (mins+maxs)/2): correct for
-// axis-aligned elements, approximate for tilted ones. Main thread only (live
-// entity).
-Vector EntityCenter(ServerEnt* se) {
-  ICollideable& coll = se->collision();
-  return se->abs_origin() + (coll.OBBMins() + coll.OBBMaxs()) * 0.5f;
-}
-
-// Packed key (index<<16 | serial) -> live ServerEnt, serial-revalidated so a
-// recycled slot can't resolve to a stranger. null if absent or stale. Main
-// thread only.
 ServerEnt* EntFromKey(uint32_t key) {
   if (!key) return nullptr;
   int index = static_cast<int>(key >> 16);
@@ -219,256 +147,210 @@ ServerEnt* EntFromKey(uint32_t key) {
   return SE(info->m_pEntity);
 }
 
-// The cube the last pick_up grabbed (0 = none). Main thread only.
-ServerEnt* HeldCube() { return EntFromKey(g_heldEntityKey.load()); }
-
-// Where a held cube should land to rest on a button's press surface. A press is
-// pure bbox-overlap of the button's trigger, so the recipe is geometric: trace
-// down through the button centre to read the real collision plane, sit the cube
-// on it (bottom a hair into the trigger), laid flat (pitch/roll zeroed, yaw
-// kept) so it settles stably instead of toppling off-centre. Read-only --
-// traces + field reads, mutates nothing. Main thread only (live entities).
-struct Seat {
-  bool ok;  // false => no solid press surface found under the button
-  Vector
-      origin;  // target m_vecAbsOrigin (CBaseEntity::Teleport takes an origin)
-  QAngle angles;   // flat placement angle (pitch/roll zeroed, cube yaw kept)
-  Vector center;   // world point the cube centre lands on
-  Vector surface;  // press surface the down-trace hit
-  float normalZ;   // up-component of that surface (1 = flat, ~0 = wall)
+struct HeldInfo {
+  ServerEnt* ent = nullptr;
+  uint32_t key = 0;
+  int mark = 0;
 };
-Seat ComputeSeat(ServerEnt* button, ServerEnt* cube) {
-  Seat s{};
-  ICollideable& bcoll = button->collision();
-  Vector bOrigin = button->abs_origin();
 
-  // X/Y: midpoint of the button's trigger volume; if the vfunc hands back a
-  // degenerate box, fall through to the prop origin (these buttons are
-  // axis-aligned, so the two share an X/Y centre anyway).
-  Vector tmin = bOrigin, tmax = bOrigin;
-  bcoll.WorldSpaceTriggerBounds(&tmin, &tmax);
-  float cx = bOrigin.x, cy = bOrigin.y;
-  if (tmax.x >= tmin.x && tmax.y >= tmin.y) {
-    cx = (tmin.x + tmax.x) * 0.5f;
-    cy = (tmin.y + tmax.y) * 0.5f;
-  }
-
-  // Z: a point ray straight down through that centre reads the real press
-  // plane (its height and up-ness), so a recessed socket or a flush button is
-  // handled by the trace rather than by trusting the prop OBB top.
-  Vector bmin = bcoll.OBBMins(), bmax = bcoll.OBBMaxs();
-  Vector start{cx, cy, bOrigin.z + bmax.z + kSeatProbeUp};
-  QAngle down{90, 0, 0};
-  float span = (bmax.z - bmin.z) + kSeatProbeUp + kSeatProbeDown;
-  CTraceFilterSimple filter;
-  filter.SetPassEntity(server->GetPlayer(1));
-  CGameTrace tr;
-  if (!engine->Trace(start, down, span, MASK_PLAYERSOLID, filter, tr)) {
-    s.ok = false;
-    return s;
-  }
-  s.surface = tr.endpos;
-  s.normalZ = tr.plane.normal.z;
-
-  // Cube world-space Z half-extent and its centre->origin offset, both from one
-  // collision-to-world matrix so a tilted cube stays consistent.
-  ICollideable& ccoll = cube->collision();
-  Vector cmin = ccoll.OBBMins(), cmax = ccoll.OBBMaxs();
-  Vector localCenter = (cmin + cmax) * 0.5f;
-  Vector localExtents = cmax - localCenter;
-  matrix3x4_t m = ccoll.CollisionToWorldTransform();
-  Vector cubeCenter = m.VectorTransform(localCenter);
-  const float* zrow = m.m_flMatVal[2];
-  float halfH = std::fabs(localExtents.x * zrow[0]) +
-                std::fabs(localExtents.y * zrow[1]) +
-                std::fabs(localExtents.z * zrow[2]);
-
-  // Seat the cube centre over the press point with its bottom kSeatBias into
-  // the trigger (overlap latches the press; resting a hair above never would).
-  s.center = Vector{cx, cy, tr.endpos.z + halfH - kSeatBias};
-  s.origin = s.center + (cube->abs_origin() - cubeCenter);
-  s.angles = QAngle{0, cube->abs_angles().y, 0};  // lay flat, keep yaw
-  s.ok = true;
-  return s;
+HeldInfo GetHeldEntity(ServerEnt* pl) {
+  HeldInfo out;
+  if (!pl) return out;
+  CBaseHandle h = pl->field<CBaseHandle>("m_hAttachedObject");
+  if (!h) return out;
+  int idx = h.GetEntryIndex();
+  uint16_t ser = static_cast<uint16_t>(h.GetSerialNumber());
+  CEntInfo* info = entityList->GetEntityInfoByIndex(idx);
+  if (!info || !info->m_pEntity ||
+      static_cast<uint16_t>(info->m_SerialNumber) != ser)
+    return out;
+  out.ent = SE(info->m_pEntity);
+  out.key = PackEntKey(idx, ser);
+  out.mark = markTable.GetMark(idx, ser);
+  return out;
 }
 
-// Horizontal half-extent of an entity's OBB -- the radius the player must clear
-// to avoid shoving it (a button to step off, a cube about to be seated).
+bool IsGrabbableClass(const char* cls) {
+  if (!cls) return false;
+  return !std::strcmp(cls, "prop_weighted_cube") ||
+         !std::strcmp(cls, "prop_monster_box") ||
+         !std::strcmp(cls, "npc_portal_turret_floor");
+}
+
+bool IsButtonClass(const char* cls) {
+  if (!cls) return false;
+  return !std::strcmp(cls, "prop_floor_button") ||
+         !std::strcmp(cls, "prop_floor_cube_button") ||
+         !std::strcmp(cls, "prop_floor_ball_button") ||
+         !std::strcmp(cls, "prop_under_floor_button");
+}
+
+Vector EntityCenter(ServerEnt* se) {
+  ICollideable& coll = se->collision();
+  return se->abs_origin() + (coll.OBBMins() + coll.OBBMaxs()) * 0.5f;
+}
+
 float HalfWidthXY(ServerEnt* e) {
   ICollideable& c = e->collision();
   Vector mn = c.OBBMins(), mx = c.OBBMaxs();
   return 0.5f * Vector{mx.x - mn.x, mx.y - mn.y, 0}.Length2D();
 }
 
-// A spot ringR off `ringCenter` where the player hull fits on solid floor,
-// taken from the first fit in a ring of bearings (scanned from startYaw). Steps
-// the player clear of a seat -- a button it stands on, or a laser seat it would
-// otherwise shove the cube off. footprintHalfW sizes the ring to whatever the
-// player must clear; startYaw aims the scan (e.g. perpendicular to a beam, so
-// the displaced player doesn't occlude it). Read-only -- traces. Main thread.
-bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
-                        ServerEnt* player, Vector* out, float startYaw = 0.0f,
-                        const float* beamYaw = nullptr) {
-  ICollideable& pcoll = player->collision();
-  Vector pmin = pcoll.OBBMins(), pmax = pcoll.OBBMaxs();
-  float ringR = footprintHalfW + HalfWidthXY(player) + kStandoffMargin;
-
-  float feetZ = player->abs_origin().z;
-  CTraceFilterSimple filter;
-  filter.SetPassEntity(player);
-  for (int i = 0; i < kStandoffBearings; ++i) {
-    float bearing = startYaw + (360.0f / kStandoffBearings) * i;
-    // A laser interpose passes the beam yaw: skip bearings near the beam axis,
-    // where the standoff would sit on the beam and occlude it (the "player
-    // blocks the beam" miss). Both axis directions are rejected.
-    if (beamYaw &&
-        std::fabs(std::sin(DEG2RAD(bearing - *beamYaw))) < kBeamClearSin)
-      continue;
-    QAngle a{0, bearing, 0};
-    Vector dir;
-    Math::AngleVectors(a, &dir);
-    float cx = ringCenter.x + dir.x * ringR, cy = ringCenter.y + dir.y * ringR;
-    // Floor under the candidate?
-    Vector top{cx, cy, feetZ + kProbeHeight};
-    QAngle down{90, 0, 0};
-    CGameTrace floorTr;
-    if (!engine->Trace(top, down, kProbeHeight + kStepDownMax, MASK_PLAYERSOLID,
-                       filter, floorTr))
-      continue;
-    // Player hull fits there? (a hull inside a wall reads startsolid)
-    Vector at{cx, cy, floorTr.endpos.z + kStandoffLift};
-    CGameTrace hullTr;
-    if (engine->TraceHull(at, at, pmin, pmax, MASK_PLAYERSOLID, filter, hullTr))
-      continue;
-    *out = Vector{cx, cy, floorTr.endpos.z};
-    return true;
-  }
-  return false;
+QAngle AimAnglesTo(const Vector& eye, const Vector& target) {
+  Vector forward = target - eye;
+  if (forward.Length() < 1e-3f) return engine->GetAngles(Slot());
+  Vector up{0, 0, 1};
+  QAngle a{0, 0, 0};
+  Math::VectorAngles(forward, up, &a);
+  a.z = 0;
+  return a;
 }
 
-// Trace filter that ignores two entities (e.g. the placer and the cube being
-// placed) so neither registers as a blocker in the drop path or at the seat.
-struct TraceSkip2 : public CTraceFilterSimple {
-  const void* skip2 = nullptr;
-  bool ShouldHitEntity(void* ent, int mask) override {
-    return CTraceFilterSimple::ShouldHitEntity(ent, mask) && ent != skip2;
-  }
+void ClearFramebulk() {
+  TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
+  fb.moveAnalog = {0, 0, 0};
+  fb.viewAnalog = {0, 0, 0};
+  for (int i = 0; i < TAS_CONTROLLER_INPUT_COUNT; ++i)
+    fb.buttonStates[i] = false;
+}
+
+QAngle ApplyAbsoluteView(QAngle angles) {
+  angles.x = std::clamp(angles.x, -kPitchLimit, kPitchLimit);
+  angles.y = NormalizeYaw(angles.y);
+  angles.z = 0;
+  ClearFramebulk();
+  engine->SetAngles(Slot(), angles);
+  return angles;
+}
+
+struct MoveAxes {
+  float side;
+  float fwd;
 };
 
-// Whether placing the held cube on this seat is something a clean hand-drop
-// from where the player stands could have done -- a battery of static traces,
-// each a prove-or-refuse gate. selfOnSeat is the one occupant that stays fair:
-// the player is in the seat itself, which a displacement step clears. All
-// read-only -- traces + field reads. Main thread (live entities).
-struct Fairness {
-  bool reach = false;        // eye close enough to the seat to have placed it
-  bool pressNormal = false;  // press surface faces up, not a wall/steep button
-  bool corridor = false;     // a drop from above reaches the seat unobstructed
-  bool eyeLine = false;      // clear line of sight from the eye to the seat
-  bool seatClear = false;    // nothing foreign already in the seat
-  bool selfOnSeat = false;   // the only seat occupant is the player (displace)
-  bool fair = false;
-  float reachDist = 0;    // eye -> seat distance
-  float corridorGap = 0;  // how far above the seat the drop sweep settled
-  float eyeGap = 0;       // eye -> seat distance still uncovered at a block
-  std::string occupant;   // seat occupant class (empty if clear/self)
-  std::string eyeHit;     // eye-line blocker class (empty if clear)
+MoveAxes AxesForDir(p2h::MoveDir dir) {
+  switch (dir) {
+    case p2h::FORWARD:
+      return {0.0f, 1.0f};
+    case p2h::BACK:
+      return {0.0f, -1.0f};
+    case p2h::LEFT:
+      return {-1.0f, 0.0f};
+    case p2h::RIGHT:
+      return {1.0f, 0.0f};
+    default:
+      return {0.0f, 1.0f};
+  }
+}
+
+void SetMoveFramebulk(float side, float fwd, bool jump = false,
+                      bool crouch = false) {
+  TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
+  fb.moveAnalog = {side, fwd, 0};
+  fb.viewAnalog = {0, 0, 0};
+  for (int i = 0; i < TAS_CONTROLLER_INPUT_COUNT; ++i)
+    fb.buttonStates[i] = false;
+  fb.buttonStates[Jump] = jump;
+  fb.buttonStates[Crouch] = crouch;
+}
+
+struct ExecCtx {
+  grpc::ServerContext* grpc = nullptr;
+  int ticks = 0;
+
+  void Step(int n) {
+    if (n <= 0) return;
+    AdvanceTicksBlocking(n);
+    ticks += n;
+  }
+
+  template <class F>
+  bool OnMain(F&& fn) {
+    return RunOnMainThreadSync(grpc, std::forward<F>(fn));
+  }
+
+  p2h::MacroResult Make(bool ok, p2h::ResultCode code,
+                        const std::string& detail = "") const {
+    p2h::MacroResult r;
+    r.set_ok(ok);
+    r.set_code(code);
+    if (!detail.empty()) r.set_detail(detail);
+    r.set_ticks_elapsed(ticks);
+    return r;
+  }
+
+  p2h::MacroResult MakeAt(bool ok, p2h::ResultCode code, const Vector& pt,
+                          const std::string& detail = "", float residual = 0.0f,
+                          float moved = 0.0f) const {
+    p2h::MacroResult r = Make(ok, code, detail);
+    ToProto(pt, r.mutable_resolved_point());
+    if (residual != 0.0f) r.set_residual(residual);
+    if (moved != 0.0f) r.set_moved_dist(moved);
+    return r;
+  }
+
+  p2h::MacroResult Cancelled() const { return Make(false, p2h::CANCELLED); }
 };
-Fairness CheckFairness(ServerEnt* button, ServerEnt* cube, ServerEnt* player,
-                       const Seat& seat) {
-  Fairness f;
-  const void* pl = player;
-  const void* cu = cube;
-  const void* bt = button;
 
-  Vector eye;
-  PlayerEye(&eye);
-
-  // 1. Reach: the player must already be next to the seat (no cross-room snap).
-  f.reachDist = (seat.center - eye).Length();
-  f.reach = f.reachDist <= kGrabRange;
-
-  // 2. Press surface faces up -- a wall or steep button can't hold a dropped
-  // cube even though the bbox would technically overlap the trigger.
-  f.pressNormal = seat.normalZ > kPressNormalMin;
-
-  ICollideable& ccoll = cube->collision();
-  Vector cmin = ccoll.OBBMins(), cmax = ccoll.OBBMaxs();
-  float cubeH = cmax.z - cmin.z;
-
-  // 3. Drop corridor: sweep the cube hull straight down from one cube-height
-  // above the seat, skipping the player and the cube. It must settle on the
-  // press surface, not catch on geometry/grate/fizzler in the path.
-  {
-    TraceSkip2 filter;
-    filter.SetPassEntity(pl);
-    filter.skip2 = cu;
-    Vector top = seat.center + Vector{0, 0, cubeH}, bot = seat.center;
-    CGameTrace tr;
-    engine->TraceHull(top, bot, cmin, cmax, MASK_PLAYERSOLID, filter, tr);
-    f.corridorGap = tr.endpos.z - seat.center.z;
-    f.corridor = !tr.startsolid && f.corridorGap <= kCorridorSlack;
+// Re-asserts view across settle batches because SetAngles drifts pitch upward.
+bool PulseUse(ExecCtx& ctx, int settle, QAngle view) {
+  if (!ctx.OnMain([view]() {
+        ApplyAbsoluteView(view);
+        tasPlayer->playbackInfo.slots[0].framebulks[0].buttonStates[Use] = true;
+      }))
+    return false;
+  ctx.Step(kUseHoldTicks);
+  for (int done = 0; done < settle; done += kTickBatch) {
+    int batch = std::min(kTickBatch, settle - done);
+    if (!ctx.OnMain([view]() { ApplyAbsoluteView(view); })) return false;
+    ctx.Step(batch);
   }
-
-  // 4. Seat occupancy: a zero-length cube hull resting ON the press surface --
-  // lifted clear of the button the seat dips into, so the button it sits on
-  // never reads as the occupant. The player in the seat is self (still fair --
-  // displace it off); any other solid is a foreign occupant we won't disturb.
-  {
-    TraceSkip2 filter;
-    filter.SetPassEntity(bt);
-    filter.skip2 = cu;
-    Vector occ = seat.center + Vector{0, 0, kSeatBias + kOccupancyLift};
-    CGameTrace tr;
-    engine->TraceHull(occ, occ, cmin, cmax, MASK_PLAYERSOLID, filter, tr);
-    if (!tr.startsolid) {
-      f.seatClear = true;
-    } else {
-      const char* oc =
-          tr.m_pEnt ? server->GetEntityClassName(tr.m_pEnt) : "world";
-      f.occupant = oc ? oc : "world";
-      f.selfOnSeat = f.occupant == "player";
-    }
-  }
-
-  // 5. Eye line: a clear ray from the eye to the seat, skipping the player and
-  // the cube, rejects "in reach but walled off behind glass".
-  {
-    TraceSkip2 filter;
-    filter.SetPassEntity(pl);
-    filter.skip2 = cu;
-    Vector d = seat.center - eye, up{0, 0, 1};
-    float dist = d.Length();
-    QAngle ang{0, 0, 0};
-    Math::VectorAngles(d, up, &ang);
-    Vector from = eye;
-    CGameTrace tr;
-    bool hit = engine->Trace(from, ang, dist, MASK_PLAYERSOLID, filter, tr);
-    f.eyeGap = hit ? (1.0f - tr.fraction) * dist : 0.0f;
-    f.eyeLine = !hit || f.eyeGap <= kEyeLineSlack;
-    if (!f.eyeLine)
-      f.eyeHit = tr.m_pEnt ? server->GetEntityClassName(tr.m_pEnt) : "world";
-  }
-
-  f.fair = f.reach && f.pressNormal && f.corridor && f.eyeLine &&
-           (f.seatClear || f.selfOnSeat);
-  return f;
+  return true;
 }
 
-// The first failing fairness gate, for a result detail. "" if all pass.
-std::string FairnessFailReason(const Fairness& f) {
-  if (!f.reach) return "out-of-reach";
-  if (!f.pressNormal) return "not-flat";
-  if (!f.corridor) return "blocked-corridor";
-  if (!f.eyeLine) return "blocked-sightline";
-  if (!f.seatClear && !f.selfOnSeat) return "seat-occupied";
-  return "";
+enum class DropStatus { DROPPED, STILL_HELD, CANCELLED };
+
+DropStatus DropHeld(ExecCtx& ctx, QAngle view, int settle) {
+  for (int attempt = 0; attempt < kDropTries; ++attempt) {
+    if (!PulseUse(ctx, settle, view)) return DropStatus::CANCELLED;
+    auto holding = std::make_shared<bool>(true);
+    if (!ctx.OnMain([holding]() {
+          *holding = GetHeldEntity(server->GetPlayer(1)).ent != nullptr;
+        }))
+      return DropStatus::CANCELLED;
+    if (!*holding) return DropStatus::DROPPED;
+  }
+  return DropStatus::STILL_HELD;
 }
 
-// Teleport a free entity to an absolute origin + angles, zeroing its velocity.
-// One game-layer vfunc moves it, relinks it spatially, and resyncs vphysics.
-// The entity must already be free (drop a held cube first), or the grab
-// controller fights the move on the next tick. Main thread only.
+// Steep-down views wedge a held prop into the floor so +use refuses release.
+DropStatus FreeGrab(ExecCtx& ctx, int settle) {
+  static constexpr QAngle kFreeViews[] = {
+      {-55, 0, 0}, {-80, 0, 0}, {0, 180, 0}, {0, 0, 0}};
+  for (const QAngle& fv : kFreeViews) {
+    auto view = std::make_shared<QAngle>();
+    if (!ctx.OnMain([view, fv]() {
+          QAngle cur = engine->GetAngles(Slot());
+          *view = ApplyAbsoluteView(QAngle{fv.x, cur.y + fv.y, 0});
+        }))
+      return DropStatus::CANCELLED;
+    DropStatus st = DropHeld(ctx, *view, settle);
+    if (st != DropStatus::STILL_HELD) return st;
+  }
+  return DropStatus::STILL_HELD;
+}
+
+void LookBackAt(ExecCtx& ctx, uint32_t entKey) {
+  if (!ctx.OnMain([entKey]() {
+        Vector eye;
+        ServerEnt* ent = EntFromKey(entKey);
+        if (ent && PlayerEye(&eye))
+          ApplyAbsoluteView(AimAnglesTo(eye, EntityCenter(ent)));
+      }))
+    return;
+  ctx.Step(1);
+}
+
 void SeatEntity(void* ent, const Vector& origin, const QAngle& angles) {
   Vector zeroVel{0, 0, 0};
   using _Teleport =
@@ -476,9 +358,6 @@ void SeatEntity(void* ent, const Vector& origin, const QAngle& angles) {
                        const Vector* vel, bool slowAccurate);
   _Teleport Teleport = Memory::VMT<_Teleport>(ent, Offsets::StartTouch + 11);
   Teleport(ent, &origin, &angles, &zeroVel, true);
-  // Teleport zeros LINEAR velocity only; a held-then-dropped cube keeps its
-  // spin and walks off the seat a tick later. Zero the physics object's
-  // velocity (linear + angular) so it settles in place.
   IPhysicsObject* phys = SE(ent)->collision().GetVPhysicsObject();
   if (phys) {
     Vector zero{0, 0, 0};
@@ -489,264 +368,133 @@ void SeatEntity(void* ent, const Vector& origin, const QAngle& angles) {
   }
 }
 
-// Mark -> world-space aim point (OBB centre). Sets *code on a bad mark. Main
-// thread only.
-bool ResolveMarkCenter(int mark, Vector* outCenter, std::string* code) {
-  CEntInfo* info = nullptr;
-  if (!ResolveMarkInfo(mark, &info, code)) return false;
-  *outCenter = EntityCenter(SE(info->m_pEntity));
-  return true;
-}
+bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
+                        ServerEnt* player, Vector* out) {
+  ICollideable& pcoll = player->collision();
+  Vector pmin = pcoll.OBBMins(), pmax = pcoll.OBBMaxs();
+  float ringR = footprintHalfW + HalfWidthXY(player) + kStandoffMargin;
+  float feetZ = player->abs_origin().z;
 
-bool AllDigits(const char* s) {
-  if (!*s) return false;
-  for (; *s; ++s)
-    if (!std::isdigit(static_cast<unsigned char>(*s))) return false;
-  return true;
-}
-
-// A target label from the percept's Set-of-Marks namespace: "<n>" entity mark,
-// "S<n>" surface panel, "Pb"/"Po" portal. NONE for an empty/garbage label.
-struct TargetRef {
-  enum Kind { NONE, ENTITY, PANEL, PORTAL } kind = NONE;
-  int mark = 0;         // ENTITY: entity mark; PANEL: surface mark
-  bool orange = false;  // PORTAL: orange vs blue
-  float u = 0.5f,
-        v = 0.5f;  // PANEL: fractional target point, (0.5,0.5) = center
-};
-
-// "Pb"/"Po", "Sn", or "Sn@u,v" (fractional panel point, u,v in [0,1]), or a
-// bare entity mark. A malformed "@u,v" (no comma) rejects to NONE.
-TargetRef ClassifyTarget(const std::string& t) {
-  TargetRef r;
-  if (t == "Pb" || t == "Po") {
-    r.kind = TargetRef::PORTAL;
-    r.orange = (t == "Po");
-  } else if (t.size() >= 2 && t[0] == 'S') {
-    size_t at = t.find('@');
-    std::string digits =
-        t.substr(1, at == std::string::npos ? std::string::npos : at - 1);
-    if (AllDigits(digits.c_str())) {
-      r.kind = TargetRef::PANEL;
-      r.mark = atoi(digits.c_str());
-      if (at != std::string::npos) {
-        size_t comma = t.find(',', at + 1);
-        if (comma == std::string::npos) {
-          r.kind = TargetRef::NONE;
-          return r;
-        }
-        auto clamp01 = [](float x) {
-          return std::min(std::max(x, 0.0f), 1.0f);
-        };
-        r.u = clamp01((float)atof(t.substr(at + 1, comma - at - 1).c_str()));
-        r.v = clamp01((float)atof(t.substr(comma + 1).c_str()));
-      }
-    }
-  } else if (AllDigits(t.c_str())) {
-    r.kind = TargetRef::ENTITY;
-    r.mark = atoi(t.c_str());
-  }
-  return r;
-}
-
-// A target label -> world center. Sets *code = "BAD_MARK" on an absent/garbage
-// target. Main thread only (touches the entity list / portal read).
-bool ResolveTarget(const std::string& target, Vector* outCenter,
-                   std::string* code) {
-  TargetRef ref = ClassifyTarget(target);
-  if (ref.kind == TargetRef::PORTAL) {
-    LivePortal lp = ReadPortal(ref.orange);
-    if (!lp.active) {
-      *code = "BAD_MARK";
-      return false;
-    }
-    *outCenter = lp.center;
-    return true;
-  }
-  if (ref.kind == TargetRef::PANEL) {
-    PanelDesc panel;
-    if (!surfaceMarkTable.GetPanelFromMark(ref.mark, &panel)) {
-      *code = "BAD_MARK";
-      return false;
-    }
-    *outCenter = ResolvePanelPoint(panel, ref.u, ref.v);
-    return true;
-  }
-  if (ref.kind == TargetRef::ENTITY)
-    return ResolveMarkCenter(ref.mark, outCenter, code);
-  *code = "BAD_MARK";
-  return false;
-}
-
-// The entity mark for a verb that needs an entity target. False with *code set
-// on a panel/portal target ("WRONG_TARGET") or an empty/garbage one
-// ("BAD_MARK"). Pure string parse -- no entity list, callable off any thread.
-bool RequireEntityMark(const std::string& target, int* outMark,
-                       std::string* code) {
-  TargetRef ref = ClassifyTarget(target);
-  if (ref.kind == TargetRef::ENTITY) {
-    *outMark = ref.mark;
-    return true;
-  }
-  *code = ref.kind == TargetRef::NONE ? "BAD_MARK" : "WRONG_TARGET";
-  return false;
-}
-
-QAngle AimAnglesTo(const Vector& eye, const Vector& target) {
-  Vector forward = target - eye;
-  Vector up{0, 0, 1};
-  QAngle a{0, 0, 0};
-  Math::VectorAngles(forward, up, &a);
-  a.z = 0;  // never roll the view
-  return a;
-}
-
-// Zero the harness framebulk so no stale movement/keys from a prior verb carry
-// in. FetchInputs always reads framebulk[0] -- the same slot Act() writes.
-void ClearFramebulk() {
-  TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
-  fb.moveAnalog = {0, 0, 0};
-  fb.viewAnalog = {0, 0, 0};
-  for (int i = 0; i < TAS_CONTROLLER_INPUT_COUNT; i++)
-    fb.buttonStates[i] = false;
-}
-
-// The aiming primitive: clamp pitch, zero roll, set the absolute view, and zero
-// the framebulk view delta so the TAS per-tick re-apply (GetAngles() -
-// viewAnalog) preserves it (delta 0 => idempotent). Returns the commanded angle
-// (== camera if SetAngles survived). Main thread only.
-QAngle ApplyAbsoluteView(QAngle angles) {
-  angles.x = std::min(std::max(angles.x, -kPitchLimit), kPitchLimit);
-  angles.y =
-      NormalizeYaw(angles.y);  // commanded == reported, bounded [-180,180]
-  angles.z = 0;
-  ClearFramebulk();  // also zeroes viewAnalog
-  engine->SetAngles(Slot(), angles);
-  return angles;
-}
-
-// Body-frame analog move for a relative direction, plus the world-yaw offset
-// that direction adds to the player's facing (so the guard probes where the
-// player will actually translate). moveAnalog is {x=sidemove(right+),
-// y=forwardmove(forward+)}; +side strafes right == facing - 90 deg.
-struct MoveDir {
-  float side, fwd, yawOffset;
-};
-bool ParseMoveDir(const std::string& dir, MoveDir* out) {
-  if (dir == "forward") return *out = {0, 1, 0}, true;
-  if (dir == "back") return *out = {0, -1, 180}, true;
-  if (dir == "left") return *out = {-1, 0, 90}, true;
-  if (dir == "right") return *out = {1, 0, -90}, true;
-  return false;
-}
-
-// Set the framebulk to march in body frame, holding the current view (zero view
-// delta, no SetAngles). Main thread.
-void SetMoveFramebulk(float side, float fwd) {
-  TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
-  fb.moveAnalog = {side, fwd, 0};
-  fb.viewAnalog = {0, 0, 0};
-  for (int i = 0; i < TAS_CONTROLLER_INPUT_COUNT; i++)
-    fb.buttonStates[i] = false;
-}
-
-// Pulse +use (drop / grab / activate), HOLDING `view` across the whole pulse.
-// +use is edge-triggered (acts on the IN_USE 0->1 tick), so hold it
-// kUseHoldTicks rather than 1: a 1-tick press can be cleared before the
-// simulated tick reads it. Extra held ticks add no new edge, so it stays ONE
-// logical press (can't grab-then-drop). The view is re-asserted every settle
-// batch because a single SetAngles drifts -- the engine ratchets pitch to the
-// ceiling each tick -- which would swing the held object up and drop it wrong.
-// gRPC-thread ONLY: it blocks on the tick condvar, so a main-thread closure
-// would self-deadlock.
-void PulseUse(int settle, QAngle view) {
-  Scheduler::OnMainThread([view]() {
-    ApplyAbsoluteView(view);  // clears the framebulk, so arm +use AFTER
-    tasPlayer->playbackInfo.slots[0].framebulks[0].buttonStates[Use] = true;
-  });
-  AdvanceTicksBlocking(kUseHoldTicks);
-  // Release +use (the first re-assert's ClearFramebulk drops it) and settle,
-  // holding the view each batch so the drop lands where we aimed.
-  for (int done = 0; done < settle; done += kGoToTickBatch) {
-    int batch = std::min(kGoToTickBatch, settle - done);
-    Scheduler::OnMainThread([view]() { ApplyAbsoluteView(view); });
-    AdvanceTicksBlocking(batch);
-  }
-}
-
-// Drop the held object via +use, confirming the hand is actually empty
-// afterwards (m_hAttachedObject clears) and re-pulsing if not -- the +use drop
-// edge intermittently misses on a single pulse. False if still holding after
-// the retries, or the stream dropped. gRPC thread only (advances ticks).
-bool DropHeld(grpc::ServerContext* context, QAngle view, int settle) {
-  for (int attempt = 0; attempt < kDropTries; ++attempt) {
-    PulseUse(settle, view);
-    auto holding = std::make_shared<bool>(true);
-    if (!RunOnMainThreadSync(context, [holding]() {
-          ServerEnt* pl = server->GetPlayer(1);
-          if (pl) *holding = (bool)pl->field<CBaseHandle>("m_hAttachedObject");
-        }))
-      return false;  // cancelled
-    if (!*holding) return true;
-  }
-  return false;
-}
-
-// Free the +use grab for a teleport-seat (where the drop spot is thrown away --
-// the cube gets teleported next). A seat-aimed steep-down view drives the held
-// cube into the floor/button and +use then refuses to release it; sweep a few
-// clear-air look directions (up first -- open over a player on a floor button;
-// then behind -- we just marched from there) until the hand empties. False if
-// none freed it, or the stream dropped. gRPC thread only.
-bool FreeGrab(grpc::ServerContext* context, int settle) {
-  static const QAngle kFreeViews[] = {
-      {-55, 0, 0}, {-80, 0, 0}, {0, 180, 0}, {0, 0, 0}};
-  for (const QAngle& fv : kFreeViews) {
-    auto view = std::make_shared<QAngle>();
-    if (!RunOnMainThreadSync(context, [view, fv]() {
-          QAngle cur = engine->GetAngles(Slot());
-          *view = ApplyAbsoluteView(QAngle{fv.x, cur.y + fv.y, 0});
-        }))
-      return false;  // cancelled
-    if (DropHeld(context, *view, settle)) return true;
-  }
-  return false;
-}
-
-// Turn the camera to face an entity -- the just-released/interposed cube -- so
-// its outcome stays visible after the player is teleported off the seat. Best
-// effort: a vanished entity or no-player leaves the view as-is. One settle tick
-// so the commanded view rides back on the next Observe. Main thread.
-void LookBackAt(grpc::ServerContext* context, uint32_t entKey) {
-  if (!RunOnMainThreadSync(context, [entKey]() {
-        Vector eye;
-        ServerEnt* ent = EntFromKey(entKey);
-        if (ent && PlayerEye(&eye))
-          ApplyAbsoluteView(AimAnglesTo(eye, EntityCenter(ent)));
-      }))
-    return;
-  AdvanceTicksBlocking(1);
-}
-
-// "EDGE" if the floor drops away kStepAhead in front of the player, else "".
-// Walls aren't guarded -- the march slides off them. Main thread.
-std::string CheckEdge(void* player, const Vector& feet, float worldYaw) {
   CTraceFilterSimple filter;
   filter.SetPassEntity(player);
-  QAngle fwdAng{0, worldYaw, 0};
-  Vector fwdDir;
-  Math::AngleVectors(fwdAng, &fwdDir);
-  Vector aheadStart = feet + fwdDir * kStepAhead + Vector{0, 0, kProbeHeight};
-  QAngle downAng{90, 0, 0};
-  CGameTrace floorTr;
-  if (!engine->Trace(aheadStart, downAng, kProbeHeight + kStepDownMax,
-                     MASK_PLAYERSOLID, filter, floorTr)) {
-    return "EDGE";
+  for (int i = 0; i < kStandoffBearings; ++i) {
+    QAngle a{0, (360.0f / kStandoffBearings) * i, 0};
+    Vector dir;
+    Math::AngleVectors(a, &dir);
+    float cx = ringCenter.x + dir.x * ringR;
+    float cy = ringCenter.y + dir.y * ringR;
+
+    Vector top{cx, cy, feetZ + kProbeHeight};
+    QAngle down{90, 0, 0};
+    CGameTrace floorTr;
+    if (!engine->Trace(top, down, kProbeHeight + kStepDownMax, MASK_PLAYERSOLID,
+                       filter, floorTr))
+      continue;
+
+    Vector at{cx, cy, floorTr.endpos.z + kStandoffLift};
+    CGameTrace hullTr;
+    if (engine->TraceHull(at, at, pmin, pmax, MASK_PLAYERSOLID, filter, hullTr))
+      continue;
+
+    *out = Vector{cx, cy, floorTr.endpos.z};
+    return true;
   }
+  return false;
+}
+
+struct TraceSkip2 : public CTraceFilterSimple {
+  const void* skip2 = nullptr;
+  bool ShouldHitEntity(void* ent, int mask) override {
+    return CTraceFilterSimple::ShouldHitEntity(ent, mask) && ent != skip2;
+  }
+};
+
+struct Fairness {
+  bool reach = false;
+  bool pressNormal = false;
+  bool corridor = false;
+  bool eyeLine = false;
+  bool seatClear = false;
+  bool selfOnSeat = false;
+  bool fair = false;
+  float reachDist = 0;
+};
+
+Fairness CheckFairness(void* supportButton, ServerEnt* cube, ServerEnt* player,
+                       const Vector& seatOrigin, const Vector& seatCenter,
+                       float normalZ, const Vector& surface) {
+  Fairness f;
+  Vector eye;
+  PlayerEye(&eye);
+
+  f.reachDist = (seatCenter - eye).Length();
+  f.reach = f.reachDist <= kGrabRange;
+  f.pressNormal = normalZ > kPressNormalMin;
+
+  ICollideable& ccoll = cube->collision();
+  Vector cmin = ccoll.OBBMins(), cmax = ccoll.OBBMaxs();
+  float cubeH = cmax.z - cmin.z;
+
+  {
+    TraceSkip2 filter;
+    filter.SetPassEntity(player);
+    filter.skip2 = cube;
+    Vector bot{seatOrigin.x, seatOrigin.y, surface.z - cmin.z};
+    Vector top = bot + Vector{0, 0, cubeH};
+    CGameTrace tr;
+    engine->TraceHull(top, bot, cmin, cmax, MASK_PLAYERSOLID, filter, tr);
+    f.corridor = !tr.startsolid && (tr.endpos.z - bot.z) <= kCorridorSlack;
+  }
+
+  {
+    TraceSkip2 filter;
+    filter.SetPassEntity(supportButton);
+    filter.skip2 = cube;
+    Vector occ{seatOrigin.x, seatOrigin.y, surface.z - cmin.z + kOccupancyLift};
+    CGameTrace tr;
+    engine->TraceHull(occ, occ, cmin, cmax, MASK_PLAYERSOLID, filter, tr);
+    if (!tr.startsolid) {
+      f.seatClear = true;
+    } else {
+      const char* oc =
+          tr.m_pEnt ? server->GetEntityClassName(tr.m_pEnt) : "world";
+      f.selfOnSeat = oc && !std::strcmp(oc, "player");
+    }
+  }
+
+  {
+    Vector d = seatCenter - eye;
+    float dist = d.Length();
+    if (dist < 1e-4f) {
+      f.eyeLine = true;
+    } else {
+      TraceSkip2 filter;
+      filter.SetPassEntity(player);
+      filter.skip2 = cube;
+      Vector up{0, 0, 1};
+      QAngle ang{0, 0, 0};
+      Math::VectorAngles(d, up, &ang);
+      Vector from = eye;
+      CGameTrace tr;
+      bool hit = engine->Trace(from, ang, dist, MASK_PLAYERSOLID, filter, tr);
+      f.eyeLine = !hit || (1.0f - tr.fraction) * dist <= kEyeLineSlack;
+    }
+  }
+
+  f.fair = f.reach && f.pressNormal && f.corridor && f.eyeLine &&
+           (f.seatClear || f.selfOnSeat);
+  return f;
+}
+
+const char* FairnessFailReason(const Fairness& f) {
+  if (!f.reach) return "out-of-reach";
+  if (!f.pressNormal) return "not-flat";
+  if (!f.corridor) return "blocked-corridor";
+  if (!f.eyeLine) return "blocked-sightline";
+  if (!f.seatClear && !f.selfOnSeat) return "seat-occupied";
   return "";
 }
 
-// A NavSkeleton projection reason as a word, for a go_to detail string.
 const char* NavReasonWord(uint8_t reason) {
   switch (reason) {
     case NavSkeleton::SEVERED:
@@ -762,130 +510,137 @@ const char* NavReasonWord(uint8_t reason) {
   }
 }
 
-// The result of one FollowTo: where the body ended up and why it stopped.
-// The codes are the NavSkeleton plan codes plus NO_PLAYER; a plan that reaches
-// the real goal is SUCCESS+reached, the nearest-reachable projection is
-// REACHED_PROJECTION, a stalled follow that never arrives is STUCK.
 struct FollowOutcome {
-  std::string code = "NO_ROUTE";  // SUCCESS/REACHED_PROJECTION/NO_ROUTE/STUCK/
-                                  // NO_PLAYER
-  bool reached = false;           // arrived AND the plan reached the real goal
-  bool cancelled = false;     // stream dropped; caller skips its own cleanup
-  float dist = 0;             // final 2D distance to the goal target
-  Vector finalFeet{0, 0, 0};  // for moved-distance telemetry
-  uint8_t blockReason = NavSkeleton::NONE;  // why a projection, for the detail
+  p2h::ResultCode code = p2h::NO_ROUTE;
+  bool reached = false;
+  bool cancelled = false;
+  bool exited = false;
+  bool dead = false;
+  float dist2d = 0;
+  float dist3d = 0;
+  Vector finalFeet{0, 0, 0};
+  uint8_t blockReason = NavSkeleton::NONE;
 };
 
-// Walk the body to `dest` over the NavSkeleton flood. Build + Plan a cell route
-// from the live feet, then follow its waypoints in a straight line -- no local
-// avoidance, because the flood already carved a path around every solid (props
-// included). A leg that stops making progress re-Builds and re-Plans, up to
-// kMaxReplans times, before giving up as STUCK. Arrival is a 3D test against
-// the plan's standPos (the goal cell, or the nearest reachable projection when
-// the goal is off the graph). Owns the terminal stop: clears input, zeroes walk
-// velocity, settles. gRPC thread only (it advances ticks).
-FollowOutcome FollowTo(grpc::ServerContext* context, const Vector& dest,
-                       float reachRadius, int tickBudget) {
+FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
+                       int tickBudget) {
   FollowOutcome out;
-  int budget = tickBudget;  // ticks shared across re-plans
+  int budget = tickBudget;
 
   for (int attempt = 0; attempt <= kMaxReplans; ++attempt) {
-    // Flood + plan at the live pose: movers/props are wherever they are now.
     auto plan = std::make_shared<NavSkeleton::PlanResult>();
     auto startFeet = std::make_shared<Vector>();
-    auto havePlayer = std::make_shared<bool>(false);
-    bool ran =
-        RunOnMainThreadSync(context, [plan, startFeet, havePlayer, dest]() {
+    auto alive = std::make_shared<bool>(false);
+    auto exited = std::make_shared<bool>(false);
+    if (!ctx.OnMain([plan, startFeet, alive, exited, dest]() {
           ServerEnt* pl = server->GetPlayer(1);
-          if (!pl) return;
-          *havePlayer = true;
-          *startFeet = pl->abs_origin();
+          if (pl) *startFeet = pl->abs_origin();
+          if (PuzzleExit::Get()) {
+            *exited = true;
+            return;
+          }
+          if (!PlayerAlive(pl) || !session->isRunning) return;
+          *alive = true;
           NavSkeleton nav;
           nav.Build(engine->GetCurrentMapName());
           *plan = nav.Plan(*startFeet, dest);
-        });
-    if (!ran) {
+        })) {
       out.cancelled = true;
+      out.code = p2h::CANCELLED;
       return out;
     }
-    if (!*havePlayer) {
-      out.code = "NO_PLAYER";
+    if (attempt == 0) out.finalFeet = *startFeet;
+    if (*exited) {
+      out.exited = true;
+      out.reached = true;
+      out.code = p2h::OK;
       break;
     }
-    if (attempt == 0) out.finalFeet = *startFeet;  // honest moved=0 on a bail
+    if (!*alive) {
+      out.dead = true;
+      out.code = p2h::CANCELLED;
+      break;
+    }
     out.blockReason = plan->blockReason;
     if (plan->code == NavSkeleton::NO_ROUTE) {
-      out.code = "NO_ROUTE";
+      out.code = p2h::NO_ROUTE;
       break;
     }
 
     Vector stand = plan->standPos;
-    size_t wp = 0;  // next unreached waypoint in plan->steps
+    size_t wp = 0;
     int stallBatches = 0;
     Vector prevFeet{0, 0, 0};
     bool havePrev = false;
-    bool arrived = false, noPlayer = false, stalled = false;
+    bool arrived = false, stalled = false;
 
-    for (; budget > 0; budget -= kGoToTickBatch) {
-      struct Step {
-        bool noPlayer = false;
+    for (; budget > 0; budget -= kTickBatch) {
+      struct StepState {
+        bool dead = false;
+        bool exited = false;
         bool arrived = false;
         bool stuck = false;
         size_t wp = 0;
         Vector feet{0, 0, 0};
       };
-      auto step = std::make_shared<Step>();
+      auto step = std::make_shared<StepState>();
       step->wp = wp;
-      bool ok = RunOnMainThreadSync(
-          context, [step, plan, stand, dest, reachRadius, prevFeet, havePrev,
-                    budget, tickBudget]() {
+      if (!ctx.OnMain([step, plan, stand, dest, reachRadius, prevFeet, havePrev,
+                       budget, tickBudget]() {
             ServerEnt* pl = server->GetPlayer(1);
-            if (!pl) {
-              step->noPlayer = true;
+            if (pl) step->feet = pl->abs_origin();
+            if (PuzzleExit::Get()) {
+              step->exited = true;
               return;
             }
-            Vector feet = pl->abs_origin();
-            step->feet = feet;
-            if (Vector{feet.x - stand.x, feet.y - stand.y, feet.z - stand.z}
-                    .Length() <= reachRadius) {
+            if (!PlayerAlive(pl) || !session->isRunning) {
+              step->dead = true;
+              return;
+            }
+            Vector feet = step->feet;
+            if ((feet - stand).Length() <= reachRadius) {
               step->arrived = true;
               return;
             }
-            // No-progress detector: the flood proved this walkable, so feet
-            // that won't move mean we're wedged on something dynamic ->
-            // re-plan.
             if (havePrev &&
                 Vector{feet.x - prevFeet.x, feet.y - prevFeet.y, 0}.Length2D() <
                     kFollowStallEps)
               step->stuck = true;
-            // Advance past any waypoint we're already on top of, then steer at
-            // the next one (or straight at standPos once past the last).
+
             size_t w = step->wp;
             const auto& steps = plan->steps;
             while (w < steps.size() &&
                    Vector{steps[w].pos.x - feet.x, steps[w].pos.y - feet.y, 0}
                            .Length2D() <= kFollowAdvance)
-              w++;
+              ++w;
             step->wp = w;
             Vector aim = (w < steps.size()) ? steps[w].pos : stand;
             Vector fwd{aim.x - feet.x, aim.y - feet.y, 0};
             Vector up{0, 0, 1};
             QAngle a{0, 0, 0};
-            Math::VectorAngles(fwd, up, &a);
-            ApplyAbsoluteView(QAngle{0, a.y, 0});  // clears the framebulk...
-            SetMoveFramebulk(0, 1);                // ...so drive AFTER it
+            if (fwd.Length() > 1e-3f) Math::VectorAngles(fwd, up, &a);
+            ApplyAbsoluteView(QAngle{0, a.y, 0});
+            SetMoveFramebulk(0, 1);
             if (sar_harness_goto_debug.GetBool())
               console->Print(
                   "follow t=%d wp=%zu/%zu hdg=%+.0f dist=%.0f\n",
                   tickBudget - budget, w, steps.size(), a.y,
                   Vector{dest.x - feet.x, dest.y - feet.y, 0}.Length2D());
-          });
-      if (!ok) {
+          })) {
         out.cancelled = true;
+        out.code = p2h::CANCELLED;
         return out;
       }
-      if (step->noPlayer) {
-        noPlayer = true;
+      if (step->exited) {
+        out.exited = true;
+        out.reached = true;
+        out.code = p2h::OK;
+        out.finalFeet = step->feet;
+        break;
+      }
+      if (step->dead) {
+        out.dead = true;
+        out.code = p2h::CANCELLED;
         break;
       }
       if (step->arrived) {
@@ -903,145 +658,1196 @@ FollowOutcome FollowTo(grpc::ServerContext* context, const Vector& dest,
       }
       prevFeet = step->feet;
       havePrev = true;
-      AdvanceTicksBlocking(kGoToTickBatch);
+      ctx.Step(kTickBatch);
     }
 
-    if (noPlayer) {
-      out.code = "NO_PLAYER";
-      break;
-    }
+    if (out.exited || out.dead) break;
     if (arrived) {
       out.reached = (plan->code == NavSkeleton::SUCCESS);
-      out.code = out.reached ? "SUCCESS" : "REACHED_PROJECTION";
+      out.code = out.reached ? p2h::OK : p2h::REACHED_PROJECTION;
       break;
     }
-    if (budget <= 0) {  // spent the whole budget without arriving
-      out.code = "STUCK";
+    if (budget <= 0 || (stalled && attempt == kMaxReplans)) {
+      out.code = p2h::STUCK;
       break;
     }
-    // stalled -> the loop re-plans; the last attempt falls through to STUCK.
-    if (stalled && attempt == kMaxReplans) out.code = "STUCK";
   }
 
-  // Terminal stop (unconditional): kill input + walk velocity, then settle, so
-  // no drive latches into the next verb and any inherited momentum (e.g. a
-  // coast out of pass_through) is shed even on an immediate arrival.
-  // Player-guarded; the framebulk clear still scrubs a latched drive with no
-  // player.
-  Scheduler::OnMainThread([]() {
-    ClearFramebulk();
-    ServerEnt* pl = server->GetPlayer(1);
-    if (pl) pl->field<Vector>("m_vecVelocity") = {0, 0, 0};
-  });
-  AdvanceTicksBlocking(kGoToSettle);
-  auto feet = std::make_shared<Vector>(out.finalFeet);
-  auto dist = std::make_shared<float>(out.dist);
-  bool finRan = RunOnMainThreadSync(context, [feet, dist, dest]() {
-    ServerEnt* pl = server->GetPlayer(1);
-    if (!pl) return;
-    *feet = pl->abs_origin();
-    *dist = Vector{dest.x - feet->x, dest.y - feet->y, 0}.Length2D();
-  });
-  if (!finRan) {
+  if (!ctx.OnMain([]() {
+        ClearFramebulk();
+        ServerEnt* pl = server->GetPlayer(1);
+        if (pl) pl->field<Vector>("m_vecVelocity") = {0, 0, 0};
+      })) {
     out.cancelled = true;
+    out.code = p2h::CANCELLED;
     return out;
   }
-  out.dist = *dist;
+  if (!out.exited && !out.dead) ctx.Step(kGoToSettle);
+
+  auto feet = std::make_shared<Vector>(out.finalFeet);
+  auto d2 = std::make_shared<float>(0.0f);
+  auto d3 = std::make_shared<float>(0.0f);
+  if (!ctx.OnMain([feet, d2, d3, dest]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!pl) return;
+        *feet = pl->abs_origin();
+        *d2 = Vector{dest.x - feet->x, dest.y - feet->y, 0}.Length2D();
+        *d3 = (dest - *feet).Length();
+      })) {
+    out.cancelled = true;
+    out.code = p2h::CANCELLED;
+    return out;
+  }
   out.finalFeet = *feet;
+  out.dist2d = *d2;
+  out.dist3d = *d3;
   return out;
 }
 
-// interpose seat+reachability gates on already-resolved entities (shared by the
-// verb and its dryrun recon). Fills *seat/*beamLen and returns "SEAT_OK", else
-// the first failing reject code. Main thread only (traces + the planner).
-std::string InterposeGate(void* emitter, void* cube, float percent,
-                          Vector* seat, float* beamLen) {
-  if (percent < 0.0f) percent = 0.0f;
-  if (percent > 1.0f) percent = 1.0f;
-  const char* cls = server->GetEntityClassName(emitter);
-  if (!cls || std::strcmp(cls, "env_portal_laser")) return "NOT_EMITTER";
-  if (!SE(emitter)->field<bool>("m_bLaserOn")) return "NO_BEAM";
-
-  ServerEnt* pl = server->GetPlayer(1);
-  if (!pl) return "NO_PLAYER";
-
-  // Skip the player + held cube so a player standing in the beam doesn't
-  // shorten it and pull the seat back onto the emitter housing.
-  Vector E, F, hit;
-  float len;
-  if (!ComputeBeamSegment(emitter, &E, &F, &hit, &len, pl, cube) || len <= 0.0f)
-    return "NO_BEAM";
-  *beamLen = len;
-  Vector P = E + F * (percent * len);
-
-  if (!DownTraceRest(P, cube, seat)) return "NO_FLOOR";
-  // A seat in slime/goo wrongly passes NO_FLOOR -- the down-trace lands on the
-  // goo-bottom brush. Needs a point-contents read to catch.
-
-  // Reachability is the carry's job: interpose follows the flood route to the
-  // seat (same backend as go_to) and reports BLOCKED if it can't get there.
-  return "SEAT_OK";
-}
-
-// True if the seated cube actually catches the beam: re-trace and check the
-// beam now terminates within the cube's hull (the authoritative interception
-// test, not pre-placement math). Main thread only.
-bool ConfirmInterception(void* emitter, void* cube) {
-  constexpr float kInterceptSlack =
-      8.0f;  // beam end this close to cube = a hit
-  Vector E, F, hit;
-  float len;
-  ComputeBeamSegment(emitter, &E, &F, &hit, &len);
-  ICollideable& cc = SE(cube)->collision();
-  Vector cmin = cc.OBBMins(), cmax = cc.OBBMaxs();
-  float cubeR =
-      0.5f * Vector{cmax.x - cmin.x, cmax.y - cmin.y, cmax.z - cmin.z}.Length();
-  // Against the cube's ACTUAL position, never a computed seat -- a cube that
-  // drifted or never reached the beam must read a miss even when the seat sat
-  // near the beam's far terminus.
-  return (hit - SE(cube)->abs_origin()).Length() < cubeR + kInterceptSlack;
-}
-
-// True if `cube` is currently catching any live emitter's beam (the seated gate
-// for redirect_to). Scans emitters, skipping the transient (0,0,0) re-emit
-// segments. Main thread only.
-bool CubeOnAnyBeam(void* cube) {
-  for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
-    CEntInfo* info = entityList->GetEntityInfoByIndex(i);
-    if (!info || !info->m_pEntity || info->m_pEntity == cube) continue;
-    void* em = info->m_pEntity;
-    const char* cls = server->GetEntityClassName(em);
-    if (!cls || std::strcmp(cls, "env_portal_laser")) continue;
-    Vector eo = SE(em)->abs_origin();
-    if (eo.x == 0 && eo.y == 0 && eo.z == 0) continue;  // transient re-emit seg
-    if (!SE(em)->field<bool>("m_bLaserOn")) continue;
-    if (ConfirmInterception(em, cube)) return true;
+p2h::ResultCode PortalRejectCode(int res) {
+  switch (res) {
+    case PORTAL_PLACEMENT_CANT_FIT:
+      return p2h::CANT_FIT;
+    case PORTAL_PLACEMENT_CLEANSER:
+      return p2h::FIZZLED;
+    case PORTAL_PLACEMENT_OVERLAP_LINKED:
+    case PORTAL_PLACEMENT_OVERLAP_PARTNER_PORTAL:
+      return p2h::OVERLAP;
+    default:
+      return p2h::NOT_PORTALABLE;
   }
-  return false;
+}
+
+p2h::MacroResult HandleGoTo(ExecCtx& ctx, const p2h::GoToCmd& cmd) {
+  Vector dest = FromProto(cmd.target());
+
+  auto startFeet = std::make_shared<Vector>();
+  auto alive = std::make_shared<bool>(false);
+  if (!ctx.OnMain([startFeet, alive]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!PlayerAlive(pl)) return;
+        *startFeet = pl->abs_origin();
+        *alive = true;
+      }))
+    return ctx.Cancelled();
+  if (!*alive) return ctx.Make(false, p2h::CANCELLED, "no player");
+
+  FollowOutcome m = FollowTo(ctx, dest, kGoToReach, kGoToMaxTicks);
+  if (m.cancelled) return ctx.Cancelled();
+
+  if (cmd.reaim_on_stop() && !m.dead && !m.exited) {
+    if (!ctx.OnMain([dest]() {
+          Vector eye;
+          if (PlayerEye(&eye)) ApplyAbsoluteView(AimAnglesTo(eye, dest));
+        }))
+      return ctx.Cancelled();
+    ctx.Step(1);
+  }
+
+  float moved = m.dead ? 0.0f
+                       : Vector{m.finalFeet.x - startFeet->x,
+                                m.finalFeet.y - startFeet->y, 0}
+                             .Length2D();
+  bool ok = m.code == p2h::OK || m.code == p2h::REACHED_PROJECTION;
+  std::string detail;
+  if (m.exited)
+    detail = "chamber complete";
+  else if (m.dead)
+    detail = "player died";
+  else if (m.code == p2h::REACHED_PROJECTION)
+    detail = Utils::ssprintf("nearest reachable point (%s), %.0fu to go",
+                             NavReasonWord(m.blockReason), m.dist3d);
+  else
+    detail = Utils::ssprintf("dist=%.0fu", m.dist3d);
+
+  return ctx.MakeAt(ok, m.code, m.finalFeet, detail, m.dist3d, moved);
+}
+
+p2h::MacroResult HandleMove(ExecCtx& ctx, const p2h::MoveCmd& cmd) {
+  int ticks = std::clamp(cmd.ticks(), 1, kMaxMoveTicks);
+  MoveAxes axes = AxesForDir(cmd.dir());
+  bool jump = cmd.jump();
+  bool crouch = cmd.crouch();
+
+  auto startFeet = std::make_shared<Vector>();
+  auto alive = std::make_shared<bool>(false);
+  auto alreadyExited = std::make_shared<bool>(false);
+  if (!ctx.OnMain([startFeet, alive, alreadyExited, axes, jump, crouch]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        if (pl) *startFeet = pl->abs_origin();
+        if (PuzzleExit::Get()) {
+          *alreadyExited = true;
+          return;
+        }
+        if (!PlayerAlive(pl) || !session->isRunning) return;
+        *alive = true;
+        SetMoveFramebulk(axes.side, axes.fwd, jump, crouch);
+      }))
+    return ctx.Cancelled();
+  if (*alreadyExited)
+    return ctx.MakeAt(true, p2h::OK, *startFeet, "chamber complete");
+  if (!*alive) return ctx.Make(false, p2h::CANCELLED, "no player");
+
+  bool dead = false;
+  bool exited = false;
+  for (int done = 0; done < ticks;) {
+    int batch = std::min(kTickBatch, ticks - done);
+    ctx.Step(batch);
+    done += batch;
+    if (ctx.grpc && ctx.grpc->IsCancelled()) {
+      Scheduler::OnMainThread([]() { ClearFramebulk(); });
+      return ctx.Cancelled();
+    }
+    if (PuzzleExit::Get()) {
+      exited = true;
+      break;
+    }
+    auto stillAlive = std::make_shared<bool>(false);
+    if (!ctx.OnMain([stillAlive]() {
+          *stillAlive = session->isRunning && PlayerAlive(server->GetPlayer(1));
+        })) {
+      Scheduler::OnMainThread([]() { ClearFramebulk(); });
+      return ctx.Cancelled();
+    }
+    if (!*stillAlive) {
+      dead = true;
+      break;
+    }
+  }
+
+  auto finalFeet = std::make_shared<Vector>(*startFeet);
+  if (!ctx.OnMain([finalFeet]() {
+        ClearFramebulk();
+        ServerEnt* pl = server->GetPlayer(1);
+        if (pl) *finalFeet = pl->abs_origin();
+      }))
+    return ctx.Cancelled();
+
+  float moved = (*finalFeet - *startFeet).Length();
+  if (dead)
+    return ctx.MakeAt(false, p2h::CANCELLED, *finalFeet, "player died", 0.0f,
+                      moved);
+
+  std::string detail =
+      exited ? "chamber complete"
+             : Utils::ssprintf("moved %.0fu in %d ticks", moved, ctx.ticks);
+  return ctx.MakeAt(true, p2h::OK, *finalFeet, detail, 0.0f, moved);
+}
+
+p2h::MacroResult HandleLook(ExecCtx& ctx, const p2h::LookCmd& cmd) {
+  if (cmd.mode_case() == p2h::LookCmd::kPoint) {
+    Vector target = FromProto(cmd.point());
+    auto ok = std::make_shared<bool>(false);
+    auto applied = std::make_shared<QAngle>();
+    if (!ctx.OnMain([ok, applied, target]() {
+          Vector eye;
+          if (!PlayerEye(&eye)) return;
+          *applied = ApplyAbsoluteView(AimAnglesTo(eye, target));
+          *ok = true;
+        }))
+      return ctx.Cancelled();
+    if (!*ok) return ctx.Make(false, p2h::CANCELLED, "no player");
+    ctx.Step(1);
+    return ctx.MakeAt(
+        true, p2h::OK, target,
+        Utils::ssprintf("pitch=%.1f yaw=%.1f", applied->x, applied->y));
+  }
+
+  if (cmd.mode_case() == p2h::LookCmd::kAngles) {
+    const auto& a = cmd.angles();
+    auto applied = std::make_shared<QAngle>();
+    auto clamped = std::make_shared<bool>(false);
+    if (!ctx.OnMain([applied, clamped, yaw = a.yaw(), pitch = a.pitch(),
+                     rel = a.relative()]() {
+          QAngle cur = engine->GetAngles(Slot());
+          float reqPitch = rel ? (cur.x + pitch) : pitch;
+          float reqYaw = rel ? (cur.y + yaw) : yaw;
+          *applied = ApplyAbsoluteView(QAngle{reqPitch, reqYaw, 0.0f});
+          *clamped = (applied->x != reqPitch);
+        }))
+      return ctx.Cancelled();
+    ctx.Step(1);
+    return ctx.Make(true, p2h::OK,
+                    Utils::ssprintf("pitch=%.1f yaw=%.1f%s", applied->x,
+                                    applied->y, *clamped ? " (clamped)" : ""));
+  }
+
+  return ctx.Make(false, p2h::CANCELLED, "look: mode not set");
+}
+
+p2h::MacroResult HandleWait(ExecCtx& ctx, const p2h::WaitCmd& cmd) {
+  int ticks = std::clamp(cmd.ticks(), 1, kMaxWaitTicks);
+  for (int done = 0; done < ticks;) {
+    if (ctx.grpc && ctx.grpc->IsCancelled()) return ctx.Cancelled();
+    if (PuzzleExit::Get()) return ctx.Make(true, p2h::OK, "chamber complete");
+
+    auto alive = std::make_shared<bool>(false);
+    bool first = (done == 0);
+    if (!ctx.OnMain([alive, first]() {
+          if (first) ClearFramebulk();
+          *alive = session->isRunning && PlayerAlive(server->GetPlayer(1));
+        }))
+      return ctx.Cancelled();
+    if (!*alive)
+      return ctx.Make(false, p2h::CANCELLED, "player died or session ended");
+
+    int batch = std::min(kTickBatch, ticks - done);
+    ctx.Step(batch);
+    done += batch;
+  }
+  return ctx.Make(true, p2h::OK, Utils::ssprintf("waited %d ticks", ctx.ticks));
+}
+
+p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
+  int mark = cmd.target_mark();
+  bool expectGrab = cmd.expect_grab();
+  if (mark < 0) return ctx.Make(false, p2h::BAD_MARK, "bad mark");
+
+  if (mark == 0) {
+    auto code = std::make_shared<p2h::ResultCode>(p2h::OK);
+    auto view = std::make_shared<QAngle>();
+    if (!ctx.OnMain([code, view, expectGrab]() {
+          ServerEnt* pl = server->GetPlayer(1);
+          if (!PlayerAlive(pl)) {
+            *code = p2h::CANCELLED;
+            return;
+          }
+          if (expectGrab && GetHeldEntity(pl).ent != nullptr) {
+            *code = p2h::HANDS_FULL;
+            return;
+          }
+          *view = ApplyAbsoluteView(engine->GetAngles(Slot()));
+        }))
+      return ctx.Cancelled();
+    if (*code != p2h::OK)
+      return ctx.Make(false, *code,
+                      *code == p2h::HANDS_FULL ? "hands full" : "no player");
+
+    if (!PulseUse(ctx, kSettle, *view)) return ctx.Cancelled();
+    if (!expectGrab) return ctx.Make(true, p2h::OK, "pulsed +use");
+
+    auto held = std::make_shared<bool>(false);
+    auto heldMark = std::make_shared<int>(0);
+    auto center = std::make_shared<Vector>();
+    if (!ctx.OnMain([held, heldMark, center]() {
+          HeldInfo h = GetHeldEntity(server->GetPlayer(1));
+          if (!h.ent) return;
+          *held = true;
+          *heldMark = h.mark;
+          *center = EntityCenter(h.ent);
+        }))
+      return ctx.Cancelled();
+    if (!*held) return ctx.Make(false, p2h::GRAB_FAILED, "nothing grabbed");
+    return ctx.MakeAt(true, p2h::OK, *center,
+                      Utils::ssprintf("grabbed mark %d", *heldMark));
+  }
+
+  struct Pre {
+    p2h::ResultCode code = p2h::OK;
+    uint32_t targetKey = 0;
+    Vector center{0, 0, 0};
+    float reach = 0;
+    QAngle view{0, 0, 0};
+  };
+  auto pre = std::make_shared<Pre>();
+  if (!ctx.OnMain([pre, mark, expectGrab]() {
+        CEntInfo* info = nullptr;
+        if (!ResolveMarkInfo(mark, &info, &pre->targetKey)) {
+          pre->code = p2h::BAD_MARK;
+          return;
+        }
+        ServerEnt* pl = server->GetPlayer(1);
+        Vector eye;
+        if (!PlayerAlive(pl) || !PlayerEye(&eye)) {
+          pre->code = p2h::CANCELLED;
+          return;
+        }
+        if (expectGrab) {
+          if (GetHeldEntity(pl).ent != nullptr) {
+            pre->code = p2h::HANDS_FULL;
+            return;
+          }
+          if (!IsGrabbableClass(server->GetEntityClassName(info->m_pEntity))) {
+            pre->code = p2h::WRONG_KIND;
+            return;
+          }
+        }
+        pre->center = EntityCenter(SE(info->m_pEntity));
+        pre->reach = (pre->center - eye).Length();
+        if (pre->reach > kGrabRange) {
+          pre->code = p2h::OUT_OF_REACH;
+          return;
+        }
+        pre->view = ApplyAbsoluteView(AimAnglesTo(eye, pre->center));
+      }))
+    return ctx.Cancelled();
+
+  if (pre->code != p2h::OK) {
+    if (pre->code == p2h::OUT_OF_REACH)
+      return ctx.MakeAt(false, p2h::OUT_OF_REACH, pre->center,
+                        Utils::ssprintf("mark %d %.0fu away (max %.0fu)", mark,
+                                        pre->reach, kGrabRange),
+                        pre->reach);
+    return ctx.Make(false, pre->code);
+  }
+
+  ctx.Step(1);
+  if (!PulseUse(ctx, kSettle, pre->view)) return ctx.Cancelled();
+  if (!expectGrab)
+    return ctx.MakeAt(true, p2h::OK, pre->center,
+                      Utils::ssprintf("used mark %d", mark));
+
+  auto held = std::make_shared<bool>(false);
+  auto center = std::make_shared<Vector>(pre->center);
+  auto dist = std::make_shared<float>(0.0f);
+  if (!ctx.OnMain([held, center, dist, key = pre->targetKey]() {
+        HeldInfo h = GetHeldEntity(server->GetPlayer(1));
+        if (h.ent && h.key == key) {
+          *held = true;
+          *center = EntityCenter(h.ent);
+          return;
+        }
+        ServerEnt* ent = EntFromKey(key);
+        Vector eye;
+        if (ent && PlayerEye(&eye)) {
+          *center = EntityCenter(ent);
+          *dist = (*center - eye).Length();
+        }
+      }))
+    return ctx.Cancelled();
+
+  if (!*held)
+    return ctx.MakeAt(false, p2h::GRAB_FAILED, *center,
+                      Utils::ssprintf("grab unconfirmed for mark %d", mark),
+                      *dist);
+  return ctx.MakeAt(true, p2h::OK, *center,
+                    Utils::ssprintf("grabbed mark %d", mark));
+}
+
+p2h::MacroResult OrientProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
+  int propMark = cmd.prop_mark();
+  struct Gate {
+    p2h::ResultCode code = p2h::OK;
+    uint32_t propKey = 0;
+    Vector center{0, 0, 0};
+    float reach = 0;
+    float targetYaw = 0;
+  };
+  auto g = std::make_shared<Gate>();
+  if (!ctx.OnMain([g, propMark, hasYaw = cmd.has_yaw(), reqYaw = cmd.yaw()]() {
+        CEntInfo* info = nullptr;
+        if (!ResolveMarkInfo(propMark, &info, &g->propKey)) {
+          g->code = p2h::BAD_MARK;
+          return;
+        }
+        if (!IsGrabbableClass(server->GetEntityClassName(info->m_pEntity))) {
+          g->code = p2h::WRONG_KIND;
+          return;
+        }
+        ServerEnt* pl = server->GetPlayer(1);
+        Vector eye;
+        if (!PlayerAlive(pl) || !PlayerEye(&eye)) {
+          g->code = p2h::CANCELLED;
+          return;
+        }
+        if (GetHeldEntity(pl).key == g->propKey) {
+          g->code = p2h::STILL_HELD;
+          return;
+        }
+        ServerEnt* prop = SE(info->m_pEntity);
+        g->center = EntityCenter(prop);
+        g->reach = (g->center - eye).Length();
+        if (g->reach > kGrabRange) {
+          g->code = p2h::OUT_OF_REACH;
+          return;
+        }
+        g->targetYaw = NormalizeYaw(hasYaw ? reqYaw : prop->abs_angles().y);
+        SeatEntity(prop, prop->abs_origin(), QAngle{0.0f, g->targetYaw, 0.0f});
+      }))
+    return ctx.Cancelled();
+
+  if (g->code != p2h::OK) {
+    if (g->code == p2h::OUT_OF_REACH)
+      return ctx.MakeAt(false, p2h::OUT_OF_REACH, g->center,
+                        Utils::ssprintf("mark %d %.0fu away (max %.0fu)",
+                                        propMark, g->reach, kGrabRange),
+                        g->reach);
+    return ctx.Make(false, g->code);
+  }
+
+  ctx.Step(kSeatSettle);
+
+  auto alive = std::make_shared<bool>(false);
+  auto pos = std::make_shared<Vector>();
+  auto yaw = std::make_shared<float>(0.0f);
+  auto err = std::make_shared<float>(0.0f);
+  if (!ctx.OnMain([alive, pos, yaw, err, g]() {
+        ServerEnt* prop = EntFromKey(g->propKey);
+        if (!prop) return;
+        *alive = true;
+        *pos = prop->abs_origin();
+        *yaw = NormalizeYaw(prop->abs_angles().y);
+        *err = std::fabs(NormalizeYaw(*yaw - g->targetYaw));
+      }))
+    return ctx.Cancelled();
+
+  LookBackAt(ctx, g->propKey);
+  if (!*alive) return ctx.Make(false, p2h::NOT_SEATED, "prop vanished");
+
+  return ctx.MakeAt(true, p2h::OK, *pos,
+                    Utils::ssprintf("oriented mark %d yaw=%.1f (err=%.1f deg)",
+                                    propMark, *yaw, *err),
+                    *err);
+}
+
+p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
+  Vector targetPos = FromProto(cmd.pos());
+  struct Pre {
+    p2h::ResultCode code = p2h::OK;
+    std::string detail;
+    uint32_t heldKey = 0;
+    bool onButton = false;
+    bool selfOnSeat = false;
+    float clearR = 0;
+    float targetYaw = 0;
+    float reachDist = 0;
+    Vector seatOrigin{0, 0, 0};
+    Vector seatCenter{0, 0, 0};
+  };
+  auto pre = std::make_shared<Pre>();
+  if (!ctx.OnMain([pre, targetPos, hasYaw = cmd.has_yaw(),
+                   reqYaw = cmd.yaw()]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        Vector eye;
+        if (!PlayerAlive(pl) || !PlayerEye(&eye)) {
+          pre->code = p2h::CANCELLED;
+          return;
+        }
+        HeldInfo held = GetHeldEntity(pl);
+        if (!held.ent) {
+          pre->code = p2h::NOT_HOLDING;
+          pre->detail = "not holding a prop";
+          return;
+        }
+        pre->heldKey = held.key;
+        pre->targetYaw =
+            NormalizeYaw(hasYaw ? reqYaw : held.ent->abs_angles().y);
+
+        Vector seatOrigin{0, 0, 0};
+        float normalZ = 0;
+        Vector surface{0, 0, 0};
+        void* hitEnt = nullptr;
+        if (!DownTraceRest(targetPos, held.ent, &seatOrigin, pl, &normalZ,
+                           &surface, &hitEnt)) {
+          pre->reachDist = (targetPos - eye).Length();
+          pre->seatCenter = targetPos;
+          pre->code =
+              pre->reachDist > kGrabRange ? p2h::OUT_OF_REACH : p2h::NOT_FAIR;
+          pre->detail = pre->code == p2h::OUT_OF_REACH
+                            ? Utils::ssprintf("target %.0fu away (max %.0fu)",
+                                              pre->reachDist, kGrabRange)
+                            : "no floor under target";
+          return;
+        }
+
+        pre->onButton =
+            hitEnt && IsButtonClass(server->GetEntityClassName(hitEnt));
+        float sink = pre->onButton ? kSeatBias : 0.0f;
+        ICollideable& ccoll = held.ent->collision();
+        Vector localCenter = (ccoll.OBBMins() + ccoll.OBBMaxs()) * 0.5f;
+        pre->seatOrigin =
+            Vector{seatOrigin.x, seatOrigin.y, seatOrigin.z - sink};
+        pre->seatCenter = pre->seatOrigin + localCenter;
+
+        Fairness f =
+            CheckFairness(pre->onButton ? hitEnt : nullptr, held.ent, pl,
+                          pre->seatOrigin, pre->seatCenter, normalZ, surface);
+        pre->reachDist = f.reachDist;
+        pre->selfOnSeat = f.selfOnSeat;
+        if (!f.reach) {
+          pre->code = p2h::OUT_OF_REACH;
+          pre->detail = Utils::ssprintf("seat %.0fu away (max %.0fu)",
+                                        f.reachDist, kGrabRange);
+          return;
+        }
+        if (!f.fair) {
+          pre->code = p2h::NOT_FAIR;
+          pre->detail = FairnessFailReason(f);
+          return;
+        }
+        pre->clearR = pre->onButton ? std::max(HalfWidthXY(SE(hitEnt)),
+                                               HalfWidthXY(held.ent))
+                                    : HalfWidthXY(held.ent);
+      }))
+    return ctx.Cancelled();
+
+  if (pre->code != p2h::OK) {
+    if (pre->code == p2h::OUT_OF_REACH || pre->code == p2h::NOT_FAIR)
+      return ctx.MakeAt(false, pre->code, pre->seatCenter, pre->detail,
+                        pre->code == p2h::OUT_OF_REACH ? pre->reachDist : 0.0f);
+    return ctx.Make(false, pre->code, pre->detail);
+  }
+
+  DropStatus drop = FreeGrab(ctx, kReleaseDropSettle);
+  if (drop == DropStatus::CANCELLED) return ctx.Cancelled();
+  if (drop == DropStatus::STILL_HELD)
+    return ctx.Make(false, p2h::STILL_HELD, "could not release held prop");
+
+  struct SeatStep {
+    bool placed = false;
+    bool displacedForButton = false;
+    bool noStandoff = false;
+    Vector seatedOrigin{0, 0, 0};
+  };
+  auto step = std::make_shared<SeatStep>();
+  if (!ctx.OnMain([step, pre]() {
+        ServerEnt* cube = EntFromKey(pre->heldKey);
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!cube || !pl) return;
+
+        Vector pf = pl->abs_origin();
+        float gapXY =
+            Vector{pre->seatCenter.x - pf.x, pre->seatCenter.y - pf.y, 0}
+                .Length2D();
+        float overlapR = HalfWidthXY(pl) + HalfWidthXY(cube) + kStandoffMargin;
+        if (pre->selfOnSeat || gapXY < overlapR) {
+          Vector standoff;
+          if (!FindPlayerStandoff(pre->seatOrigin, pre->clearR, pl,
+                                  &standoff)) {
+            step->noStandoff = true;
+            return;
+          }
+          SeatEntity(pl, standoff, pl->abs_angles());
+          if (pre->onButton) {
+            step->displacedForButton = true;
+            return;
+          }
+        }
+        SeatEntity(cube, pre->seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f});
+        step->seatedOrigin = pre->seatOrigin;
+        step->placed = true;
+      }))
+    return ctx.Cancelled();
+
+  if (step->noStandoff) {
+    ctx.Step(kSettle);
+    return ctx.Make(false, p2h::NOT_SEATED,
+                    "player blocks seat with no standoff");
+  }
+
+  if (step->displacedForButton) {
+    ctx.Step(kButtonRiseTicks);
+    if (!ctx.OnMain([step, pre, targetPos]() {
+          ServerEnt* cube = EntFromKey(pre->heldKey);
+          ServerEnt* pl = server->GetPlayer(1);
+          if (!cube || !pl) return;
+          Vector seatOrigin{0, 0, 0};
+          if (!DownTraceRest(targetPos, cube, &seatOrigin, pl)) return;
+          seatOrigin.z -= kSeatBias;
+          SeatEntity(cube, seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f});
+          step->seatedOrigin = seatOrigin;
+          step->placed = true;
+        }))
+      return ctx.Cancelled();
+  }
+
+  if (!step->placed)
+    return ctx.Make(false, p2h::NOT_SEATED, "could not seat prop");
+
+  ctx.Step(kSeatSettle);
+  if (pre->onButton) ctx.Step(kSeatDwellGap);
+
+  struct Final {
+    bool settled = false;
+    bool stillHeld = false;
+    Vector pos{0, 0, 0};
+    float drift = 0;
+  };
+  auto fin = std::make_shared<Final>();
+  if (!ctx.OnMain([fin, pre, step]() {
+        if (GetHeldEntity(server->GetPlayer(1)).key == pre->heldKey) {
+          fin->stillHeld = true;
+          return;
+        }
+        ServerEnt* cube = EntFromKey(pre->heldKey);
+        if (!cube) return;
+        fin->pos = cube->abs_origin();
+        float driftXY = Vector{fin->pos.x - step->seatedOrigin.x,
+                               fin->pos.y - step->seatedOrigin.y, 0}
+                            .Length2D();
+        float driftZ = std::fabs(fin->pos.z - step->seatedOrigin.z);
+        fin->drift = (fin->pos - step->seatedOrigin).Length();
+        float tol = HalfWidthXY(cube);
+        fin->settled = driftXY <= tol && driftZ <= tol;
+      }))
+    return ctx.Cancelled();
+
+  LookBackAt(ctx, pre->heldKey);
+  if (fin->stillHeld)
+    return ctx.Make(false, p2h::STILL_HELD, "prop still held");
+
+  return ctx.MakeAt(
+      fin->settled, fin->settled ? p2h::OK : p2h::NOT_SEATED, fin->pos,
+      Utils::ssprintf("placed at (%.0f %.0f %.0f) drift=%.1fu", fin->pos.x,
+                      fin->pos.y, fin->pos.z, fin->drift),
+      fin->drift);
+}
+
+p2h::MacroResult HandlePlace(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
+  if (cmd.prop_mark() < 0) return ctx.Make(false, p2h::BAD_MARK, "bad mark");
+  return cmd.prop_mark() > 0 ? OrientProp(ctx, cmd) : PlaceHeldProp(ctx, cmd);
+}
+
+p2h::MacroResult HandleShoot(ExecCtx& ctx, const p2h::ShootPortalCmd& cmd) {
+  bool orange = (cmd.color() == p2h::ORANGE);
+  Vector target = FromProto(cmd.target());
+
+  struct Shot {
+    p2h::ResultCode code = p2h::OK;
+    std::string detail;
+    unsigned char linkage = 0;
+    bool airborne = false;
+    bool usedHelper = false;
+    Vector placed{0, 0, 0};
+    float residual = 0;
+  };
+  auto shot = std::make_shared<Shot>();
+  if (!ctx.OnMain([shot, orange, target]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        Vector eye;
+        if (!PlayerAlive(pl) || !PlayerEye(&eye)) {
+          shot->code = p2h::CANCELLED;
+          shot->detail = "no player";
+          return;
+        }
+        shot->airborne = !pl->ground_entity();
+
+        float targetDist = (target - eye).Length();
+        if (targetDist < 1e-3f) {
+          shot->code = p2h::NO_LOS;
+          shot->detail = "target coincides with eye";
+          return;
+        }
+
+        QAngle view = ApplyAbsoluteView(AimAnglesTo(eye, target));
+        if (!server->TraceFirePortal || !server->FindPortal) {
+          shot->code = p2h::CANCELLED;
+          shot->detail = "portal hooks unavailable";
+          return;
+        }
+
+        auto wpn = pl->active_weapon();
+        uintptr_t gun =
+            reinterpret_cast<uintptr_t>(entityList->LookupEntity(wpn));
+        if (!gun || !entityList->IsPortalGun(wpn)) {
+          shot->code = p2h::NOT_PORTALABLE;
+          shot->detail = "no portal gun";
+          return;
+        }
+
+        shot->linkage =
+            SE(gun)->field<unsigned char>("m_iPortalLinkageGroupID");
+        if (!entityList->LookupEntity(
+                SE(gun)->field<CBaseHandle>("m_hPrimaryPortal"))) {
+          auto b = server->FindPortal(shot->linkage, false, true);
+          if (b)
+            SE(gun)->field<CBaseHandle>("m_hPrimaryPortal") =
+                reinterpret_cast<IHandleEntity*>(b)->GetRefEHandle();
+        }
+        if (!entityList->LookupEntity(
+                SE(gun)->field<CBaseHandle>("m_hSecondaryPortal"))) {
+          auto o = server->FindPortal(shot->linkage, true, true);
+          if (o)
+            SE(gun)->field<CBaseHandle>("m_hSecondaryPortal") =
+                reinterpret_cast<IHandleEntity*>(o)->GetRefEHandle();
+        }
+
+        Vector dir;
+        Math::AngleVectors(view, &dir);
+        TracePortalPlacementInfo_t pinfo{};
+        pinfo.ePlacementResult = static_cast<PortalPlacementResult_t>(-1);
+        int ret = server->TraceFirePortal(gun, eye, dir, orange, 2, pinfo);
+        int res = static_cast<int>(pinfo.ePlacementResult);
+
+        if (res == static_cast<int>(PORTAL_PLACEMENT_CLEANSER)) {
+          shot->code = p2h::FIZZLED;
+          shot->detail = "fizzled";
+          return;
+        }
+        if (res > static_cast<int>(PORTAL_PLACEMENT_BUMPED)) {
+          CTraceFilterSimple filter;
+          filter.SetPassEntity(pl);
+          CGameTrace losTr;
+          Vector from = eye;
+          QAngle aim = view;
+          if (engine->Trace(from, aim, targetDist, MASK_SHOT_PORTAL, filter,
+                            losTr) &&
+              (1.0f - losTr.fraction) * targetDist > kShootLosTol) {
+            shot->code = p2h::NO_LOS;
+            shot->placed = losTr.endpos;
+            shot->residual = (1.0f - losTr.fraction) * targetDist;
+            shot->detail = Utils::ssprintf("occluded %.0fu short of target",
+                                           shot->residual);
+            return;
+          }
+          shot->code = PortalRejectCode(res);
+          shot->detail = "portal placement rejected";
+          return;
+        }
+        if (ret == 0 || res < 0) {
+          shot->code = p2h::NO_LOS;
+          shot->detail = "shot missed";
+          return;
+        }
+
+        Vector toPlaced = pinfo.finalPos - eye;
+        float alongPlaced =
+            toPlaced.x * dir.x + toPlaced.y * dir.y + toPlaced.z * dir.z;
+        if (alongPlaced < targetDist - kShootLosTol) {
+          shot->code = p2h::NO_LOS;
+          shot->placed = pinfo.finalPos;
+          shot->residual = targetDist - alongPlaced;
+          shot->detail =
+              Utils::ssprintf("occluded %.0fu short of target", shot->residual);
+          return;
+        }
+
+        char cmdBuf[160];
+        std::snprintf(cmdBuf, sizeof(cmdBuf),
+                      "portal_place %d %d %.6f %.6f %.6f %.6f %.6f %.6f",
+                      static_cast<int>(shot->linkage), orange ? 1 : 0,
+                      pinfo.finalPos.x, pinfo.finalPos.y, pinfo.finalPos.z,
+                      pinfo.finalAngle.x, pinfo.finalAngle.y,
+                      pinfo.finalAngle.z);
+        engine->ExecuteCommand(cmdBuf, true);
+        shot->placed = pinfo.finalPos;
+        shot->usedHelper =
+            (res == static_cast<int>(PORTAL_PLACEMENT_USED_HELPER));
+        float dist = (pinfo.finalPos - target).Length();
+        shot->residual = (std::isfinite(dist) && dist > 0.0f) ? dist : 0.0f;
+      }))
+    return ctx.Cancelled();
+
+  if (shot->code != p2h::OK) {
+    if (!shot->airborne && shot->code != p2h::CANCELLED) ctx.Step(1);
+    if (shot->code == p2h::NO_LOS && shot->residual > 0.0f)
+      return ctx.MakeAt(false, shot->code, shot->placed, shot->detail,
+                        shot->residual);
+    return ctx.Make(false, shot->code, shot->detail);
+  }
+
+  ctx.Step(shot->airborne ? 1 : kSettle);
+
+  auto active = std::make_shared<bool>(false);
+  if (!ctx.OnMain([active, shot, orange]() {
+        void* portal = reinterpret_cast<void*>(
+            server->FindPortal(shot->linkage, orange, false));
+        if (portal) *active = SE(portal)->field<bool>("m_bActivated");
+      }))
+    return ctx.Cancelled();
+
+  if (!*active)
+    return ctx.MakeAt(false, p2h::NOT_PORTALABLE, shot->placed,
+                      "portal failed to activate", shot->residual);
+
+  return ctx.MakeAt(
+      true, p2h::OK, shot->placed,
+      Utils::ssprintf("%s at (%.0f %.0f %.0f) residual=%.1fu%s",
+                      orange ? "orange" : "blue", shot->placed.x,
+                      shot->placed.y, shot->placed.z, shot->residual,
+                      shot->usedHelper ? " (helper)" : ""),
+      shot->residual);
+}
+
+Vector FloorRimStandoff(const Vector& startFeet, const Vector& center) {
+  Vector fromPortal{startFeet.x - center.x, startFeet.y - center.y, 0.0f};
+  float horiz = fromPortal.Length2D();
+  Vector dir = horiz > 1e-3f
+                   ? Vector{fromPortal.x / horiz, fromPortal.y / horiz, 0.0f}
+                   : Vector{1.0f, 0.0f, 0.0f};
+  return Vector{center.x + dir.x * kDropStandoff,
+                center.y + dir.y * kDropStandoff, center.z};
+}
+
+enum class TransitEvent { NONE, TRANSITED, DEAD, EXITED, CANCELLED };
+
+TransitEvent StepDetectTransit(ExecCtx& ctx, std::shared_ptr<Vector> prev,
+                               std::shared_ptr<Vector> exitPos) {
+  ctx.Step(1);
+  auto ev = std::make_shared<TransitEvent>(TransitEvent::NONE);
+  if (!ctx.OnMain([prev, exitPos, ev]() {
+        if (PuzzleExit::Get()) {
+          *ev = TransitEvent::EXITED;
+          return;
+        }
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!PlayerAlive(pl) || !session->isRunning) {
+          *ev = TransitEvent::DEAD;
+          return;
+        }
+        Vector p = pl->abs_origin();
+        if ((p - *prev).Length() > kPassJump) {
+          *exitPos = p;
+          *ev = TransitEvent::TRANSITED;
+        }
+        *prev = p;
+      }))
+    return TransitEvent::CANCELLED;
+  return *ev;
+}
+
+// Clear input without touching m_vecVelocity so emergence stays frozen.
+bool FreezeEmergence(ExecCtx& ctx, Vector* pos, Vector* vel) {
+  auto outPos = std::make_shared<Vector>(*pos);
+  auto outVel = std::make_shared<Vector>();
+  if (!ctx.OnMain([outPos, outVel]() {
+        ClearFramebulk();
+        ServerEnt* pl = server->GetPlayer(1);
+        if (pl) {
+          *outPos = pl->abs_origin();
+          *outVel = pl->field<Vector>("m_vecVelocity");
+        }
+      }))
+    return false;
+  *pos = *outPos;
+  *vel = *outVel;
+  return true;
+}
+
+struct PortalSetup {
+  p2h::ResultCode code = p2h::OK;
+  std::string detail;
+  Vector center{0, 0, 0};
+  Vector normal{0, 0, 0};
+  Vector partnerCenter{0, 0, 0};
+  Vector startFeet{0, 0, 0};
+  bool isFloor = false;
+  uint32_t objKey = 0;
+};
+
+p2h::MacroResult TraverseDropProp(ExecCtx& ctx, const PortalSetup& s) {
+  FollowOutcome m = FollowTo(ctx, FloorRimStandoff(s.startFeet, s.center),
+                             kReachRadius, kGoToMaxTicks);
+  if (m.cancelled) return ctx.Cancelled();
+  if (m.exited)
+    return ctx.MakeAt(true, p2h::OK, m.finalFeet, "chamber complete");
+  if (m.dead) return ctx.Make(false, p2h::CANCELLED, "player died");
+  if (!m.reached && m.dist2d > kMouthReach)
+    return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, m.finalFeet,
+                      "could not reach portal rim");
+
+  auto view = std::make_shared<QAngle>();
+  if (!ctx.OnMain([view, center = s.center]() {
+        Vector eye;
+        if (PlayerEye(&eye)) *view = AimAnglesTo(eye, center);
+      }))
+    return ctx.Cancelled();
+
+  DropStatus drop = DropHeld(ctx, *view, kReleaseDropSettle);
+  if (drop == DropStatus::CANCELLED) return ctx.Cancelled();
+  if (drop == DropStatus::STILL_HELD)
+    return ctx.Make(false, p2h::STILL_HELD, "could not release held prop");
+
+  auto prevObj = std::make_shared<Vector>();
+  auto prevFeet = std::make_shared<Vector>();
+  if (!ctx.OnMain([prevObj, prevFeet, key = s.objKey]() {
+        ServerEnt* obj = EntFromKey(key);
+        ServerEnt* pl = server->GetPlayer(1);
+        if (obj) *prevObj = obj->abs_origin();
+        if (pl) *prevFeet = pl->abs_origin();
+      }))
+    return ctx.Cancelled();
+
+  auto exitObj = std::make_shared<Vector>(*prevObj);
+  auto exitVel = std::make_shared<Vector>();
+  int outcome = 0;  // 1=transited, 2=fellThrough, 3=vanished/dead
+  for (int t = 0; outcome == 0 && t < kJumpMaxTicks; ++t) {
+    ctx.Step(1);
+    auto ev = std::make_shared<int>(0);
+    if (!ctx.OnMain(
+            [prevObj, prevFeet, exitObj, exitVel, key = s.objKey, ev]() {
+              ServerEnt* obj = EntFromKey(key);
+              ServerEnt* pl = server->GetPlayer(1);
+              if (!PlayerAlive(pl) || !obj) {
+                *ev = 3;
+                return;
+              }
+              Vector f = pl->abs_origin();
+              if ((f - *prevFeet).Length() > kPassJump) *ev = 2;
+              *prevFeet = f;
+              Vector p = obj->abs_origin();
+              if (*ev == 0 && (p - *prevObj).Length() > kPassJump) {
+                *ev = 1;
+                *exitObj = p;
+                *exitVel = obj->field<Vector>("m_vecVelocity");
+              }
+              *prevObj = p;
+            }))
+      return ctx.Cancelled();
+    outcome = *ev;
+  }
+
+  if (!ctx.OnMain([]() { ClearFramebulk(); })) return ctx.Cancelled();
+  if (outcome == 2)
+    return ctx.Make(false, p2h::NOT_AT_MOUTH, "player fell through portal");
+  if (outcome != 1)
+    return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, *prevObj,
+                      "prop did not enter portal");
+
+  bool emerged =
+      Vector{exitObj->x - s.partnerCenter.x, exitObj->y - s.partnerCenter.y, 0}
+          .Length2D() < kEmergeRadius;
+  LookBackAt(ctx, s.objKey);
+  return ctx.MakeAt(
+      emerged, emerged ? p2h::OK : p2h::NOT_AT_MOUTH, *exitObj,
+      Utils::ssprintf("prop at (%.0f %.0f %.0f) vel=(%.0f %.0f %.0f)",
+                      exitObj->x, exitObj->y, exitObj->z, exitVel->x,
+                      exitVel->y, exitVel->z));
+}
+
+p2h::MacroResult TraverseFloor(ExecCtx& ctx, const PortalSetup& s, bool jump) {
+  float startHoriz =
+      Vector{s.startFeet.x - s.center.x, s.startFeet.y - s.center.y, 0}
+          .Length2D();
+  if (startHoriz > kRimNavThreshold) {
+    FollowOutcome m = FollowTo(ctx, FloorRimStandoff(s.startFeet, s.center),
+                               kReachRadius, kGoToMaxTicks);
+    if (m.cancelled) return ctx.Cancelled();
+    if (m.exited)
+      return ctx.MakeAt(true, p2h::OK, m.finalFeet, "chamber complete");
+    if (m.dead) return ctx.Make(false, p2h::CANCELLED, "player died");
+    if (!m.reached && m.dist2d > kMouthReach)
+      return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, m.finalFeet,
+                        "could not reach portal rim");
+  }
+
+  auto prev = std::make_shared<Vector>();
+  auto exitPos = std::make_shared<Vector>();
+  if (!ctx.OnMain([prev]() {
+        ServerEnt* pl = server->GetPlayer(1);
+        if (pl) *prev = pl->abs_origin();
+      }))
+    return ctx.Cancelled();
+
+  TransitEvent ev = TransitEvent::NONE;
+  Vector center = s.center;
+
+  if (jump) {
+    for (int t = 0; ev == TransitEvent::NONE && t < kJumpRunTicks; ++t) {
+      auto h = std::make_shared<float>(-1.0f);
+      if (!ctx.OnMain([center, h]() {
+            ServerEnt* pl = server->GetPlayer(1);
+            if (!pl) return;
+            Vector f = pl->abs_origin();
+            *h = Vector{f.x - center.x, f.y - center.y, 0}.Length2D();
+            if (*h <= kJumpApproach) return;
+            Vector eye;
+            if (PlayerEye(&eye)) ApplyAbsoluteView(AimAnglesTo(eye, center));
+            SetMoveFramebulk(0, kJumpMoveSpeed);
+          }))
+        return ctx.Cancelled();
+      if (*h >= 0.0f && *h <= kJumpApproach) break;
+      ev = StepDetectTransit(ctx, prev, exitPos);
+    }
+
+    if (ev == TransitEvent::NONE) {
+      if (!ctx.OnMain([center]() {
+            Vector eye;
+            if (!PlayerEye(&eye)) return;
+            ApplyAbsoluteView(AimAnglesTo(eye, center));
+            SetMoveFramebulk(0, kJumpMoveSpeed, true, false);
+          }))
+        return ctx.Cancelled();
+      for (int i = 0; ev == TransitEvent::NONE && i < kJumpHold; ++i)
+        ev = StepDetectTransit(ctx, prev, exitPos);
+    }
+
+    for (int t = 0; ev == TransitEvent::NONE && t < kJumpMaxTicks; ++t) {
+      if (!ctx.OnMain([center]() {
+            Vector eye;
+            if (PlayerEye(&eye)) ApplyAbsoluteView(AimAnglesTo(eye, center));
+          }))
+        return ctx.Cancelled();
+      ev = StepDetectTransit(ctx, prev, exitPos);
+    }
+  } else {
+    for (int t = 0; ev == TransitEvent::NONE && t < kJumpRunTicks; ++t) {
+      if (!ctx.OnMain([center]() {
+            Vector eye;
+            if (PlayerEye(&eye)) ApplyAbsoluteView(AimAnglesTo(eye, center));
+            SetMoveFramebulk(0, kJumpMoveSpeed);
+          }))
+        return ctx.Cancelled();
+      ev = StepDetectTransit(ctx, prev, exitPos);
+    }
+  }
+
+  if (ev == TransitEvent::CANCELLED) return ctx.Cancelled();
+  Vector pos = (ev == TransitEvent::TRANSITED) ? *exitPos : *prev;
+  Vector vel{0, 0, 0};
+  if (!FreezeEmergence(ctx, &pos, &vel)) return ctx.Cancelled();
+
+  if (ev == TransitEvent::EXITED)
+    return ctx.MakeAt(true, p2h::OK, pos, "chamber complete");
+  if (ev == TransitEvent::DEAD)
+    return ctx.MakeAt(false, p2h::CANCELLED, pos, "player died");
+  if (ev != TransitEvent::TRANSITED)
+    return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, pos,
+                      "never entered floor portal");
+
+  return ctx.MakeAt(
+      true, p2h::OK, pos,
+      Utils::ssprintf("%s to (%.0f %.0f %.0f) vel=(%.0f %.0f %.0f)",
+                      jump ? "flung" : "transited", pos.x, pos.y, pos.z, vel.x,
+                      vel.y, vel.z));
+}
+
+p2h::MacroResult TraverseWall(ExecCtx& ctx, const PortalSetup& s) {
+  Vector front = s.center + s.normal * kMouthStandoff;
+  FollowOutcome m = FollowTo(ctx, front, kReachRadius, kGoToMaxTicks);
+  if (m.cancelled) return ctx.Cancelled();
+  if (m.exited)
+    return ctx.MakeAt(true, p2h::OK, m.finalFeet, "chamber complete");
+  if (m.dead) return ctx.Make(false, p2h::CANCELLED, "player died");
+  if (!m.reached && m.dist2d > kMouthReach)
+    return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, m.finalFeet,
+                      "could not reach portal mouth");
+
+  auto prev = std::make_shared<Vector>(m.finalFeet);
+  auto exitPos = std::make_shared<Vector>(m.finalFeet);
+  Vector pushFallback{-s.normal.x, -s.normal.y, 0.0f};
+  TransitEvent ev = TransitEvent::NONE;
+
+  for (int t = 0; ev == TransitEvent::NONE && t < kPassMaxTicks; ++t) {
+    if (!ctx.OnMain([center = s.center, pushFallback]() {
+          ServerEnt* pl = server->GetPlayer(1);
+          if (!pl) return;
+          Vector feet = pl->abs_origin();
+          Vector toMouth{center.x - feet.x, center.y - feet.y, 0.0f};
+          Vector push = toMouth.Length2D() > 1e-3f ? toMouth : pushFallback;
+          Vector up{0, 0, 1};
+          QAngle a{0, 0, 0};
+          if (push.Length2D() > 1e-3f) Math::VectorAngles(push, up, &a);
+          ApplyAbsoluteView(QAngle{0, a.y, 0});
+          SetMoveFramebulk(0, 1);
+        }))
+      return ctx.Cancelled();
+    ev = StepDetectTransit(ctx, prev, exitPos);
+  }
+
+  if (ev == TransitEvent::CANCELLED) return ctx.Cancelled();
+  Vector pos = (ev == TransitEvent::TRANSITED) ? *exitPos : *prev;
+  Vector vel{0, 0, 0};
+  if (!FreezeEmergence(ctx, &pos, &vel)) return ctx.Cancelled();
+
+  if (ev == TransitEvent::EXITED)
+    return ctx.MakeAt(true, p2h::OK, pos, "chamber complete");
+  if (ev == TransitEvent::DEAD)
+    return ctx.MakeAt(false, p2h::CANCELLED, pos, "player died");
+  if (ev != TransitEvent::TRANSITED)
+    return ctx.MakeAt(false, p2h::NOT_AT_MOUTH, pos,
+                      "never entered portal mouth");
+
+  bool nearPartner =
+      Vector{pos.x - s.partnerCenter.x, pos.y - s.partnerCenter.y, 0}
+          .Length2D() < kEmergeRadius;
+  return ctx.MakeAt(
+      nearPartner, nearPartner ? p2h::OK : p2h::NOT_AT_MOUTH, pos,
+      Utils::ssprintf("%s at (%.0f %.0f %.0f) vel=(%.0f %.0f %.0f)",
+                      nearPartner ? "transited" : "emerged off-partner", pos.x,
+                      pos.y, pos.z, vel.x, vel.y, vel.z));
+}
+
+p2h::MacroResult HandleTraverse(ExecCtx& ctx, const p2h::TraverseCmd& cmd) {
+  bool orange = (cmd.color() == p2h::ORANGE);
+  int dropMark = cmd.drop_mark();
+  if (dropMark < 0) return ctx.Make(false, p2h::BAD_MARK, "bad drop_mark");
+
+  auto s = std::make_shared<PortalSetup>();
+  if (!ctx.OnMain([s, orange, dropMark, jump = cmd.jump()]() {
+        LivePortal lp = ReadPortal(orange);
+        LivePortal partner = ReadPortal(!orange);
+        if (!lp.active || !lp.linked || !partner.active) {
+          s->code = p2h::UNLINKED;
+          s->detail = "portal inactive or unlinked";
+          return;
+        }
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!PlayerAlive(pl)) {
+          s->code = p2h::CANCELLED;
+          s->detail = "no player";
+          return;
+        }
+        s->center = lp.center;
+        s->normal = lp.normal;
+        s->partnerCenter = partner.center;
+        s->startFeet = pl->abs_origin();
+        s->isFloor = (lp.normal.z >= kFloorNormalZ);
+
+        if ((dropMark > 0 || jump) && !s->isFloor) {
+          s->code = p2h::NOT_GROUND;
+          s->detail = "portal is not on a floor";
+          return;
+        }
+        if (dropMark > 0) {
+          CEntInfo* info = nullptr;
+          uint32_t markKey = 0;
+          if (!ResolveMarkInfo(dropMark, &info, &markKey)) {
+            s->code = p2h::BAD_MARK;
+            s->detail = "bad drop_mark";
+            return;
+          }
+          if (!IsGrabbableClass(server->GetEntityClassName(info->m_pEntity))) {
+            s->code = p2h::WRONG_KIND;
+            s->detail = "drop_mark is not a prop";
+            return;
+          }
+          HeldInfo held = GetHeldEntity(pl);
+          if (!held.ent || held.key != markKey) {
+            s->code = p2h::NOT_HOLDING;
+            s->detail = "not holding drop_mark";
+            return;
+          }
+          s->objKey = held.key;
+        }
+      }))
+    return ctx.Cancelled();
+
+  if (s->code != p2h::OK) return ctx.Make(false, s->code, s->detail);
+  if (dropMark > 0) return TraverseDropProp(ctx, *s);
+  return s->isFloor ? TraverseFloor(ctx, *s, cmd.jump())
+                    : TraverseWall(ctx, *s);
 }
 
 }  // namespace
 
-// Hands start empty each episode; a stale key would match the reloaded cube.
-ON_EVENT(SESSION_START) { g_heldEntityKey = 0; }
-
 portal2_harness::MacroResult MacroExecutor::Execute(
     const portal2_harness::MacroRequest& req) {
-  portal2_harness::MacroResult r;
+  ExecCtx ctx{context_, 0};
+  if (!harness || !harness->harnessControlActive || !tasPlayer ||
+      !tasPlayer->IsActive()) {
+    return ctx.Make(false, p2h::CANCELLED, "harness control not active");
+  }
+
   switch (req.cmd_case()) {
-    case portal2_harness::MacroRequest::kGoto:
-    case portal2_harness::MacroRequest::kMove:
-    case portal2_harness::MacroRequest::kLook:
-    case portal2_harness::MacroRequest::kWait:
-    case portal2_harness::MacroRequest::kUse:
-    case portal2_harness::MacroRequest::kPlace:
-    case portal2_harness::MacroRequest::kShoot:
-    case portal2_harness::MacroRequest::kTraverse:
-    case portal2_harness::MacroRequest::CMD_NOT_SET:
+    case p2h::MacroRequest::kGoto:
+      return HandleGoTo(ctx, req.goto_());
+    case p2h::MacroRequest::kMove:
+      return HandleMove(ctx, req.move());
+    case p2h::MacroRequest::kLook:
+      return HandleLook(ctx, req.look());
+    case p2h::MacroRequest::kWait:
+      return HandleWait(ctx, req.wait());
+    case p2h::MacroRequest::kUse:
+      return HandleUse(ctx, req.use());
+    case p2h::MacroRequest::kPlace:
+      return HandlePlace(ctx, req.place());
+    case p2h::MacroRequest::kShoot:
+      return HandleShoot(ctx, req.shoot());
+    case p2h::MacroRequest::kTraverse:
+      return HandleTraverse(ctx, req.traverse());
+    case p2h::MacroRequest::CMD_NOT_SET:
       break;
   }
-  r.set_ok(false);
-  r.set_code(portal2_harness::CANCELLED);
-  r.set_detail("not implemented");
-  return r;
+  return ctx.Make(false, p2h::CANCELLED, "empty macro request");
 }
