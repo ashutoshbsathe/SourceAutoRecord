@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -46,15 +47,13 @@ std::filesystem::path ResolveSaveDir() {
   if (!gameDir || !*gameDir) return {};
 
   std::filesystem::path base(gameDir);
-  if (fileSystem && engine->GetSaveDirName) {
-    std::string sub = fileSystem->GetSaveDirectory();
-    std::error_code ec;
-    if (!sub.empty() && std::filesystem::is_directory(base / sub, ec)) {
-      return base / sub;
-    }
+  if (engine->GetSaveDirName) {
     const char* raw = engine->GetSaveDirName();
+    if (fileSystem && raw && std::strlen(raw) >= 4) {
+      std::string sub = fileSystem->GetSaveDirectory();
+      if (!sub.empty()) return base / sub;
+    }
     if (raw && *raw) return base / raw;
-    if (!sub.empty()) return base / sub;
   }
 
   std::error_code ec;

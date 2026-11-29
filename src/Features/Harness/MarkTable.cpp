@@ -421,7 +421,8 @@ void MarkTable::Restore(const portal2_harness::MarkTableState& in) {
     auto it = keyToLive.find(entry.entity_key());
     if (it != keyToLive.end() && !claimedKeys.count(entry.entity_key())) {
       const LiveEnt& le = liveEnts[it->second];
-      if (entry.classname().empty() || le.className == entry.classname()) {
+      if (entry.classname().empty() || (le.className == entry.classname() &&
+                                        le.targetName == entry.targetname())) {
         claim(entry.entity_key(), entry.mark());
         continue;
       }
