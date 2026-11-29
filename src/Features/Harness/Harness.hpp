@@ -37,7 +37,13 @@ class Harness : public Feature {
   std::condition_variable resetCV;
 
   // Warmup state
+  static constexpr int LOAD_WARMUP_TICKS = 3;
   std::atomic<int> warmupTicksRemaining{0};
+
+  // Pending .p2sav restore consumed on SESSION_START
+  std::mutex restoreMutex;
+  bool hasPendingRestore = false;
+  portal2_harness::HarnessSaveState pendingRestore;
 
   // Observation visibility mode (portal2_harness::ObsMode)
   std::atomic<int> obsMode{0};

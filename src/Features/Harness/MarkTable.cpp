@@ -5,11 +5,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <limits>
 #include <unordered_set>
 #include <vector>
 
 #include "Entity.hpp"
-#include "Event.hpp"
 #include "Features/EntityList.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Server.hpp"
@@ -18,6 +18,7 @@
 #include "Utils/SDK/EntityEdict.hpp"
 #include "Utils/SDK/Handle.hpp"
 #include "Variable.hpp"
+#include "harness.pb.h"
 
 Variable sar_harness_mark_debug(
     "sar_harness_mark_debug", "0", 0, 1,
@@ -267,5 +268,257 @@ void MarkTable::Clear() {
   nextMark = 1;
 }
 
-// Fresh marks on each map load so numbering restarts per chamber.
-ON_EVENT(SESSION_START) { markTable.Clear(); }
+static double DistSq(const Vector& a, const Vector& b) {
+  double dx = static_cast<double>(a.x) - static_cast<double>(b.x);
+  double dy = static_cast<double>(a.y) - static_cast<double>(b.y);
+  double dz = static_cast<double>(a.z) - static_cast<double>(b.z);
+  return dx * dx + dy * dy + dz * dz;
+}
+
+void MarkTable::Serialize(portal2_harness::MarkTableState* out) {
+  if (!out) return;
+  out->Clear();
+
+  struct LiveMeta {
+    std::string className;
+    std::string targetName;
+    Vector origin;
+  };
+  std::unordered_map<uint32_t, LiveMeta> liveMeta;
+  bool haveWorld = (server != nullptr && entityList != nullptr);
+  if (haveWorld) {
+    for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+      auto info = entityList->GetEntityInfoByIndex(i);
+      if (!info || !info->m_pEntity) continue;
+      const char* cls = server->GetEntityClassName(info->m_pEntity);
+      if (!IsHarnessMarkedClass(cls)) continue;
+      uint32_t key = (static_cast<uint32_t>(i) << 16) |
+                     static_cast<uint16_t>(info->m_SerialNumber);
+      const char* name = server->GetEntityName(info->m_pEntity);
+      liveMeta[key] = {cls ? cls : "", name ? name : "",
+                       SE(info->m_pEntity)->abs_origin()};
+    }
+  }
+
+  std::lock_guard<std::mutex> lock(mutex);
+  out->set_next_mark(nextMark);
+  out->set_primed(primed);
+
+  std::vector<std::pair<int, uint32_t>> assignedList;
+  assignedList.reserve(assigned.size());
+  for (const auto& [key, mark] : assigned) {
+    if (haveWorld && !liveMeta.count(key)) continue;
+    assignedList.emplace_back(mark, key);
+  }
+  std::sort(assignedList.begin(), assignedList.end());
+  for (const auto& [mark, key] : assignedList) {
+    auto* e = out->add_assigned();
+    e->set_entity_key(key);
+    e->set_mark(mark);
+    auto it = liveMeta.find(key);
+    if (it != liveMeta.end()) {
+      e->set_classname(it->second.className);
+      e->set_targetname(it->second.targetName);
+      e->mutable_origin()->set_x(it->second.origin.x);
+      e->mutable_origin()->set_y(it->second.origin.y);
+      e->mutable_origin()->set_z(it->second.origin.z);
+    }
+  }
+
+  std::vector<std::string> names;
+  names.reserve(nameMark.size());
+  for (const auto& [cname, _] : nameMark) names.push_back(cname);
+  std::sort(names.begin(), names.end());
+  for (const auto& cname : names) {
+    auto* ne = out->add_name_marks();
+    ne->set_canonical_name(cname);
+    ne->set_mark(nameMark[cname]);
+    auto nb = nameBirth.find(cname);
+    if (nb != nameBirth.end()) {
+      ne->mutable_birth_origin()->set_x(nb->second.x);
+      ne->mutable_birth_origin()->set_y(nb->second.y);
+      ne->mutable_birth_origin()->set_z(nb->second.z);
+    }
+  }
+
+  std::vector<uint32_t> supKeys;
+  supKeys.reserve(suppressed.size());
+  for (const auto& [key, _] : suppressed) {
+    if (haveWorld && !liveMeta.count(key)) continue;
+    supKeys.push_back(key);
+  }
+  std::sort(supKeys.begin(), supKeys.end());
+  for (uint32_t key : supKeys) {
+    const Vector& o = suppressed[key];
+    auto* se = out->add_suppressed();
+    se->set_entity_key(key);
+    se->mutable_origin()->set_x(o.x);
+    se->mutable_origin()->set_y(o.y);
+    se->mutable_origin()->set_z(o.z);
+  }
+}
+
+void MarkTable::Restore(const portal2_harness::MarkTableState& in) {
+  struct LiveEnt {
+    uint32_t key;
+    std::string className;
+    std::string targetName;
+    std::string canonicalName;
+    Vector origin;
+  };
+  std::vector<LiveEnt> liveEnts;
+  std::unordered_map<uint32_t, size_t> keyToLive;
+  if (server && entityList) {
+    for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+      auto info = entityList->GetEntityInfoByIndex(i);
+      if (!info || !info->m_pEntity) continue;
+      const char* cls = server->GetEntityClassName(info->m_pEntity);
+      if (!IsHarnessMarkedEntity(info->m_pEntity, cls)) continue;
+      uint32_t key = (static_cast<uint32_t>(i) << 16) |
+                     static_cast<uint16_t>(info->m_SerialNumber);
+      const char* name = server->GetEntityName(info->m_pEntity);
+      keyToLive[key] = liveEnts.size();
+      liveEnts.push_back({key, cls ? cls : "", name ? name : "",
+                          CanonicalName(cls, name),
+                          SE(info->m_pEntity)->abs_origin()});
+    }
+  }
+
+  std::lock_guard<std::mutex> lock(mutex);
+  assigned.clear();
+  forward.clear();
+  reverse.clear();
+  nameMark.clear();
+  nameBirth.clear();
+  deferred.clear();
+  suppressed.clear();
+
+  int maxMark = 0;
+  for (const auto& ne : in.name_marks()) {
+    if (ne.canonical_name().empty() || ne.mark() <= 0) continue;
+    nameMark[ne.canonical_name()] = ne.mark();
+    if (ne.has_birth_origin()) {
+      nameBirth[ne.canonical_name()] = Vector{
+          ne.birth_origin().x(), ne.birth_origin().y(), ne.birth_origin().z()};
+    }
+    if (ne.mark() > maxMark) maxMark = ne.mark();
+  }
+
+  std::unordered_set<uint32_t> claimedKeys;
+  auto claim = [&](uint32_t key, int mark) {
+    assigned[key] = mark;
+    forward[key] = mark;
+    reverse[mark] = key;
+    claimedKeys.insert(key);
+  };
+
+  std::vector<const portal2_harness::MarkTableState::Entry*> unmatched;
+  for (const auto& entry : in.assigned()) {
+    if (entry.mark() <= 0) continue;
+    if (entry.mark() > maxMark) maxMark = entry.mark();
+    if (reverse.count(entry.mark())) continue;
+
+    auto it = keyToLive.find(entry.entity_key());
+    if (it != keyToLive.end() && !claimedKeys.count(entry.entity_key())) {
+      const LiveEnt& le = liveEnts[it->second];
+      if (entry.classname().empty() || le.className == entry.classname()) {
+        claim(entry.entity_key(), entry.mark());
+        continue;
+      }
+    }
+    unmatched.push_back(&entry);
+  }
+
+  std::vector<const portal2_harness::MarkTableState::Entry*> stillUnmatched;
+  for (const auto* entry : unmatched) {
+    if (reverse.count(entry->mark())) continue;
+    if (entry->classname().empty()) {
+      if (!keyToLive.count(entry->entity_key())) {
+        assigned[entry->entity_key()] = entry->mark();
+      }
+      continue;
+    }
+    Vector savedOrigin{entry->origin().x(), entry->origin().y(),
+                       entry->origin().z()};
+    double bestDistSq = std::numeric_limits<double>::max();
+    uint32_t bestKey = 0;
+    bool found = false;
+    for (const auto& le : liveEnts) {
+      if (claimedKeys.count(le.key)) continue;
+      if (le.className != entry->classname() ||
+          le.targetName != entry->targetname())
+        continue;
+      double d2 = DistSq(le.origin, savedOrigin);
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestKey = le.key;
+        found = true;
+      }
+    }
+    if (found) {
+      claim(bestKey, entry->mark());
+    } else {
+      stillUnmatched.push_back(entry);
+    }
+  }
+
+  for (const auto* entry : stillUnmatched) {
+    if (reverse.count(entry->mark())) continue;
+    std::string cname =
+        CanonicalName(entry->classname().c_str(), entry->targetname().c_str());
+    if (cname.empty()) continue;
+    Vector savedOrigin{entry->origin().x(), entry->origin().y(),
+                       entry->origin().z()};
+    double bestDistSq = std::numeric_limits<double>::max();
+    uint32_t bestKey = 0;
+    bool found = false;
+    for (const auto& le : liveEnts) {
+      if (claimedKeys.count(le.key)) continue;
+      if (le.canonicalName != cname) continue;
+      double d2 = DistSq(le.origin, savedOrigin);
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestKey = le.key;
+        found = true;
+      }
+    }
+    if (found) claim(bestKey, entry->mark());
+  }
+
+  constexpr double kSuppressedMatchMaxSq = 96.0 * 96.0;
+  std::vector<const portal2_harness::MarkTableState::SuppressedEntry*>
+      unmatchedSup;
+  for (const auto& se : in.suppressed()) {
+    Vector savedOrigin{se.origin().x(), se.origin().y(), se.origin().z()};
+    if (keyToLive.count(se.entity_key()) &&
+        !claimedKeys.count(se.entity_key())) {
+      suppressed[se.entity_key()] = savedOrigin;
+      claimedKeys.insert(se.entity_key());
+      continue;
+    }
+    unmatchedSup.push_back(&se);
+  }
+  for (const auto* se : unmatchedSup) {
+    Vector savedOrigin{se->origin().x(), se->origin().y(), se->origin().z()};
+    double bestDistSq = kSuppressedMatchMaxSq;
+    uint32_t bestKey = 0;
+    bool found = false;
+    for (const auto& le : liveEnts) {
+      if (claimedKeys.count(le.key)) continue;
+      double d2 = DistSq(le.origin, savedOrigin);
+      if (d2 <= bestDistSq) {
+        bestDistSq = d2;
+        bestKey = le.key;
+        found = true;
+      }
+    }
+    if (found) {
+      suppressed[bestKey] = savedOrigin;
+      claimedKeys.insert(bestKey);
+    }
+  }
+
+  nextMark = std::max(in.next_mark(), maxMark + 1);
+  if (nextMark < 1) nextMark = 1;
+  primed = in.primed();
+}
