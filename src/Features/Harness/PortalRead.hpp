@@ -12,6 +12,8 @@ struct LivePortal {
   Vector center{0, 0, 0};
   Vector normal{0, 0, 0};
   bool linked = false;  // partner portal resolves
+  bool hasMatrix = false;
+  float matrixToLinked[16] = {};
 };
 
 LivePortal ReadPortal(bool orange);

@@ -1,8 +1,11 @@
 #include "PuzzleAnnotate.hpp"
 
+#include <algorithm>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Entity.hpp"
@@ -122,13 +125,18 @@ static bool EntityVisible(const Vector& eye, void* player, void* ent,
   return false;
 }
 
+static bool PointInFrame(const Vector& p, int sw, int sh) {
+  if (sw <= 0 || sh <= 0) return true;
+  Vector s;
+  if (engine->PointToScreen(p, s) != 0) return false;
+  return s.x >= 0 && s.x < sw && s.y >= 0 && s.y < sh;
+}
+
 // True if any box sample point projects onto the screen, i.e. the entity is at
 // least partly in frame; gates the label clamp so off-screen entities' numbers
 // aren't dragged onto a screen edge.
 static bool InFrame(const Vector& origin, const Vector& mins,
-                    const Vector& maxs, const QAngle& angles) {
-  int sw = 0, sh = 0;
-  engine->GetScreenSize(nullptr, sw, sh);
+                    const Vector& maxs, const QAngle& angles, int sw, int sh) {
   if (sw <= 0 || sh <= 0) return true;
   auto rot = Math::AngleMatrix(angles);
   for (int i = 0; i <= 8; ++i) {
@@ -138,35 +146,91 @@ static bool InFrame(const Vector& origin, const Vector& mins,
                (i & 4) ? maxs.z : mins.z};
       p = origin + rot * c;
     }
-    Vector s;
-    if (engine->PointToScreen(p, s) != 0) continue;  // behind the camera
-    if (s.x >= 0 && s.x < sw && s.y >= 0 && s.y < sh) return true;
+    if (PointInFrame(p, sw, sh)) return true;
   }
   return false;
 }
 
-// Box + label every entity whose classname is in kClassColors, colored by
-// class, by walking the server entity list directly.
-ON_EVENT(RENDER) {
+static bool PanelVisible(const Vector& eye, void* player,
+                         const PanelDesc& panel, int sw, int sh,
+                         Vector* outVisPt = nullptr) {
+  if ((eye - panel.center).Dot(panel.planeNormal) <= 0.0f) return false;
+  auto testPt = [&](const Vector& pt) {
+    if (!PointInFrame(pt, sw, sh)) return false;
+    if (!MarkVisible(eye, player, nullptr, pt)) return false;
+    if (outVisPt) *outVisPt = pt;
+    return true;
+  };
+  Vector nOff = panel.planeNormal * 2.0f;
+  if (testPt(panel.center + nOff)) return true;
+  for (int c = 0; c < 4; ++c) {
+    Vector d = panel.center - panel.corners[c];
+    float len = d.Length();
+    Vector inset = (len > 1e-3f) ? d * (std::min(2.0f, len * 0.25f) / len)
+                                 : Vector{0, 0, 0};
+    if (testPt(panel.corners[c] + inset + nOff)) return true;
+  }
+  return false;
+}
+
+static bool BeamPointsVisible(const Vector& eye, void* player, void* emitter,
+                              const Vector& origin, const Vector& mid,
+                              const Vector& endpoint, int sw, int sh) {
+  const Vector pts[3] = {origin, mid, endpoint};
+  for (const Vector& p : pts) {
+    if (PointInFrame(p, sw, sh) && MarkVisible(eye, player, emitter, p)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+namespace {
+std::mutex g_seenMutex;
+std::unordered_set<int> g_visibleMarks;
+std::unordered_set<int> g_seenMarks;
+std::unordered_set<int> g_visiblePanels;
+std::unordered_set<int> g_seenPanels;
+std::unordered_set<int> g_visibleBeams;
+std::unordered_set<int> g_seenBeams;
+}  // namespace
+
+bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
+                          const Vector& endpoint, void* emitter) {
+  if (!server || !engine || !camera) return false;
+  Vector eye;
+  QAngle eyeAng;
+  if (!camera->GetEyePos<false>(GET_SLOT(), eye, eyeAng)) return false;
+  void* player = server->GetPlayer(GET_SLOT() + 1);
+  if (!player) return false;
+  int sw = 0, sh = 0;
+  if (engine->GetScreenSize) engine->GetScreenSize(nullptr, sw, sh);
+  return BeamPointsVisible(eye, player, emitter, origin, mid, endpoint, sw, sh);
+}
+
+static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
   // Rebuild marks every frame so EntityState.mark telemetry stays correct even
   // when the visual overlay is off; only the drawing below is cvar-gated.
   markTable.RebuildFromWorld();
 
-  if (!sar_harness_annotate.GetBool()) return;
-  if (!server || !entityList) return;
+  if (!server || !entityList || !engine) return;
 
-  // Eye + camera-right, used for the LOS cull and for placing left/right label
-  // candidates beside the box.
   Vector eye;
   QAngle eyeAng;
   bool haveEye = camera && camera->GetEyePos<false>(GET_SLOT(), eye, eyeAng);
   Vector camRight{1, 0, 0};
   if (haveEye) Math::AngleVectors(eyeAng, nullptr, &camRight, nullptr);
-  // Skip the player in each trace: the eye sits inside its hull and would
-  // otherwise self-occlude at the ray start.
+  void* player = server->GetPlayer(GET_SLOT() + 1);
+  bool canTrack = haveEye && player != nullptr;
   bool los = sar_harness_annotate_los.GetBool();
-  void* player = los ? server->GetPlayer(GET_SLOT() + 1) : nullptr;
-  bool doCull = los && player && haveEye;
+  bool doCull = los && canTrack;
+
+  int sw = 0, sh = 0;
+  if (engine->GetScreenSize) engine->GetScreenSize(nullptr, sw, sh);
+
+  std::unordered_set<int> frameVisibleMarks;
+  std::unordered_set<int> frameVisiblePanels;
+  std::unordered_set<int> frameVisibleBeams;
 
   for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
     auto info = entityList->GetEntityInfoByIndex(i);
@@ -175,7 +239,6 @@ ON_EVENT(RENDER) {
     auto ent = info->m_pEntity;
     const char* className = server->GetEntityClassName(ent);
     if (!className || !IsHarnessMarkedEntity(ent, className)) continue;
-    auto colorIt = kClassColors.find(className);  // gate above guarantees a hit
 
     // An unmarked entity (dropper-held, or waiting out the inherit grace)
     // draws nothing -- it is not an affordance.
@@ -184,42 +247,49 @@ ON_EVENT(RENDER) {
     if (!mark) continue;
 
     auto se = SE(ent);
-
-    // A deactivated fizzler has no kill field -- skip its box/number so it does
-    // not read as an active hazard. The mark stays assigned (stable number when
-    // it powers back on); the percept still lists it with active=false.
-    if (!strcmp(className, "trigger_portal_cleanser") &&
-        se->field<bool>("m_bDisabled"))
-      continue;
-
-    Color color = colorIt->second;
-
     Vector origin = se->abs_origin();
     Vector mins = se->collision().OBBMins();
     Vector maxs = se->collision().OBBMaxs();
     QAngle angles = se->abs_angles();
+
+    bool inFrame = InFrame(origin, mins, maxs, angles, sw, sh);
+    bool visible = false;
+    if (canTrack && inFrame) {
+      visible = EntityVisible(eye, player, ent, origin, mins, maxs, angles);
+      if (visible) frameVisibleMarks.insert(mark);
+    }
+
+    if (canTrack && !std::strcmp(className, "env_portal_laser") &&
+        se->field<bool>("m_bLaserOn")) {
+      Vector bOrigin, bFwd, bEnd;
+      float bLen = 0.0f;
+      ComputeBeamSegment(ent, &bOrigin, &bFwd, &bEnd, &bLen);
+      Vector bMid = (bOrigin + bEnd) * 0.5f;
+      if (BeamPointsVisible(eye, player, ent, bOrigin, bMid, bEnd, sw, sh)) {
+        frameVisibleBeams.insert(mark);
+      }
+    }
+
+    if (!drawOverlay) continue;
+
+    // A deactivated fizzler has no kill field -- skip its box/number so it does
+    // not read as an active hazard. The mark stays assigned (stable number when
+    // it powers back on); the percept still lists it with active=false.
+    if (!std::strcmp(className, "trigger_portal_cleanser") &&
+        se->field<bool>("m_bDisabled"))
+      continue;
+
+    Color color = kClassColors.find(className)->second;
     Vector anchor = origin + Vector{0, 0, maxs.z};
 
-    // Box is always drawn and depth-tested, so it occludes against world
-    // geometry naturally.
     OverlayRender::addBoxMesh(
         origin, mins, maxs, angles,
         RenderCallback::constant({color.r, color.g, color.b, 5}),
         RenderCallback::constant(color));
 
-    // Skip the number for an off-frame entity (else the clamp drags its label
-    // onto a screen edge).
-    if (!InFrame(origin, mins, maxs, angles)) continue;
+    if (!inFrame) continue;
+    if (doCull && !visible) continue;
 
-    // The number draws on top via clamp_to_screen, so cull it when the entity
-    // is occluded; otherwise marks behind walls float through.
-    if (doCull && !EntityVisible(eye, player, ent, origin, mins, maxs, angles))
-      continue;
-
-    // Mark label above the box. clamp_to_screen keeps the number in the
-    // viewport and on top of geometry.
-    // Declutter alternates: box bottom, then either side along the camera-right
-    // axis, so a crowded label can move sideways instead of only stacking.
     std::vector<Vector> alts = {origin + Vector{0, 0, mins.z}};
     if (haveEye) {
       auto habs = [](float v) { return v < 0 ? -v : v; };
@@ -237,21 +307,36 @@ ON_EVENT(RENDER) {
   }
 
   for (const auto& panel : surfaceMarkTable.Panels()) {
-    Vector anchor = panel.center + panel.planeNormal * 2.0f;
-    if (doCull && !MarkVisible(eye, player, nullptr, anchor)) continue;
-    int sw = 0, sh = 0;
-    engine->GetScreenSize(nullptr, sw, sh);
-    Vector s;
-    if (sw > 0 && sh > 0 &&
-        (engine->PointToScreen(anchor, s) != 0 || s.x < 0 || s.x >= sw ||
-         s.y < 0 || s.y >= sh))
+    Vector visAnchor = panel.center + panel.planeNormal * 2.0f;
+    bool panelVis = false;
+    if (canTrack) {
+      panelVis = PanelVisible(eye, player, panel, sw, sh, &visAnchor);
+      if (panelVis) frameVisiblePanels.insert(panel.mark);
+    }
+    if (!drawOverlay) continue;
+    if (doCull) {
+      if (!panelVis) continue;
+    } else if (!PointInFrame(visAnchor, sw, sh)) {
       continue;
-    OverlayRender::addText(anchor, "S" + std::to_string(panel.mark),
+    }
+    OverlayRender::addText(visAnchor, "S" + std::to_string(panel.mark),
                            kMarkHeight, /*visibility_scale*/ true,
                            /*no_depth*/ false, OverlayRender::TextAlign::CENTER,
                            {210, 210, 210}, /*bg_col*/ {0, 0, 0, 200},
                            /*clamp_to_screen*/ true, /*alts*/ {});
   }
+
+  if (canTrack) {
+    std::lock_guard<std::mutex> lock(g_seenMutex);
+    g_visibleMarks = std::move(frameVisibleMarks);
+    g_seenMarks.insert(g_visibleMarks.begin(), g_visibleMarks.end());
+    g_visiblePanels = std::move(frameVisiblePanels);
+    g_seenPanels.insert(g_visiblePanels.begin(), g_visiblePanels.end());
+    g_visibleBeams = std::move(frameVisibleBeams);
+    g_seenBeams.insert(g_visibleBeams.begin(), g_visibleBeams.end());
+  }
+
+  if (!drawOverlay) return;
 
   // The placed portal pair, referenced by color (Pb/Po), never a generic mark.
   for (bool orange : {false, true}) {
@@ -273,15 +358,91 @@ ON_EVENT(RENDER) {
   }
 }
 
+void UpdateHarnessVisibility() { UpdateVisibilityAndMaybeDraw(false); }
+
+ON_EVENT(RENDER) {
+  UpdateVisibilityAndMaybeDraw(sar_harness_annotate.GetBool());
+}
+
 namespace SeenTracker {
-void Clear() {}
-void Serialize(portal2_harness::SeenState*) {}
-void Restore(const portal2_harness::SeenState&) {}
-bool IsEntityVisible(int) { return false; }
-bool IsEntitySeen(int) { return false; }
-bool IsPanelVisible(int) { return false; }
-bool IsPanelSeen(int) { return false; }
-bool IsBeamVisible(int) { return false; }
-bool IsBeamSeen(int) { return false; }
-void MarkBeamVisibility(int, bool) {}
+void Clear() {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  g_visibleMarks.clear();
+  g_seenMarks.clear();
+  g_visiblePanels.clear();
+  g_seenPanels.clear();
+  g_visibleBeams.clear();
+  g_seenBeams.clear();
+}
+
+void Serialize(portal2_harness::SeenState* out) {
+  if (!out) return;
+  out->Clear();
+  std::vector<int> marks, panels, beams;
+  {
+    std::lock_guard<std::mutex> lock(g_seenMutex);
+    marks.assign(g_seenMarks.begin(), g_seenMarks.end());
+    panels.assign(g_seenPanels.begin(), g_seenPanels.end());
+    beams.assign(g_seenBeams.begin(), g_seenBeams.end());
+  }
+  std::sort(marks.begin(), marks.end());
+  std::sort(panels.begin(), panels.end());
+  std::sort(beams.begin(), beams.end());
+  for (int m : marks) out->add_seen_entity_marks(m);
+  for (int p : panels) out->add_seen_panel_ids(p);
+  for (int b : beams) out->add_seen_beam_emitters(b);
+}
+
+void Restore(const portal2_harness::SeenState& in) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  g_visibleMarks.clear();
+  g_seenMarks.clear();
+  g_visiblePanels.clear();
+  g_seenPanels.clear();
+  g_visibleBeams.clear();
+  g_seenBeams.clear();
+  for (int m : in.seen_entity_marks()) g_seenMarks.insert(m);
+  for (int p : in.seen_panel_ids()) g_seenPanels.insert(p);
+  for (int b : in.seen_beam_emitters()) g_seenBeams.insert(b);
+}
+
+bool IsEntityVisible(int mark) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_visibleMarks.count(mark) > 0;
+}
+
+bool IsEntitySeen(int mark) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_seenMarks.count(mark) > 0;
+}
+
+bool IsPanelVisible(int panel_id) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_visiblePanels.count(panel_id) > 0;
+}
+
+bool IsPanelSeen(int panel_id) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_seenPanels.count(panel_id) > 0;
+}
+
+bool IsBeamVisible(int emitter_mark) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_visibleBeams.count(emitter_mark) > 0;
+}
+
+bool IsBeamSeen(int emitter_mark) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  return g_seenBeams.count(emitter_mark) > 0;
+}
+
+void MarkBeamVisibility(int emitter_mark, bool visible) {
+  std::lock_guard<std::mutex> lock(g_seenMutex);
+  if (visible) {
+    g_visibleBeams.insert(emitter_mark);
+    g_seenBeams.insert(emitter_mark);
+  } else {
+    g_visibleBeams.erase(emitter_mark);
+  }
+}
 }  // namespace SeenTracker

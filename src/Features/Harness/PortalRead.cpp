@@ -26,6 +26,15 @@ LivePortal ReadPortal(bool orange) {
     Math::AngleVectors(se->abs_angles(), &p.normal);
     p.linked = entityList->LookupEntity(
                    se->field<CBaseHandle>("m_hLinkedPortal")) != nullptr;
+    if (p.linked) {
+      const VMatrix& mat = se->field<VMatrix>("m_matrixThisToLinked");
+      for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 4; ++c) {
+          p.matrixToLinked[r * 4 + c] = mat.m[r][c];
+        }
+      }
+      p.hasMatrix = true;
+    }
     break;
   }
   return p;

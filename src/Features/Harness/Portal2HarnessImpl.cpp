@@ -1,17 +1,29 @@
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
 
+#include "Entity.hpp"
 #include "EntitySnapshotter.hpp"
+#include "Event.hpp"
 #include "Features/Demo/Demo.hpp"
 #include "Features/Demo/DemoParser.hpp"
+#include "Features/EntityList.hpp"
 #include "Features/Session.hpp"
 #include "Features/Tas/TasPlayer.hpp"
 #include "Features/Tas/TasScript.hpp"
 #include "Harness.hpp"
 #include "HarnessThread.hpp"
 #include "HdemReader.hpp"
+#include "LaserGeometry.hpp"
 #include "MacroExecutor.hpp"
 #include "MarkTable.hpp"
 #include "Modules/Client.hpp"
@@ -20,16 +32,65 @@
 #include "Modules/FileSystem.hpp"
 #include "Modules/Server.hpp"
 #include "PortalRead.hpp"
+#include "PuzzleAnnotate.hpp"
 #include "PuzzleExit.hpp"
 #include "RolloutRecorder.hpp"
 #include "SAR.hpp"
 #include "Scheduler.hpp"
 #include "SurfaceMarkTable.hpp"
+#include "Utils/Math.hpp"
 #include "Utils/Memory.hpp"
 #include "Utils/SDK.hpp"
+#include "Utils/SDK/Trace.hpp"
 
 extern void** g_harness_videomode_ptr;
 #define g_harness_videomode g_harness_videomode_ptr
+
+namespace {
+constexpr int kFrameSyncTicks = 1;
+constexpr float kGrabRange = 96.0f;
+constexpr float kPlayerEyeZ = 64.0f;
+constexpr float kRaycastMaxDist = 16384.0f;
+
+std::atomic<bool> g_mainThreadRecorded{false};
+std::thread::id g_mainThreadId;
+
+bool IsMainThread() {
+  return g_mainThreadRecorded.load(std::memory_order_acquire) &&
+         std::this_thread::get_id() == g_mainThreadId;
+}
+
+void AdvanceFrameSyncTicks() {
+  if (!harness || !harness->harnessControlActive.load() || !session ||
+      !session->isRunning ||
+      (engine && engine->demoplayer && engine->demoplayer->IsPlaying())) {
+    return;
+  }
+  Scheduler::OnMainThread([]() {
+    if (tasPlayer && tasPlayer->IsActive() &&
+        !tasPlayer->playbackInfo.slots[0].framebulks.empty()) {
+      TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
+      fb.moveAnalog = {0, 0, 0};
+      fb.viewAnalog = {0, 0, 0};
+      for (int i = 0; i < TAS_CONTROLLER_INPUT_COUNT; ++i) {
+        fb.buttonStates[i] = false;
+      }
+    }
+  });
+  AdvanceTicksBlocking(kFrameSyncTicks);
+}
+
+std::mutex g_visDeltaMutex;
+std::unordered_map<const Portal2HarnessImpl*, std::unordered_map<int, uint32_t>>
+    g_observeLastVis;
+}  // namespace
+
+ON_EVENT(FRAME) {
+  if (!g_mainThreadRecorded.load(std::memory_order_relaxed)) {
+    g_mainThreadId = std::this_thread::get_id();
+    g_mainThreadRecorded.store(true, std::memory_order_release);
+  }
+}
 
 Portal2HarnessImpl::Portal2HarnessImpl() {}
 
@@ -68,6 +129,22 @@ grpc::Status Portal2HarnessImpl::InitialHandshake(
   // Strip leading '/' — POSIX shm_open needs it, but Python SharedMemory does
   // not
   response->set_shm_name(shmName.substr(1));
+
+  auto* phys = response->mutable_physics();
+  float ipt = engine ? engine->GetIPT() : 0.0f;
+  float tickrate = (ipt > 0.0f) ? (1.0f / ipt) : 60.0f;
+  float gravity = (!sv_gravity || sv_gravity.GetFloat() <= 0.0f)
+                      ? 600.0f
+                      : sv_gravity.GetFloat();
+  float walkSpeed = (!cl_forwardspeed || cl_forwardspeed.GetFloat() <= 0.0f)
+                        ? 175.0f
+                        : cl_forwardspeed.GetFloat();
+  phys->set_tickrate(tickrate);
+  phys->set_gravity(gravity);
+  phys->set_walk_speed(walkSpeed);
+  phys->set_jump_speed(std::sqrt(2.0f * gravity * GAMEMOVEMENT_JUMP_HEIGHT));
+  phys->set_player_eye_z(kPlayerEyeZ);
+  phys->set_grab_range(kGrabRange);
   return grpc::Status::OK;
 }
 
@@ -75,17 +152,111 @@ grpc::Status Portal2HarnessImpl::Observe(
     grpc::ServerContext* context,
     const portal2_harness::ObserveRequest* request,
     portal2_harness::GameState* response) {
-  if (this->InternalObserve(response)) {
-    return grpc::Status::OK;
+  if (!session || !session->isRunning) {
+    return grpc::Status(grpc::StatusCode::INTERNAL, "Failed to observe state");
   }
-  return grpc::Status(grpc::StatusCode::INTERNAL, "Failed to observe state");
+  const bool copyPixels = request && request->copy_pixels_to_shm();
+  if (copyPixels) {
+    AdvanceFrameSyncTicks();
+  }
+  auto state = std::make_shared<portal2_harness::GameState>();
+  auto ok = std::make_shared<bool>(false);
+  if (!RunOnMainThreadSync(context, [this, state, ok]() {
+        *ok = this->InternalObserve(state.get());
+      })) {
+    return grpc::Status::CANCELLED;
+  }
+  if (!*ok) {
+    return grpc::Status(grpc::StatusCode::INTERNAL, "Failed to observe state");
+  }
+  *response = std::move(*state);
+  if (copyPixels) {
+    if (!this->CopyPixelsToShm(context)) return grpc::Status::CANCELLED;
+  }
+  return grpc::Status::OK;
 }
 
 grpc::Status Portal2HarnessImpl::Raycast(
     grpc::ServerContext* context,
     const portal2_harness::RaycastRequest* request,
     portal2_harness::RaycastResponse* response) {
-  return grpc::Status(grpc::StatusCode::UNIMPLEMENTED, "not implemented");
+  if (!session || !session->isRunning) {
+    return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION,
+                        "No session running");
+  }
+  float yaw = request->yaw();
+  float pitch = request->pitch();
+  auto out = std::make_shared<portal2_harness::RaycastResponse>();
+  auto ok = std::make_shared<bool>(false);
+  if (!RunOnMainThreadSync(context, [yaw, pitch, out, ok]() {
+        if (!server || !engine) return;
+        ServerEnt* pl = server->GetPlayer(1);
+        if (!pl) return;
+        *ok = true;
+
+        Vector eye = pl->abs_origin() + server->GetViewOffset(pl) +
+                     server->GetPortalLocal(pl).m_vEyeOffset;
+        QAngle ang{pitch, yaw, 0.0f};
+        Vector dir;
+        Math::AngleVectors(ang, &dir);
+
+        int sw = 0, sh = 0;
+        if (engine->GetScreenSize) {
+          engine->GetScreenSize(nullptr, sw, sh);
+        }
+        if (sw > 0 && sh > 0) {
+          Vector screen;
+          int behind = engine->PointToScreen(eye + dir * 64.0f, screen);
+          if (behind != 0 || screen.x < 0.0f || screen.x >= sw ||
+              screen.y < 0.0f || screen.y >= sh) {
+            out->set_hit(false);
+            out->set_out_of_fov(true);
+            return;
+          }
+        }
+
+        out->set_out_of_fov(false);
+        CTraceFilterSimple filter;
+        filter.SetPassEntity(pl);
+        CGameTrace tr;
+        if (!engine->Trace(eye, ang, kRaycastMaxDist, MASK_OPAQUE, filter,
+                           tr)) {
+          out->set_hit(false);
+          return;
+        }
+
+        out->set_hit(true);
+        out->mutable_pos()->set_x(tr.endpos.x);
+        out->mutable_pos()->set_y(tr.endpos.y);
+        out->mutable_pos()->set_z(tr.endpos.z);
+        out->mutable_normal()->set_x(tr.plane.normal.x);
+        out->mutable_normal()->set_y(tr.plane.normal.y);
+        out->mutable_normal()->set_z(tr.plane.normal.z);
+        out->set_dist((tr.endpos - eye).Length());
+
+        bool portalable = !(tr.surface.flags & SURF_NOPORTAL) &&
+                          tr.surface.name &&
+                          std::strcmp(tr.surface.name, "**studio**") != 0;
+        out->set_portalable(portalable);
+
+        int hitMark = 0;
+        if (tr.m_pEnt) {
+          const CBaseHandle& h =
+              static_cast<const IHandleEntity*>(tr.m_pEnt)->GetRefEHandle();
+          if (h) {
+            hitMark = markTable.GetMark(
+                h.GetEntryIndex(), static_cast<uint16_t>(h.GetSerialNumber()));
+          }
+        }
+        out->set_hit_mark(hitMark);
+      })) {
+    return grpc::Status::CANCELLED;
+  }
+  if (!*ok) {
+    return grpc::Status(grpc::StatusCode::INTERNAL, "Player not available");
+  }
+  *response = std::move(*out);
+  return grpc::Status::OK;
 }
 
 grpc::Status Portal2HarnessImpl::SaveState(
@@ -117,15 +288,15 @@ static void PopulateEntityStateProto(
     portal2_harness::EntityState* protoState, int entityIndex,
     const EntitySlot& slot, const ClassLayout& layout,
     const std::vector<HdemFieldDef>& allFields,
-    const std::vector<uint8_t>* lastFieldValues) {
+    const std::vector<uint8_t>* lastFieldValues, int mark, bool visible,
+    bool seen) {
   protoState->set_entity_index(entityIndex);
   protoState->set_serial_number(slot.serial);
   protoState->set_class_name(slot.className);
   protoState->set_target_name(slot.targetName);
-  // The same integer drawn on the annotated frame (0 if this class isn't
-  // marked). Marks are live whether or not the visual overlay is on; reads are
-  // mutex-guarded.
-  protoState->set_mark(markTable.GetMark(entityIndex, slot.serial));
+  protoState->set_mark(mark);
+  protoState->set_visible(visible);
+  protoState->set_seen(seen);
 
   const uint8_t* currentBuf = slot.fieldBuf.get();
 
@@ -145,6 +316,34 @@ static void PopulateEntityStateProto(
   protoState->mutable_velocity()->set_x(velocity.x);
   protoState->mutable_velocity()->set_y(velocity.y);
   protoState->mutable_velocity()->set_z(velocity.z);
+
+  bool hasObb = false;
+  for (const auto& fs : layout.fields) {
+    if (fs.fieldId == HDEM_FIELD_MINS) {
+      hasObb = true;
+      break;
+    }
+  }
+  Vector obbMins{0, 0, 0};
+  Vector obbMaxs{0, 0, 0};
+  if (hasObb) {
+    obbMins = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MINS);
+    obbMaxs = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MAXS);
+  } else if (entityList) {
+    auto info = entityList->GetEntityInfoByIndex(entityIndex);
+    if (info && info->m_pEntity &&
+        static_cast<uint16_t>(info->m_SerialNumber) == slot.serial) {
+      ICollideable& coll = SE(info->m_pEntity)->collision();
+      obbMins = coll.OBBMins();
+      obbMaxs = coll.OBBMaxs();
+    }
+  }
+  protoState->mutable_obb_mins()->set_x(obbMins.x);
+  protoState->mutable_obb_mins()->set_y(obbMins.y);
+  protoState->mutable_obb_mins()->set_z(obbMins.z);
+  protoState->mutable_obb_maxs()->set_x(obbMaxs.x);
+  protoState->mutable_obb_maxs()->set_y(obbMaxs.y);
+  protoState->mutable_obb_maxs()->set_z(obbMaxs.z);
 
   for (const auto& fs : layout.fields) {
     if (fs.fieldId == HDEM_FIELD_ORIGIN || fs.fieldId == HDEM_FIELD_ANGLES ||
@@ -227,20 +426,31 @@ static void PopulateEntityStateProto(
 }
 
 bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
+  if (!IsMainThread() && g_mainThreadRecorded.load(std::memory_order_acquire)) {
+    bool ok = false;
+    RunOnMainThreadSync(nullptr,
+                        [&]() { ok = this->InternalObserve(response); });
+    return ok;
+  }
+
   if (!session->isRunning) return false;
 
   // Set here so both observe return paths carry it.
   response->set_chamber_complete(PuzzleExit::Get());
   response->set_exit_signal_mask(PuzzleExit::GetMask());
 
-  // Chamber-static portalable wall panels; full list every observe
-  // (~O(panels)).
+  const bool egocentric =
+      harness && harness->obsMode.load() == portal2_harness::OBS_EGOCENTRIC;
+
   auto setVec = [](auto* v, const Vector& s) {
     v->set_x(s.x);
     v->set_y(s.y);
     v->set_z(s.z);
   };
   for (const auto& panel : surfaceMarkTable.Panels()) {
+    bool vis = SeenTracker::IsPanelVisible(panel.mark);
+    bool seen = SeenTracker::IsPanelSeen(panel.mark);
+    if (egocentric && !seen) continue;
     auto* sm = response->add_surface_marks();
     sm->set_mark(panel.mark);
     setVec(sm->mutable_plane_normal(), panel.planeNormal);
@@ -248,6 +458,11 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
     setVec(sm->mutable_mins(), panel.mins);
     setVec(sm->mutable_maxs(), panel.maxs);
     sm->set_anchor_flags(panel.anchorFlags);
+    sm->set_visible(vis);
+    sm->set_seen(seen);
+    for (int c = 0; c < 4; ++c) {
+      setVec(sm->add_corners(), panel.corners[c]);
+    }
   }
 
   // The placed portal pair, by color (two fixed slots, not the mark table).
@@ -257,6 +472,11 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
     pi->set_linked(lp.linked);
     setVec(pi->mutable_mouth_center(), lp.center);
     setVec(pi->mutable_mouth_normal(), lp.normal);
+    if (lp.hasMatrix) {
+      for (int k = 0; k < 16; ++k) {
+        pi->add_matrix_to_linked(lp.matrixToLinked[k]);
+      }
+    }
   };
   fillPortal(response->mutable_blue_portal(), false);
   fillPortal(response->mutable_orange_portal(), true);
@@ -342,6 +562,8 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   ServerEnt* pl = (ServerEnt*)player;
   position = pl->abs_origin();
   velocity = pl->abs_velocity();
+  Vector eyePos = position + server->GetViewOffset(pl) +
+                  server->GetPortalLocal(pl).m_vEyeOffset;
   health = pl->field<int>("m_iHealth");
   crouching = pl->ducked();
   serverTick = server->gpGlobals->tickcount;
@@ -349,6 +571,8 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   response->mutable_position()->set_x(position.x);
   response->mutable_position()->set_y(position.y);
   response->mutable_position()->set_z(position.z);
+
+  setVec(response->mutable_eye_pos(), eyePos);
 
   response->mutable_velocity()->set_x(velocity.x);
   response->mutable_velocity()->set_y(velocity.y);
@@ -370,12 +594,63 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
     response->set_held_mark(markTable.GetMark(
         held.GetEntryIndex(), (uint16_t)held.GetSerialNumber()));
 
+  if (entityList) {
+    struct BeamRec {
+      int emitterMark;
+      bool visible;
+      bool seen;
+      Vector origin;
+      Vector forward;
+      Vector endpoint;
+    };
+    std::vector<BeamRec> beams;
+    for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+      auto info = entityList->GetEntityInfoByIndex(i);
+      if (!info || !info->m_pEntity) continue;
+      void* ent = info->m_pEntity;
+      const char* cls = server->GetEntityClassName(ent);
+      if (!cls || std::strcmp(cls, "env_portal_laser") != 0) continue;
+      int emitterMark =
+          markTable.GetMark(i, static_cast<uint16_t>(info->m_SerialNumber));
+      if (emitterMark <= 0) continue;
+      if (!SE(ent)->field<bool>("m_bLaserOn")) {
+        SeenTracker::MarkBeamVisibility(emitterMark, false);
+        continue;
+      }
+      Vector origin, forward, endpoint;
+      float length = 0.0f;
+      ComputeBeamSegment(ent, &origin, &forward, &endpoint, &length);
+      Vector mid = (origin + endpoint) * 0.5f;
+      bool vis = IsBeamSegmentVisible(origin, mid, endpoint, ent);
+      SeenTracker::MarkBeamVisibility(emitterMark, vis);
+      bool seen = SeenTracker::IsBeamSeen(emitterMark);
+      if (egocentric && !seen) continue;
+      beams.push_back({emitterMark, vis, seen, origin, forward, endpoint});
+    }
+    std::sort(beams.begin(), beams.end(),
+              [](const BeamRec& a, const BeamRec& b) {
+                return a.emitterMark < b.emitterMark;
+              });
+    for (const auto& b : beams) {
+      auto* bi = response->add_beams();
+      bi->set_emitter_mark(b.emitterMark);
+      bi->set_visible(b.visible);
+      bi->set_seen(b.seen);
+      setVec(bi->mutable_origin(), b.origin);
+      setVec(bi->mutable_forward(), b.forward);
+      setVec(bi->mutable_endpoint(), b.endpoint);
+    }
+  }
+
   if (harness && harness->entitySnapshotter) {
+    std::lock_guard<std::mutex> visLock(g_visDeltaMutex);
+    auto& visMap = g_observeLastVis[this];
     if (observeLastVersion.size() != (size_t)Offsets::NUM_ENT_ENTRIES) {
       observeLastVersion.assign(Offsets::NUM_ENT_ENTRIES, 0);
       observeLastSerial.assign(Offsets::NUM_ENT_ENTRIES, 0);
       observeLastState.clear();
       observeLastState.resize(Offsets::NUM_ENT_ENTRIES);
+      visMap.clear();
     }
 
     auto* snapshotProto = response->mutable_entity_snapshot();
@@ -392,17 +667,18 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
         observeLastSerial[i] = 0;
         observeLastState[i].clear();
       }
+      visMap.clear();
       observeIsFirst = false;
     }
 
     for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
       const auto& slot = harness->entitySnapshotter->GetSlot(i);
       uint16_t oldSerial = observeLastSerial[i];
-      bool wasSeen = (oldSerial != 0);
+      bool wasSent = (oldSerial != 0);
       bool isAlive = slot.alive;
 
       // 1. Detect and write records for deleted/reused entities
-      if (wasSeen && (!isAlive || slot.serial != oldSerial)) {
+      if (wasSent && (!isAlive || slot.serial != oldSerial)) {
         auto* protoState = snapshotProto->add_entities();
         protoState->set_entity_index(i);
         protoState->set_serial_number(oldSerial);
@@ -411,25 +687,43 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
         observeLastSerial[i] = 0;
         observeLastVersion[i] = 0;
         observeLastState[i].clear();
-        wasSeen = false;
+        visMap.erase(i);
+        wasSent = false;
       }
 
       // 2. Detect and write records for new/modified entities
       if (isAlive) {
+        int mark = markTable.GetMark(i, slot.serial);
+        bool visible = (mark > 0) ? SeenTracker::IsEntityVisible(mark) : false;
+        bool seen = (mark > 0) ? SeenTracker::IsEntitySeen(mark) : false;
+        if (egocentric && !seen) {
+          continue;
+        }
+        uint32_t curVis = (static_cast<uint32_t>(mark) << 2) |
+                          (visible ? 2u : 0u) | (seen ? 1u : 0u);
+        auto vit = visMap.find(i);
+        uint32_t prevVis = (vit == visMap.end()) ? 0u : vit->second;
+        bool visChanged = (curVis != prevVis);
         uint32_t currentVersion = slot.changeVersion;
-        if (!wasSeen || currentVersion != observeLastVersion[i]) {
-          bool isNew = !wasSeen;
+        if (!wasSent || currentVersion != observeLastVersion[i] || visChanged) {
+          bool isNew = !wasSent;
           const auto& layout =
               harness->entitySnapshotter->GetClassLayout(slot.classId);
 
           auto* protoState = snapshotProto->add_entities();
           PopulateEntityStateProto(protoState, i, slot, layout, allFields,
-                                   isNew ? nullptr : &observeLastState[i]);
+                                   isNew ? nullptr : &observeLastState[i], mark,
+                                   visible, seen);
 
           observeLastState[i].assign(slot.fieldBuf.get(),
                                      slot.fieldBuf.get() + slot.fieldBufSize);
           observeLastSerial[i] = slot.serial;
           observeLastVersion[i] = currentVersion;
+          if (curVis != 0u) {
+            visMap[i] = curVis;
+          } else {
+            visMap.erase(i);
+          }
         }
       }
     }
@@ -545,6 +839,7 @@ grpc::Status Portal2HarnessImpl::Reset(
   }
 
   std::string mapName = request->map_name();
+  harness->obsMode.store(request->obs_mode());
   console->Print("Harness: Reset called (map=%s)\n",
                  mapName.empty() ? "<current>" : mapName.c_str());
 
@@ -587,14 +882,28 @@ grpc::Status Portal2HarnessImpl::Reset(
 
   console->Print("Harness: Reset complete, harness control re-established\n");
   this->ResetObserveState();
+  SeenTracker::Clear();
 
-  // Get initial observation
-  this->InternalObserve(response->mutable_initial_state());
+  const bool copyPixels = request->copy_pixels_to_shm();
+  if (copyPixels) {
+    AdvanceFrameSyncTicks();
+  }
 
-  // Copy the post-reset (annotated) framebuffer to SHM so the driver's step-0
-  // percept has an image -- without this the first frame is stale/blank, since
-  // the per-step copy is otherwise only triggered from AgentLoop.
-  this->CopyPixelsToShm(context);
+  auto state = std::make_shared<portal2_harness::GameState>();
+  auto ok = std::make_shared<bool>(false);
+  if (!RunOnMainThreadSync(context, [this, state, ok]() {
+        UpdateHarnessVisibility();
+        *ok = this->InternalObserve(state.get());
+      })) {
+    return grpc::Status::CANCELLED;
+  }
+  if (*ok) {
+    *response->mutable_initial_state() = std::move(*state);
+  }
+
+  if (copyPixels) {
+    if (!this->CopyPixelsToShm(context)) return grpc::Status::CANCELLED;
+  }
 
   response->set_success(true);
   return grpc::Status::OK;
@@ -669,19 +978,18 @@ grpc::Status Portal2HarnessImpl::AgentLoop(
     }
 
     portal2_harness::ObserveRequest obs_req;
+    obs_req.set_copy_pixels_to_shm(req.copy_pixels_to_shm());
     grpc::Status obs_status =
         this->Observe(context, &obs_req, env_msg.mutable_state());
     if (!obs_status.ok()) {
+      if (obs_status.error_code() == grpc::StatusCode::CANCELLED) {
+        return obs_status;
+      }
       env_msg.set_success(false);
       env_msg.set_error_message("Observe failed: " +
                                 obs_status.error_message());
       stream->Write(env_msg);
       continue;
-    }
-
-    // Refresh the visual percept when requested (typically once per step).
-    if (req.copy_pixels_to_shm()) {
-      if (!this->CopyPixelsToShm(context)) return grpc::Status::CANCELLED;
     }
 
     stream->Write(env_msg);

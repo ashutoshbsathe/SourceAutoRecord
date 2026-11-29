@@ -1,11 +1,16 @@
 #pragma once
 
+struct Vector;
+
 namespace portal2_harness {
 class SeenState;
 }
 
 bool IsHarnessMarkedClass(const char* className);
 bool IsHarnessMarkedEntity(void* ent, const char* className);
+bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
+                          const Vector& endpoint, void* emitter);
+void UpdateHarnessVisibility();
 
 namespace SeenTracker {
 void Clear();

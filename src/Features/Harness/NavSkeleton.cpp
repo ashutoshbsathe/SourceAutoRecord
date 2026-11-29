@@ -10,6 +10,7 @@
 
 #include "BspFilePanelSource.hpp"
 #include "Entity.hpp"
+#include "Harness.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/Server.hpp"
 #include "Utils/SDK/Trace.hpp"
@@ -60,9 +61,12 @@ void NavSkeleton::Build(const std::string& mapName) {
   std::vector<Vector> seeds;
   if (pl) {  // Flood needs the player's hull; don't parse the .bsp without one
     seeds.push_back(pl->abs_origin());
-    for (const FloorSurface& fs : EnumerateFloorSurfaces(mapName))
-      seeds.push_back(Vector{(fs.mins.x + fs.maxs.x) * 0.5f,
-                             (fs.mins.y + fs.maxs.y) * 0.5f, fs.z});
+    if (!harness ||
+        harness->obsMode.load() != portal2_harness::OBS_EGOCENTRIC) {
+      for (const FloorSurface& fs : EnumerateFloorSurfaces(mapName))
+        seeds.push_back(Vector{(fs.mins.x + fs.maxs.x) * 0.5f,
+                               (fs.mins.y + fs.maxs.y) * 0.5f, fs.z});
+    }
   }
   Flood(seeds);
   // Direct button->mover wirings annotate the gates; button->relay->mover
