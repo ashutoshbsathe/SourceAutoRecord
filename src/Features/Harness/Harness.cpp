@@ -276,6 +276,9 @@ ON_EVENT(SESSION_START) {
 
   if (!harness || !harness->IsEnabled() || harness->isRecordingRollout) return;
 
+  Variable("closecaption").SetValue(0);
+  Variable("cc_subtitles").SetValue(0);
+
   int warmupTicks =
       restoring ? Harness::LOAD_WARMUP_TICKS : HARNESS_WARMUP_TICKS;
   console->Print(

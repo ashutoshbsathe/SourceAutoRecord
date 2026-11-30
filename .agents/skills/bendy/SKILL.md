@@ -35,7 +35,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 ## Imperative API
 
-- **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)`, `move(dir, ticks, *, jump=False, crouch=False)` (`dir` in `'forward'|'back'|'left'|'right'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
+- **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)` (pass `target.pos` directly — e.g. `bendy.goto(cube.pos)` — do not add manual standoff, since the 32u nav lattice already stops beside solids and extra offset can push you past the `96u` grab range), `move(dir, ticks, *, jump=False, crouch=False)` (`dir` in `'forward'|'back'|'left'|'right'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
 - **Manipulation (reach `<= 96u`):** `use()`, `press(target)`, `grab(target)`, `place(pos, *, yaw=None)`, `orient(cube, yaw)`
 - **Portals:** `shoot(color, pos)` (`color` in `'blue'|'orange'`, works on any portalable surface including white gel), `traverse(color, *, jump=False, drop=None)`
 - **Sensing & Control:** `obs_ckpt(thing=None, *, frame=None, label='')`, `raycast(yaw, pitch)`, `save(tag)`, `load(tag)`, `step_raw(...)`, `give_up(reason='')`

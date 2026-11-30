@@ -32,7 +32,12 @@ fully implemented across CL1–CL8 on branch `yeeh` and **verified end-to-end in
   - **G2 (29.1s):** all 8 typed commands + `ActionError` fail-fast.
   - **G3 (24.2s):** 2× `.p2sav` round-trip (`max 1037ms`), held cube + portals restored, Valve `SAVE/` clean.
   - **G4 (23.8s):** dual-role laser NumPy solve (`btn=7 pressed, recv=12 powered, lat=0.0u, yaw=0.0`) + Azorae portal `M @ p` (`0.00u` err).
-- **NEXT:** wire a real VLM/LLM `ChatBackend` (e.g. Gemini via `google-genai`) into `testchamber.driver`, curate a tiered Workshop PeTI eval suite + batch eval runner, run first live `bendy` benchmark trajectories, then add Phase-2 element telemetry (funnels, light bridges, faith plates, turrets, gels) as harder map tiers enter.
+- **UPDATE (2026-11-30) — ANTIGRAVITY SDK BACKEND + FIRST LIVE `bendy` SOLVE (`64dd9e32`, `662fa099`):**
+  - Deleted legacy `py/llm_eval/`, `py/run_eval.py`, `py/testchamber_session.py`, `py/p2harness/entities.py` (`a198244b`, −1,443 LOC) and trimmed bloated mock tests.
+  - Shipped `py/testchamber/agy_backend.py` (Google Antigravity SDK `ChatBackend`, `LocalAgentConfig.eval()`, isolated scratchpad workspace), `py/testchamber/eval.py` live CLI, and `py/testchamber/vis.py` HTML trajectory viewer.
+  - **First live solve:** Dual-Role Laser Cube (`workshop/17093866141393312246/1782237070`) **`SOLVED` in 4 turns** (28 actions, 1,659 ticks / ~27.6 s, **0 rollbacks**, 114.3k total tokens, 61.5% cache hit). Zero-shot visual antline/sign decoding + NumPy `atan2` & beam-intersection geometry + 331-thinking-token recovery from Turn 3 `OUT_OF_REACH`. Deepdive + HTML trace: [`noteworthy_trajectories/testchamber_dual_role_20261130_deepdive.md`](../noteworthy_trajectories/testchamber_dual_role_20261130_deepdive.md).
+  - Post-trace hygiene landed: `SKILL.md` `goto(target.pos)` no-double-standoff note + `SESSION_START` caption suppression (`closecaption 0`, `cc_subtitles 0`).
+- **NEXT:** Phase-2 full stock PeTI element support (excursion funnels, hard light bridges, faith plates, turrets, gels, pistons/platforms, goo, multi-bounce laser polylines — keeping the same 8 typed C++ primitives), live stress-tests on Azorae's Stride + `obs_mode=egocentric`, then the tiered Workshop PeTI eval suite + batch eval runner.
 
 ---
 
