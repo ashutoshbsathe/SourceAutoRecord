@@ -352,7 +352,8 @@ inline constexpr RaycastRequest::Impl_::Impl_(
     ::_pbi::ConstantInitialized) noexcept
       : _cached_size_{0},
         yaw_{0},
-        pitch_{0} {}
+        pitch_{0},
+        ignore_transparent_{false} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR RaycastRequest::RaycastRequest(::_pbi::ConstantInitialized)
@@ -734,7 +735,8 @@ inline constexpr RaycastResponse::Impl_::Impl_(
         hit_{false},
         portalable_{false},
         out_of_fov_{false},
-        hit_mark_{0} {}
+        hit_mark_{0},
+        surface_kind_{static_cast< ::portal2_harness::SurfaceKind >(0)} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR RaycastResponse::RaycastResponse(::_pbi::ConstantInitialized)
@@ -1429,7 +1431,7 @@ PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
     PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 EnvironmentMessageDefaultTypeInternal _EnvironmentMessage_default_instance_;
 }  // namespace portal2_harness
 static const ::_pb::EnumDescriptor* PROTOBUF_NONNULL
-    file_level_enum_descriptors_harness_2eproto[4];
+    file_level_enum_descriptors_harness_2eproto[5];
 static constexpr const ::_pb::ServiceDescriptor *PROTOBUF_NONNULL *PROTOBUF_NULLABLE
     file_level_service_descriptors_harness_2eproto = nullptr;
 const ::uint32_t
@@ -1585,14 +1587,16 @@ const ::uint32_t
         0,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastRequest, _impl_._has_bits_),
-        5, // hasbit index offset
+        6, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastRequest, _impl_.yaw_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastRequest, _impl_.pitch_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastRequest, _impl_.ignore_transparent_),
         0,
         1,
+        2,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_._has_bits_),
-        10, // hasbit index offset
+        11, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.hit_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.pos_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.normal_),
@@ -1600,6 +1604,7 @@ const ::uint32_t
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.portalable_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.hit_mark_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.out_of_fov_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::RaycastResponse, _impl_.surface_kind_),
         3,
         0,
         1,
@@ -1607,6 +1612,7 @@ const ::uint32_t
         4,
         6,
         5,
+        7,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MarkTableState_Entry, _impl_._has_bits_),
         8, // hasbit index offset
@@ -2006,36 +2012,36 @@ static const ::_pbi::MigrationSchema
         {126, sizeof(::portal2_harness::MacroResult)},
         {143, sizeof(::portal2_harness::ObserveRequest)},
         {148, sizeof(::portal2_harness::RaycastRequest)},
-        {155, sizeof(::portal2_harness::RaycastResponse)},
-        {172, sizeof(::portal2_harness::MarkTableState_Entry)},
-        {185, sizeof(::portal2_harness::MarkTableState_NameEntry)},
-        {194, sizeof(::portal2_harness::MarkTableState_SuppressedEntry)},
-        {201, sizeof(::portal2_harness::MarkTableState)},
-        {214, sizeof(::portal2_harness::SeenState)},
-        {218, sizeof(::portal2_harness::HarnessSaveState)},
-        {239, sizeof(::portal2_harness::SaveRequest)},
-        {246, sizeof(::portal2_harness::SaveResponse)},
-        {255, sizeof(::portal2_harness::LoadRequest)},
-        {264, sizeof(::portal2_harness::LoadResponse)},
-        {273, sizeof(::portal2_harness::EntityField)},
-        {292, sizeof(::portal2_harness::EntityState)},
-        {323, sizeof(::portal2_harness::EntitySnapshot)},
-        {332, sizeof(::portal2_harness::SurfaceMark)},
-        {353, sizeof(::portal2_harness::PortalInfo)},
-        {366, sizeof(::portal2_harness::BeamInfo)},
-        {381, sizeof(::portal2_harness::GameState)},
-        {414, sizeof(::portal2_harness::ActionRequest)},
-        {445, sizeof(::portal2_harness::ActionResponse)},
-        {452, sizeof(::portal2_harness::CommandRequest)},
-        {457, sizeof(::portal2_harness::CommandResponse)},
-        {464, sizeof(::portal2_harness::ResetRequest)},
-        {473, sizeof(::portal2_harness::ResetResponse)},
-        {482, sizeof(::portal2_harness::HandshakeRequest)},
-        {489, sizeof(::portal2_harness::HandshakeResponse)},
-        {506, sizeof(::portal2_harness::RolloutHeader)},
-        {519, sizeof(::portal2_harness::RolloutStep)},
-        {528, sizeof(::portal2_harness::RenderDemoRequest)},
-        {537, sizeof(::portal2_harness::RenderDemoResponse)},
+        {157, sizeof(::portal2_harness::RaycastResponse)},
+        {176, sizeof(::portal2_harness::MarkTableState_Entry)},
+        {189, sizeof(::portal2_harness::MarkTableState_NameEntry)},
+        {198, sizeof(::portal2_harness::MarkTableState_SuppressedEntry)},
+        {205, sizeof(::portal2_harness::MarkTableState)},
+        {218, sizeof(::portal2_harness::SeenState)},
+        {222, sizeof(::portal2_harness::HarnessSaveState)},
+        {243, sizeof(::portal2_harness::SaveRequest)},
+        {250, sizeof(::portal2_harness::SaveResponse)},
+        {259, sizeof(::portal2_harness::LoadRequest)},
+        {268, sizeof(::portal2_harness::LoadResponse)},
+        {277, sizeof(::portal2_harness::EntityField)},
+        {296, sizeof(::portal2_harness::EntityState)},
+        {327, sizeof(::portal2_harness::EntitySnapshot)},
+        {336, sizeof(::portal2_harness::SurfaceMark)},
+        {357, sizeof(::portal2_harness::PortalInfo)},
+        {370, sizeof(::portal2_harness::BeamInfo)},
+        {385, sizeof(::portal2_harness::GameState)},
+        {418, sizeof(::portal2_harness::ActionRequest)},
+        {449, sizeof(::portal2_harness::ActionResponse)},
+        {456, sizeof(::portal2_harness::CommandRequest)},
+        {461, sizeof(::portal2_harness::CommandResponse)},
+        {468, sizeof(::portal2_harness::ResetRequest)},
+        {477, sizeof(::portal2_harness::ResetResponse)},
+        {486, sizeof(::portal2_harness::HandshakeRequest)},
+        {493, sizeof(::portal2_harness::HandshakeResponse)},
+        {510, sizeof(::portal2_harness::RolloutHeader)},
+        {523, sizeof(::portal2_harness::RolloutStep)},
+        {532, sizeof(::portal2_harness::RenderDemoRequest)},
+        {541, sizeof(::portal2_harness::RenderDemoResponse)},
 };
 static const ::_pb::Message* PROTOBUF_NONNULL const file_default_instances[] = {
     &::portal2_harness::_Vector3_default_instance_._instance,
@@ -2134,12 +2140,14 @@ const char descriptor_table_protodef_harness_2eproto[] ABSL_ATTRIBUTE_SECTION_VA
     "tal2_harness.Vector3\022\020\n\010residual\030\005 \001(\002\022\022"
     "\n\nmoved_dist\030\006 \001(\002\022\025\n\rticks_elapsed\030\007 \001("
     "\005\",\n\016ObserveRequest\022\032\n\022copy_pixels_to_sh"
-    "m\030\001 \001(\010\",\n\016RaycastRequest\022\013\n\003yaw\030\001 \001(\002\022\r"
-    "\n\005pitch\030\002 \001(\002\"\267\001\n\017RaycastResponse\022\013\n\003hit"
-    "\030\001 \001(\010\022%\n\003pos\030\002 \001(\0132\030.portal2_harness.Ve"
-    "ctor3\022(\n\006normal\030\003 \001(\0132\030.portal2_harness."
-    "Vector3\022\014\n\004dist\030\004 \001(\002\022\022\n\nportalable\030\005 \001("
-    "\010\022\020\n\010hit_mark\030\006 \001(\005\022\022\n\nout_of_fov\030\007 \001(\010\""
+    "m\030\001 \001(\010\"H\n\016RaycastRequest\022\013\n\003yaw\030\001 \001(\002\022\r"
+    "\n\005pitch\030\002 \001(\002\022\032\n\022ignore_transparent\030\003 \001("
+    "\010\"\353\001\n\017RaycastResponse\022\013\n\003hit\030\001 \001(\010\022%\n\003po"
+    "s\030\002 \001(\0132\030.portal2_harness.Vector3\022(\n\006nor"
+    "mal\030\003 \001(\0132\030.portal2_harness.Vector3\022\014\n\004d"
+    "ist\030\004 \001(\002\022\022\n\nportalable\030\005 \001(\010\022\020\n\010hit_mar"
+    "k\030\006 \001(\005\022\022\n\nout_of_fov\030\007 \001(\010\0222\n\014surface_k"
+    "ind\030\010 \001(\0162\034.portal2_harness.SurfaceKind\""
     "\240\004\n\016MarkTableState\022\021\n\tnext_mark\030\001 \001(\005\022\016\n"
     "\006primed\030\002 \001(\010\0227\n\010assigned\030\003 \003(\0132%.portal"
     "2_harness.MarkTableState.Entry\022=\n\nname_m"
@@ -2265,34 +2273,39 @@ const char descriptor_table_protodef_harness_2eproto[] ABSL_ATTRIBUTE_SECTION_VA
     "ED\020\r\022\014\n\010NOT_FAIR\020\016\022\n\n\006NO_LOS\020\017\022\013\n\007FIZZLE"
     "D\020\020\022\014\n\010CANT_FIT\020\021\022\013\n\007OVERLAP\020\022\022\022\n\016NOT_PO"
     "RTALABLE\020\023\022\014\n\010UNLINKED\020\024\022\016\n\nNOT_GROUND\020\025"
-    "\022\020\n\014NOT_AT_MOUTH\020\026\022\r\n\tCANCELLED\020\0272\246\006\n\016Po"
-    "rtal2Harness\022Y\n\020InitialHandshake\022!.porta"
-    "l2_harness.HandshakeRequest\032\".portal2_ha"
-    "rness.HandshakeResponse\022F\n\007Observe\022\037.por"
-    "tal2_harness.ObserveRequest\032\032.portal2_ha"
-    "rness.GameState\022L\n\007Raycast\022\037.portal2_har"
-    "ness.RaycastRequest\032 .portal2_harness.Ra"
-    "ycastResponse\022H\n\tSaveState\022\034.portal2_har"
-    "ness.SaveRequest\032\035.portal2_harness.SaveR"
-    "esponse\022H\n\tLoadState\022\034.portal2_harness.L"
-    "oadRequest\032\035.portal2_harness.LoadRespons"
-    "e\022F\n\003Act\022\036.portal2_harness.ActionRequest"
-    "\032\037.portal2_harness.ActionResponse\022S\n\016Exe"
-    "cuteCommand\022\037.portal2_harness.CommandReq"
-    "uest\032 .portal2_harness.CommandResponse\022F"
-    "\n\005Reset\022\035.portal2_harness.ResetRequest\032\036"
-    ".portal2_harness.ResetResponse\022S\n\tAgentL"
-    "oop\022\035.portal2_harness.AgentMessage\032#.por"
-    "tal2_harness.EnvironmentMessage(\0010\001\022U\n\nR"
-    "enderDemo\022\".portal2_harness.RenderDemoRe"
-    "quest\032#.portal2_harness.RenderDemoRespon"
-    "seb\006proto3"
+    "\022\020\n\014NOT_AT_MOUTH\020\026\022\r\n\tCANCELLED\020\027*\336\001\n\013Su"
+    "rfaceKind\022\023\n\017SURFACE_UNKNOWN\020\000\022\026\n\022SURFAC"
+    "E_PORTALABLE\020\001\022\024\n\020SURFACE_NOPORTAL\020\002\022\021\n\r"
+    "SURFACE_GLASS\020\003\022\023\n\017SURFACE_GRATING\020\004\022\017\n\013"
+    "SURFACE_GOO\020\005\022\023\n\017SURFACE_FIZZLER\020\006\022\022\n\016SU"
+    "RFACE_ENTITY\020\007\022\022\n\016SURFACE_BRIDGE\020\010\022\026\n\022SU"
+    "RFACE_PORTAL_GEL\020\t2\246\006\n\016Portal2Harness\022Y\n"
+    "\020InitialHandshake\022!.portal2_harness.Hand"
+    "shakeRequest\032\".portal2_harness.Handshake"
+    "Response\022F\n\007Observe\022\037.portal2_harness.Ob"
+    "serveRequest\032\032.portal2_harness.GameState"
+    "\022L\n\007Raycast\022\037.portal2_harness.RaycastReq"
+    "uest\032 .portal2_harness.RaycastResponse\022H"
+    "\n\tSaveState\022\034.portal2_harness.SaveReques"
+    "t\032\035.portal2_harness.SaveResponse\022H\n\tLoad"
+    "State\022\034.portal2_harness.LoadRequest\032\035.po"
+    "rtal2_harness.LoadResponse\022F\n\003Act\022\036.port"
+    "al2_harness.ActionRequest\032\037.portal2_harn"
+    "ess.ActionResponse\022S\n\016ExecuteCommand\022\037.p"
+    "ortal2_harness.CommandRequest\032 .portal2_"
+    "harness.CommandResponse\022F\n\005Reset\022\035.porta"
+    "l2_harness.ResetRequest\032\036.portal2_harnes"
+    "s.ResetResponse\022S\n\tAgentLoop\022\035.portal2_h"
+    "arness.AgentMessage\032#.portal2_harness.En"
+    "vironmentMessage(\0010\001\022U\n\nRenderDemo\022\".por"
+    "tal2_harness.RenderDemoRequest\032#.portal2"
+    "_harness.RenderDemoResponseb\006proto3"
 };
 static ::absl::once_flag descriptor_table_harness_2eproto_once;
 PROTOBUF_CONSTINIT const ::_pbi::DescriptorTable descriptor_table_harness_2eproto = {
     false,
     false,
-    7930,
+    8235,
     descriptor_table_protodef_harness_2eproto,
     "harness.proto",
     &descriptor_table_harness_2eproto_once,
@@ -2330,6 +2343,12 @@ const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL ResultCode_descriptor
 }
 PROTOBUF_CONSTINIT const uint32_t ResultCode_internal_data_[] = {
     1572864u, 0u, };
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL SurfaceKind_descriptor() {
+  ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
+  return file_level_enum_descriptors_harness_2eproto[4];
+}
+PROTOBUF_CONSTINIT const uint32_t SurfaceKind_internal_data_[] = {
+    655360u, 0u, };
 // ===================================================================
 
 class Vector3::_Internal {
@@ -7897,9 +7916,9 @@ inline void RaycastRequest::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, yaw_),
            0,
-           offsetof(Impl_, pitch_) -
+           offsetof(Impl_, ignore_transparent_) -
                offsetof(Impl_, yaw_) +
-               sizeof(Impl_::pitch_));
+               sizeof(Impl_::ignore_transparent_));
 }
 RaycastRequest::~RaycastRequest() {
   // @@protoc_insertion_point(destructor:portal2_harness.RaycastRequest)
@@ -7955,16 +7974,16 @@ RaycastRequest::GetClassData() const {
   return RaycastRequest_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<1, 2, 0, 0, 2>
+const ::_pbi::TcParseTable<2, 3, 0, 0, 2>
 RaycastRequest::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_._has_bits_),
     0, // no _extensions_
-    2, 8,  // max_field_number, fast_idx_mask
+    3, 24,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294967292,  // skipmap
+    4294967288,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    2,  // num_field_entries
+    3,  // num_field_entries
     0,  // num_aux_entries
     offsetof(decltype(_table_), field_names),  // no aux_entries
     RaycastRequest_class_data_.base(),
@@ -7974,12 +7993,16 @@ RaycastRequest::_table_ = {
     ::_pbi::TcParser::GetTable<::portal2_harness::RaycastRequest>(),  // to_prefetch
     #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
   }, {{
-    // float pitch = 2;
-    {::_pbi::TcParser::FastF32S1,
-     {21, 1, 0, PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.pitch_)}},
+    {::_pbi::TcParser::MiniParse, {}},
     // float yaw = 1;
     {::_pbi::TcParser::FastF32S1,
      {13, 0, 0, PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.yaw_)}},
+    // float pitch = 2;
+    {::_pbi::TcParser::FastF32S1,
+     {21, 1, 0, PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.pitch_)}},
+    // bool ignore_transparent = 3;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(RaycastRequest, _impl_.ignore_transparent_), 2>(),
+     {24, 2, 0, PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.ignore_transparent_)}},
   }}, {{
     65535, 65535
   }}, {{
@@ -7989,6 +8012,9 @@ RaycastRequest::_table_ = {
     // float pitch = 2;
     {PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.pitch_), _Internal::kHasBitsOffset + 1, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kFloat)},
+    // bool ignore_transparent = 3;
+    {PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.ignore_transparent_), _Internal::kHasBitsOffset + 2, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
   }},
   // no aux_entries
   {{
@@ -8002,10 +8028,10 @@ PROTOBUF_NOINLINE void RaycastRequest::Clear() {
   (void) cached_has_bits;
 
   cached_has_bits = _impl_._has_bits_[0];
-  if ((cached_has_bits & 0x00000003u) != 0) {
+  if ((cached_has_bits & 0x00000007u) != 0) {
     ::memset(&_impl_.yaw_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.pitch_) -
-        reinterpret_cast<char*>(&_impl_.yaw_)) + sizeof(_impl_.pitch_));
+        reinterpret_cast<char*>(&_impl_.ignore_transparent_) -
+        reinterpret_cast<char*>(&_impl_.yaw_)) + sizeof(_impl_.ignore_transparent_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -8044,6 +8070,15 @@ PROTOBUF_NOINLINE void RaycastRequest::Clear() {
     }
   }
 
+  // bool ignore_transparent = 3;
+  if ((this_._impl_._has_bits_[0] & 0x00000004u) != 0) {
+    if (this_._internal_ignore_transparent() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          3, this_._internal_ignore_transparent(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -8069,7 +8104,7 @@ PROTOBUF_NOINLINE void RaycastRequest::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x00000003u) != 0) {
+  if ((cached_has_bits & 0x00000007u) != 0) {
     // float yaw = 1;
     if ((cached_has_bits & 0x00000001u) != 0) {
       if (::absl::bit_cast<::uint32_t>(this_._internal_yaw()) != 0) {
@@ -8080,6 +8115,12 @@ PROTOBUF_NOINLINE void RaycastRequest::Clear() {
     if ((cached_has_bits & 0x00000002u) != 0) {
       if (::absl::bit_cast<::uint32_t>(this_._internal_pitch()) != 0) {
         total_size += 5;
+      }
+    }
+    // bool ignore_transparent = 3;
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (this_._internal_ignore_transparent() != 0) {
+        total_size += 2;
       }
     }
   }
@@ -8096,7 +8137,7 @@ void RaycastRequest::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::
   (void) cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x00000003u) != 0) {
+  if ((cached_has_bits & 0x00000007u) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
       if (::absl::bit_cast<::uint32_t>(from._internal_yaw()) != 0) {
         _this->_impl_.yaw_ = from._impl_.yaw_;
@@ -8105,6 +8146,11 @@ void RaycastRequest::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::
     if ((cached_has_bits & 0x00000002u) != 0) {
       if (::absl::bit_cast<::uint32_t>(from._internal_pitch()) != 0) {
         _this->_impl_.pitch_ = from._impl_.pitch_;
+      }
+    }
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (from._internal_ignore_transparent() != 0) {
+        _this->_impl_.ignore_transparent_ = from._impl_.ignore_transparent_;
       }
     }
   }
@@ -8125,8 +8171,8 @@ void RaycastRequest::InternalSwap(RaycastRequest* PROTOBUF_RESTRICT PROTOBUF_NON
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.pitch_)
-      + sizeof(RaycastRequest::_impl_.pitch_)
+      PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.ignore_transparent_)
+      + sizeof(RaycastRequest::_impl_.ignore_transparent_)
       - PROTOBUF_FIELD_OFFSET(RaycastRequest, _impl_.yaw_)>(
           reinterpret_cast<char*>(&_impl_.yaw_),
           reinterpret_cast<char*>(&other->_impl_.yaw_));
@@ -8185,9 +8231,9 @@ RaycastResponse::RaycastResponse(
                offsetof(Impl_, dist_),
            reinterpret_cast<const char *>(&from._impl_) +
                offsetof(Impl_, dist_),
-           offsetof(Impl_, hit_mark_) -
+           offsetof(Impl_, surface_kind_) -
                offsetof(Impl_, dist_) +
-               sizeof(Impl_::hit_mark_));
+               sizeof(Impl_::surface_kind_));
 
   // @@protoc_insertion_point(copy_constructor:portal2_harness.RaycastResponse)
 }
@@ -8201,9 +8247,9 @@ inline void RaycastResponse::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, pos_),
            0,
-           offsetof(Impl_, hit_mark_) -
+           offsetof(Impl_, surface_kind_) -
                offsetof(Impl_, pos_) +
-               sizeof(Impl_::hit_mark_));
+               sizeof(Impl_::surface_kind_));
 }
 RaycastResponse::~RaycastResponse() {
   // @@protoc_insertion_point(destructor:portal2_harness.RaycastResponse)
@@ -8261,16 +8307,16 @@ RaycastResponse::GetClassData() const {
   return RaycastResponse_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<3, 7, 2, 0, 2>
+const ::_pbi::TcParseTable<3, 8, 2, 0, 2>
 RaycastResponse::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_._has_bits_),
     0, // no _extensions_
-    7, 56,  // max_field_number, fast_idx_mask
+    8, 56,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294967168,  // skipmap
+    4294967040,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    7,  // num_field_entries
+    8,  // num_field_entries
     2,  // num_aux_entries
     offsetof(decltype(_table_), aux_entries),
     RaycastResponse_class_data_.base(),
@@ -8280,7 +8326,9 @@ RaycastResponse::_table_ = {
     ::_pbi::TcParser::GetTable<::portal2_harness::RaycastResponse>(),  // to_prefetch
     #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
   }, {{
-    {::_pbi::TcParser::MiniParse, {}},
+    // .portal2_harness.SurfaceKind surface_kind = 8;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(RaycastResponse, _impl_.surface_kind_), 7>(),
+     {64, 7, 0, PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.surface_kind_)}},
     // bool hit = 1;
     {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(RaycastResponse, _impl_.hit_), 3>(),
      {8, 3, 0, PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.hit_)}},
@@ -8326,6 +8374,9 @@ RaycastResponse::_table_ = {
     // bool out_of_fov = 7;
     {PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.out_of_fov_), _Internal::kHasBitsOffset + 5, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // .portal2_harness.SurfaceKind surface_kind = 8;
+    {PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.surface_kind_), _Internal::kHasBitsOffset + 7, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
   }},
   {{
       {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
@@ -8352,10 +8403,10 @@ PROTOBUF_NOINLINE void RaycastResponse::Clear() {
       _impl_.normal_->Clear();
     }
   }
-  if ((cached_has_bits & 0x0000007cu) != 0) {
+  if ((cached_has_bits & 0x000000fcu) != 0) {
     ::memset(&_impl_.dist_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.hit_mark_) -
-        reinterpret_cast<char*>(&_impl_.dist_)) + sizeof(_impl_.hit_mark_));
+        reinterpret_cast<char*>(&_impl_.surface_kind_) -
+        reinterpret_cast<char*>(&_impl_.dist_)) + sizeof(_impl_.surface_kind_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -8436,6 +8487,15 @@ PROTOBUF_NOINLINE void RaycastResponse::Clear() {
     }
   }
 
+  // .portal2_harness.SurfaceKind surface_kind = 8;
+  if ((cached_has_bits & 0x00000080u) != 0) {
+    if (this_._internal_surface_kind() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          8, this_._internal_surface_kind(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -8461,7 +8521,7 @@ PROTOBUF_NOINLINE void RaycastResponse::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000007fu) != 0) {
+  if ((cached_has_bits & 0x000000ffu) != 0) {
     // .portal2_harness.Vector3 pos = 2;
     if ((cached_has_bits & 0x00000001u) != 0) {
       total_size += 1 +
@@ -8503,6 +8563,13 @@ PROTOBUF_NOINLINE void RaycastResponse::Clear() {
             this_._internal_hit_mark());
       }
     }
+    // .portal2_harness.SurfaceKind surface_kind = 8;
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (this_._internal_surface_kind() != 0) {
+        total_size += 1 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_surface_kind());
+      }
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -8518,7 +8585,7 @@ void RaycastResponse::MergeImpl(::google::protobuf::MessageLite& to_msg, const :
   (void) cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000007fu) != 0) {
+  if ((cached_has_bits & 0x000000ffu) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
       ABSL_DCHECK(from._impl_.pos_ != nullptr);
       if (_this->_impl_.pos_ == nullptr) {
@@ -8560,6 +8627,11 @@ void RaycastResponse::MergeImpl(::google::protobuf::MessageLite& to_msg, const :
         _this->_impl_.hit_mark_ = from._impl_.hit_mark_;
       }
     }
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (from._internal_surface_kind() != 0) {
+        _this->_impl_.surface_kind_ = from._impl_.surface_kind_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
@@ -8578,8 +8650,8 @@ void RaycastResponse::InternalSwap(RaycastResponse* PROTOBUF_RESTRICT PROTOBUF_N
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.hit_mark_)
-      + sizeof(RaycastResponse::_impl_.hit_mark_)
+      PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.surface_kind_)
+      + sizeof(RaycastResponse::_impl_.surface_kind_)
       - PROTOBUF_FIELD_OFFSET(RaycastResponse, _impl_.pos_)>(
           reinterpret_cast<char*>(&_impl_.pos_),
           reinterpret_cast<char*>(&other->_impl_.pos_));

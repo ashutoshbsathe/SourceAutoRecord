@@ -44,6 +44,7 @@ struct HdemClassDef {
   uint16_t classId;
   std::string name;
   std::vector<HdemFieldDef> fields;
+  bool sendTableDiscovered = false;
 };
 
 enum class ReadMode : uint8_t {
@@ -61,6 +62,7 @@ struct FieldSlot {
   uint16_t dstOffset;  // byte offset within EntitySlot::fieldBuf
   uint16_t srcOffset;  // byte offset within entity memory (DirectOffset only)
   uint8_t size;
+  uint8_t srcSize;
   ReadMode mode;
 };
 
@@ -107,6 +109,7 @@ class EntitySnapshotter {
   uint16_t GetOrAddField(const std::string& fieldName, HdemFieldType type);
   void RegisterClassSchema(const std::string& className);
   void RegisterCuratedStatusFields();
+  void RegisterCuratedStatusFieldsForClass(const std::string& className);
   void DiscoverSendTableFields(const std::string& className,
                                struct SendTable* table);
   void InitSlot(int index, CEntInfo* info, void* entity);

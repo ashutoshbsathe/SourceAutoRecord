@@ -16,6 +16,19 @@ _CUBE_TYPES = {
     4: 'antique',
 }
 
+_SURFACE_KINDS = {
+    0: 'unknown',
+    1: 'portalable',
+    2: 'noportal',
+    3: 'glass',
+    4: 'grating',
+    5: 'goo',
+    6: 'fizzler',
+    7: 'entity',
+    8: 'bridge',
+    9: 'portal_gel',
+}
+
 _OFF_MAP_DOOR_KEYWORDS = ('airlock', 'elevator')
 _DEFAULT_OFF_MAP_DIST = 2500.0
 _OFF_MAP_DOOR_DIST = 1500.0
@@ -47,6 +60,12 @@ def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
             'cube_type': _CUBE_TYPES.get(fields.get('m_nCubeType'), 'standard'),
             'on_button': bool(fields.get('m_bActivated', False)),
         }
+    if class_name == 'prop_monster_box':
+        return {
+            'cube_type': 'frankenturret',
+            'on_button': bool(fields.get('m_bForcedAsBox', False)),
+            'is_box': bool(fields.get('m_bIsABox', False)),
+        }
     if class_name == 'point_laser_target':
         return {'powered': bool(fields.get('m_bPowered', False))}
     if class_name == 'trigger_portal_cleanser':
@@ -55,6 +74,8 @@ def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {'pressed': fields.get('m_nSequence') == 3}
     if 'button' in class_name:
         return {'pressed': bool(fields.get('m_bButtonState', False))}
+    if class_name == 'prop_testchamber_door':
+        return {'open': bool(fields.get('m_bIsOpen', False))}
     if 'door' in class_name:
         return {}
     if class_name == 'env_portal_laser' and 'm_bLaserOn' in fields:
@@ -307,10 +328,12 @@ class RaycastHit:
     portalable: bool
     hit_mark: int | None
     out_of_fov: bool
+    surface: str = 'unknown'
 
     @classmethod
     def from_proto(cls, resp: harness_pb2.RaycastResponse) -> 'RaycastHit':
         """Construct a RaycastHit from a protobuf RaycastResponse."""
+        kind = int(getattr(resp, 'surface_kind', 0))
         return cls(
             hit=bool(resp.hit),
             pos=_vec3(resp.pos),
@@ -319,6 +342,7 @@ class RaycastHit:
             portalable=bool(resp.portalable),
             hit_mark=resp.hit_mark or None,
             out_of_fov=bool(resp.out_of_fov),
+            surface=_SURFACE_KINDS.get(kind, 'unknown'),
         )
 
 

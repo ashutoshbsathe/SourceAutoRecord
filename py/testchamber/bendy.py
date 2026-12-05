@@ -405,6 +405,12 @@ class Bendy:
         _, state = self._transport.step_macro(req, copy_pixels=False)
         return self._ingest(state)
 
+    def _step_setup_look(self, target: np.ndarray) -> WorldSnapshot:
+        """Run an unbilled LookCmd during pre-episode chamber entry."""
+        req = harness_pb2.MacroRequest(look=harness_pb2.LookCmd(point=_vec3_pb(target)))
+        _, state = self._transport.step_macro(req, copy_pixels=False)
+        return self._ingest(state)
+
     def _clear_peti_airlock(
         self, snap: WorldSnapshot, *, copy_pixels: bool = False
     ) -> WorldSnapshot:
@@ -435,26 +441,37 @@ class Bendy:
         snap = self._step_setup_ticks(_AIRLOCK_DOOR_OPEN_WAIT_TICKS)
 
         door = snap.entities.by_name('@entrance_door')
+        if door is None:
+            snap = self._step_setup_ticks(75, forward=True)
+            door = snap.entities.by_name('@entrance_door')
         if door is not None:
             yaw_rad = float(np.radians(snap.me.yaw))
             inward = np.array([np.cos(yaw_rad), np.sin(yaw_rad), 0.0], dtype=np.float32)
+            if float(np.dot(snap.me.pos[:2] - door.pos[:2], inward[:2])) < 0.0:
+                waited_open = False
+                for _ in range(3):
+                    live_door = snap.entities.get(door.mark, door)
+                    if live_door.state.get('open', True):
+                        break
+                    waited_open = True
+                    snap = self._step_setup_ticks(30)
+                if waited_open:
+                    snap = self._step_setup_ticks(30)
+                snap = self._step_setup_goto(door.pos - inward * 64.0)
+                aim = np.array(
+                    [door.pos[0], door.pos[1], snap.me.eye_pos[2]], dtype=np.float32
+                )
+                snap = self._step_setup_look(aim)
+                dist_xy = float(np.linalg.norm(door.pos[:2] - snap.me.pos[:2]))
+                walk_ticks = max(25, min(50, int((dist_xy + 24.0) / 2.6)))
+                snap = self._step_setup_ticks(walk_ticks, forward=True)
             snap = self._step_setup_goto(door.pos + inward * 120.0)
         else:
-            # Handle straight or dogleg entry corridors when @entrance_door is hidden.
-            snap = self._step_setup_ticks(75, forward=True)
-            door = snap.entities.by_name('@entrance_door')
-            if door is not None:
-                yaw_rad = float(np.radians(snap.me.yaw))
-                inward = np.array(
-                    [np.cos(yaw_rad), np.sin(yaw_rad), 0.0], dtype=np.float32
-                )
-                snap = self._step_setup_goto(door.pos + inward * 120.0)
-            else:
-                before_r = snap.me.pos.copy()
-                snap = self._step_setup_ticks(55, right=True)
-                if float(np.linalg.norm(snap.me.pos - before_r)) < 24.0:
-                    snap = self._step_setup_ticks(55, left=True)
-                snap = self._step_setup_ticks(_AIRLOCK_CHAMBER_WALK_TICKS, forward=True)
+            before_r = snap.me.pos.copy()
+            snap = self._step_setup_ticks(55, right=True)
+            if float(np.linalg.norm(snap.me.pos - before_r)) < 24.0:
+                snap = self._step_setup_ticks(55, left=True)
+            snap = self._step_setup_ticks(_AIRLOCK_CHAMBER_WALK_TICKS, forward=True)
 
         return self._step_setup_ticks(_AIRLOCK_SETTLE_TICKS, copy_pixels=copy_pixels)
 
@@ -792,24 +809,33 @@ class Bendy:
             extra += f', drop={drop_mark}'
         return self._run_macro('traverse', f'{color!r}{extra}', req)
 
-    def raycast(self, yaw: float, pitch: float) -> RaycastHit:
+    def raycast(
+        self,
+        yaw: float,
+        pitch: float,
+        *,
+        ignore_transparent: bool = False,
+    ) -> RaycastHit:
         """Cast a camera-FOV-gated ray along (yaw, pitch) without advancing ticks."""
         self._guard_abort()
-        resp = self._transport.raycast(float(yaw), float(pitch))
+        resp = self._transport.raycast(
+            float(yaw), float(pitch), ignore_transparent=bool(ignore_transparent)
+        )
         hit = RaycastHit.from_proto(resp)
         detail = (
             'out_of_fov'
             if hit.out_of_fov
             else (
-                f'dist={hit.dist:.1f} portalable={hit.portalable}'
+                f'dist={hit.dist:.1f} surface={hit.surface} portalable={hit.portalable}'
                 if hit.hit
                 else 'miss'
             )
         )
+        ign = ', ignore_transparent=True' if ignore_transparent else ''
         self._turn_trace.append(
             ActionRecord(
                 method='raycast',
-                args=f'yaw={yaw:.1f}, pitch={pitch:.1f}',
+                args=f'yaw={yaw:.1f}, pitch={pitch:.1f}{ign}',
                 ok=not hit.out_of_fov,
                 code='OUT_OF_FOV' if hit.out_of_fov else 'OK',
                 detail=detail,

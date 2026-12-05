@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -78,6 +79,145 @@ void AdvanceFrameSyncTicks() {
     }
   });
   AdvanceTicksBlocking(kFrameSyncTicks);
+}
+
+bool ContainsCaseInsensitive(const char* haystack, const char* needle) {
+  if (!haystack || !needle || !*needle) return false;
+  size_t nlen = std::strlen(needle);
+  for (const char* p = haystack; *p; ++p) {
+    size_t k = 0;
+    while (k < nlen && p[k] &&
+           std::tolower(static_cast<unsigned char>(p[k])) ==
+               std::tolower(static_cast<unsigned char>(needle[k]))) {
+      ++k;
+    }
+    if (k == nlen) return true;
+  }
+  return false;
+}
+
+bool IsWhiteTileMaterial(const char* name) {
+  return ContainsCaseInsensitive(name, "white") &&
+         ContainsCaseInsensitive(name, "tile");
+}
+
+const char* SafeEntityClass(void* ent) {
+  if (!ent || !server || !entityList) return nullptr;
+  const CBaseHandle& h =
+      static_cast<const IHandleEntity*>(ent)->GetRefEHandle();
+  if (!h) return nullptr;
+  int idx = h.GetEntryIndex();
+  if (idx < 0 || idx >= Offsets::NUM_ENT_ENTRIES) return nullptr;
+  auto info = entityList->GetEntityInfoByIndex(idx);
+  if (!info || info->m_pEntity != ent) return nullptr;
+  return server->GetEntityClassName(ent);
+}
+
+class RaycastFilter : public CTraceFilterSimple {
+ public:
+  const void* passEnt = nullptr;
+  std::vector<const void*> skipEnts;
+  bool ShouldHitEntity(void* e, int) override {
+    if (e == passEnt) return false;
+    return std::find(skipEnts.begin(), skipEnts.end(), e) == skipEnts.end();
+  }
+};
+
+bool RayIntersectObb(const Vector& eye, const Vector& dir, float maxDist,
+                     const Vector& origin, const QAngle& angles,
+                     const Vector& bmin, const Vector& bmax, float* outDist,
+                     Vector* outNormal) {
+  if (bmax.x <= bmin.x || bmax.y <= bmin.y || bmax.z <= bmin.z) return false;
+  Matrix rot = Math::AngleMatrix(angles);
+  auto toLocal = [&](const Vector& v) -> Vector {
+    return Vector{
+        static_cast<float>(rot(0, 0) * v.x + rot(1, 0) * v.y + rot(2, 0) * v.z),
+        static_cast<float>(rot(0, 1) * v.x + rot(1, 1) * v.y + rot(2, 1) * v.z),
+        static_cast<float>(rot(0, 2) * v.x + rot(1, 2) * v.y + rot(2, 2) * v.z),
+    };
+  };
+  Vector lp = toLocal(eye - origin);
+  Vector ld = toLocal(dir);
+  float tmin = 0.0f;
+  float tmax = maxDist;
+  int hitAxis = -1;
+  float hitSign = 0.0f;
+  for (int a = 0; a < 3; ++a) {
+    if (std::fabs(ld[a]) < 1e-6f) {
+      if (lp[a] < bmin[a] || lp[a] > bmax[a]) return false;
+    } else {
+      float inv = 1.0f / ld[a];
+      float t1 = (bmin[a] - lp[a]) * inv;
+      float t2 = (bmax[a] - lp[a]) * inv;
+      float s = -1.0f;
+      if (t1 > t2) {
+        std::swap(t1, t2);
+        s = 1.0f;
+      }
+      if (t1 > tmin) {
+        tmin = t1;
+        hitAxis = a;
+        hitSign = s;
+      }
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return false;
+    }
+  }
+  if (tmax <= 0.0f || tmin >= maxDist) return false;
+  *outDist = tmin;
+  if (hitAxis >= 0) {
+    Vector ln{hitAxis == 0 ? hitSign : 0.0f, hitAxis == 1 ? hitSign : 0.0f,
+              hitAxis == 2 ? hitSign : 0.0f};
+    *outNormal = rot * ln;
+  } else {
+    *outNormal = -dir;
+  }
+  return true;
+}
+
+bool EvaluatePortalableAtHit(ServerEnt* pl, const CGameTrace& tr) {
+  auto wpn = pl->active_weapon();
+  uintptr_t gun =
+      entityList ? reinterpret_cast<uintptr_t>(entityList->LookupEntity(wpn))
+                 : 0;
+  if (gun && entityList->IsPortalGun(wpn) && server->TraceFirePortal &&
+      server->FindPortal) {
+    if (tr.plane.normal.SquaredLength() < 0.25f) return false;
+    uint8_t linkage =
+        SE(gun)->field<unsigned char>("m_iPortalLinkageGroupID");
+    if (!entityList->LookupEntity(
+            SE(gun)->field<CBaseHandle>("m_hPrimaryPortal"))) {
+      auto b = server->FindPortal(linkage, false, true);
+      if (b) {
+        SE(gun)->field<CBaseHandle>("m_hPrimaryPortal") =
+            reinterpret_cast<IHandleEntity*>(b)->GetRefEHandle();
+      }
+    }
+    if (!entityList->LookupEntity(
+            SE(gun)->field<CBaseHandle>("m_hSecondaryPortal"))) {
+      auto o = server->FindPortal(linkage, true, true);
+      if (o) {
+        SE(gun)->field<CBaseHandle>("m_hSecondaryPortal") =
+            reinterpret_cast<IHandleEntity*>(o)->GetRefEHandle();
+      }
+    }
+    Vector probeOrigin = tr.endpos + tr.plane.normal * 8.0f;
+    Vector probeDir = -tr.plane.normal;
+    TracePortalPlacementInfo_t pinfo{};
+    pinfo.ePlacementResult = PORTAL_PLACEMENT_INVALID_SURFACE;
+    int ret =
+        server->TraceFirePortal(gun, probeOrigin, probeDir, false, 2, pinfo);
+    auto res = pinfo.ePlacementResult;
+    return (ret != 0 && res >= PORTAL_PLACEMENT_SUCCESS &&
+            res <= PORTAL_PLACEMENT_BUMPED &&
+            (pinfo.finalPos - tr.endpos).Length() <= 16.0f) ||
+           res == PORTAL_PLACEMENT_OVERLAP_LINKED ||
+           res == PORTAL_PLACEMENT_OVERLAP_PARTNER_PORTAL;
+  }
+  return !(tr.surface.flags & SURF_NOPORTAL) &&
+         IsWhiteTileMaterial(tr.surface.name) &&
+         !(tr.contents & (CONTENTS_WINDOW | CONTENTS_GRATE | CONTENTS_WATER |
+                          CONTENTS_SLIME));
 }
 }  // namespace
 
@@ -182,9 +322,10 @@ grpc::Status Portal2HarnessImpl::Raycast(
   }
   float yaw = request->yaw();
   float pitch = request->pitch();
+  bool ignoreTransparent = request->ignore_transparent();
   auto out = std::make_shared<portal2_harness::RaycastResponse>();
   auto ok = std::make_shared<bool>(false);
-  if (!RunOnMainThreadSync(context, [yaw, pitch, out, ok]() {
+  if (!RunOnMainThreadSync(context, [yaw, pitch, ignoreTransparent, out, ok]() {
         if (!server || !engine) return;
         ServerEnt* pl = server->GetPlayer(1);
         if (!pl) return;
@@ -207,44 +348,150 @@ grpc::Status Portal2HarnessImpl::Raycast(
               screen.y < 0.0f || screen.y >= sh) {
             out->set_hit(false);
             out->set_out_of_fov(true);
+            out->set_surface_kind(portal2_harness::SURFACE_UNKNOWN);
             return;
           }
         }
 
         out->set_out_of_fov(false);
-        CTraceFilterSimple filter;
-        filter.SetPassEntity(pl);
+        RaycastFilter filter;
+        filter.passEnt = pl;
+        if (ignoreTransparent && entityList) {
+          for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+            auto info = entityList->GetEntityInfoByIndex(i);
+            if (!info || !info->m_pEntity) continue;
+            const char* cls = server->GetEntityClassName(info->m_pEntity);
+            if (cls && std::strcmp(cls, "projected_wall_entity") == 0) {
+              filter.skipEnts.push_back(info->m_pEntity);
+            }
+          }
+        }
+
+        int mask = ignoreTransparent ? MASK_OPAQUE : (MASK_SOLID | MASK_WATER);
         CGameTrace tr;
-        if (!engine->Trace(eye, ang, kRaycastMaxDist, MASK_OPAQUE, filter,
-                           tr)) {
+        bool hasHit = engine->Trace(eye, ang, kRaycastMaxDist, mask, filter, tr);
+
+        Vector hitPos = hasHit ? tr.endpos : Vector{0, 0, 0};
+        Vector hitNormal = hasHit ? tr.plane.normal : Vector{0, 0, 0};
+        float hitDist = hasHit ? (tr.endpos - eye).Length() : kRaycastMaxDist;
+        int hitMark = 0;
+        bool hitIsGratingClip = false;
+        bool hitIsFizzler = false;
+
+        if (!ignoreTransparent) {
+          CGameTrace clipTr;
+          if (engine->Trace(eye, ang, kRaycastMaxDist, MASK_PLAYERSOLID, filter,
+                            clipTr) &&
+              !clipTr.startsolid && (clipTr.contents & CONTENTS_PLAYERCLIP) &&
+              !ContainsCaseInsensitive(clipTr.surface.name, "glass")) {
+            float clipDist = (clipTr.endpos - eye).Length();
+            bool isClipBacking =
+                hasHit && (clipTr.plane.normal.Dot(tr.plane.normal) > 0.9f) &&
+                (std::fabs((tr.endpos - clipTr.endpos)
+                               .Dot(clipTr.plane.normal)) <= 6.0f);
+            if (!hasHit || (clipDist + 6.0f < hitDist && !isClipBacking)) {
+              hasHit = true;
+              hitPos = clipTr.endpos;
+              hitNormal = clipTr.plane.normal;
+              hitDist = clipDist;
+              hitIsGratingClip = true;
+            }
+          }
+
+          if (entityList) {
+            for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+              auto info = entityList->GetEntityInfoByIndex(i);
+              if (!info || !info->m_pEntity) continue;
+              void* ent = info->m_pEntity;
+              const char* cls = server->GetEntityClassName(ent);
+              if (!cls || std::strcmp(cls, "trigger_portal_cleanser") != 0)
+                continue;
+              if (IsScaffoldingFizzler(server->GetEntityName(ent))) continue;
+              auto se = SE(ent);
+              if (se->field<bool>("m_bDisabled")) continue;
+              float fDist = 0.0f;
+              Vector fNorm;
+              if (RayIntersectObb(eye, dir, hitDist, se->abs_origin(),
+                                  se->abs_angles(), se->collision().OBBMins(),
+                                  se->collision().OBBMaxs(), &fDist, &fNorm)) {
+                hasHit = true;
+                hitDist = fDist;
+                hitPos = eye + dir * fDist;
+                hitNormal = fNorm;
+                hitMark = ResolveCanonicalFizzlerMark(ent);
+                hitIsFizzler = true;
+                hitIsGratingClip = false;
+              }
+            }
+          }
+        }
+
+        if (!hasHit) {
           out->set_hit(false);
+          out->set_surface_kind(portal2_harness::SURFACE_UNKNOWN);
           return;
         }
 
-        out->set_hit(true);
-        out->mutable_pos()->set_x(tr.endpos.x);
-        out->mutable_pos()->set_y(tr.endpos.y);
-        out->mutable_pos()->set_z(tr.endpos.z);
-        out->mutable_normal()->set_x(tr.plane.normal.x);
-        out->mutable_normal()->set_y(tr.plane.normal.y);
-        out->mutable_normal()->set_z(tr.plane.normal.z);
-        out->set_dist((tr.endpos - eye).Length());
+        bool portalable = false;
+        portal2_harness::SurfaceKind surfaceKind =
+            portal2_harness::SURFACE_UNKNOWN;
 
-        bool portalable = !(tr.surface.flags & SURF_NOPORTAL) &&
-                          tr.surface.name &&
-                          std::strcmp(tr.surface.name, "**studio**") != 0;
-        out->set_portalable(portalable);
-
-        int hitMark = 0;
-        if (tr.m_pEnt) {
-          const CBaseHandle& h =
-              static_cast<const IHandleEntity*>(tr.m_pEnt)->GetRefEHandle();
-          if (h) {
-            hitMark = markTable.GetMark(
-                h.GetEntryIndex(), static_cast<uint16_t>(h.GetSerialNumber()));
+        if (hitIsFizzler) {
+          surfaceKind = portal2_harness::SURFACE_FIZZLER;
+        } else if (hitIsGratingClip) {
+          surfaceKind = portal2_harness::SURFACE_GRATING;
+        } else {
+          if (tr.m_pEnt) {
+            const CBaseHandle& h =
+                static_cast<const IHandleEntity*>(tr.m_pEnt)->GetRefEHandle();
+            if (h) {
+              hitMark = markTable.GetMark(
+                  h.GetEntryIndex(),
+                  static_cast<uint16_t>(h.GetSerialNumber()));
+            }
+          }
+          const char* hitCls = SafeEntityClass(tr.m_pEnt);
+          const char* surfName = tr.surface.name;
+          if (hitCls && std::strcmp(hitCls, "projected_wall_entity") == 0) {
+            surfaceKind = portal2_harness::SURFACE_BRIDGE;
+          } else if ((tr.contents & (CONTENTS_WATER | CONTENTS_SLIME)) ||
+                     ContainsCaseInsensitive(surfName, "slime") ||
+                     ContainsCaseInsensitive(surfName, "goo")) {
+            surfaceKind = portal2_harness::SURFACE_GOO;
+          } else if (ContainsCaseInsensitive(surfName, "fizzler")) {
+            surfaceKind = portal2_harness::SURFACE_FIZZLER;
+          } else if ((tr.contents & CONTENTS_GRATE) ||
+                     ContainsCaseInsensitive(surfName, "grate")) {
+            surfaceKind = portal2_harness::SURFACE_GRATING;
+          } else if ((tr.contents & CONTENTS_WINDOW) ||
+                     ContainsCaseInsensitive(surfName, "glass")) {
+            surfaceKind = portal2_harness::SURFACE_GLASS;
+          } else if (surfName && std::strcmp(surfName, "**studio**") == 0) {
+            surfaceKind = portal2_harness::SURFACE_ENTITY;
+          } else {
+            portalable = EvaluatePortalableAtHit(pl, tr);
+            if (portalable) {
+              bool nonTile = (tr.surface.flags & SURF_NOPORTAL) ||
+                             !IsWhiteTileMaterial(surfName);
+              surfaceKind = nonTile ? portal2_harness::SURFACE_PORTAL_GEL
+                                    : portal2_harness::SURFACE_PORTALABLE;
+            } else {
+              surfaceKind = portal2_harness::SURFACE_NOPORTAL;
+            }
           }
         }
+
+        out->set_hit(true);
+        out->mutable_pos()->set_x(hitPos.x);
+        out->mutable_pos()->set_y(hitPos.y);
+        out->mutable_pos()->set_z(hitPos.z);
+        out->mutable_normal()->set_x(hitNormal.x);
+        out->mutable_normal()->set_y(hitNormal.y);
+        out->mutable_normal()->set_z(hitNormal.z);
+        out->set_dist(hitDist);
+        out->set_portalable(portalable);
         out->set_hit_mark(hitMark);
+        out->set_surface_kind(surfaceKind);
       })) {
     return grpc::Status::CANCELLED;
   }
@@ -322,16 +569,26 @@ static void PopulateEntityStateProto(
   }
   Vector obbMins{0, 0, 0};
   Vector obbMaxs{0, 0, 0};
-  if (hasObb) {
-    obbMins = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MINS);
-    obbMaxs = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MAXS);
-  } else if (entityList) {
+  bool gotUnion = false;
+  if (slot.className == "trigger_portal_cleanser" && entityList) {
     auto info = entityList->GetEntityInfoByIndex(entityIndex);
     if (info && info->m_pEntity &&
         static_cast<uint16_t>(info->m_SerialNumber) == slot.serial) {
-      ICollideable& coll = SE(info->m_pEntity)->collision();
-      obbMins = coll.OBBMins();
-      obbMaxs = coll.OBBMaxs();
+      gotUnion = GetFizzlerUnionBounds(info->m_pEntity, &obbMins, &obbMaxs);
+    }
+  }
+  if (!gotUnion) {
+    if (hasObb) {
+      obbMins = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MINS);
+      obbMaxs = GetFieldValue<Vector>(currentBuf, layout, HDEM_FIELD_MAXS);
+    } else if (entityList) {
+      auto info = entityList->GetEntityInfoByIndex(entityIndex);
+      if (info && info->m_pEntity &&
+          static_cast<uint16_t>(info->m_SerialNumber) == slot.serial) {
+        ICollideable& coll = SE(info->m_pEntity)->collision();
+        obbMins = coll.OBBMins();
+        obbMaxs = coll.OBBMaxs();
+      }
     }
   }
   protoState->mutable_obb_mins()->set_x(obbMins.x);

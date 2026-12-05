@@ -22,7 +22,7 @@ uint16_t EntitySnapshotter::GetOrAddClass(const std::string& className) {
   if (it != classNameToId.end()) return it->second;
   uint16_t id = static_cast<uint16_t>(classes.size());
   classNameToId[className] = id;
-  classes.push_back({id, className, {}});
+  classes.push_back({id, className, {}, false});
   classLayouts.resize(classes.size());
   return id;
 }
@@ -38,7 +38,12 @@ uint16_t EntitySnapshotter::GetOrAddField(const std::string& fieldName,
 }
 
 void EntitySnapshotter::DiscoverSchema() {
-  if (schemaDiscovered) return;
+  if (schemaDiscovered) {
+    for (auto& slot : slots) {
+      slot.alive = false;
+    }
+    return;
+  }
 
   classes.clear();
   allFields.clear();
@@ -96,11 +101,9 @@ void EntitySnapshotter::DiscoverSchema() {
   RegisterClassSchema("prop_button");
   RegisterClassSchema("func_weight_button");
   RegisterClassSchema("prop_testchamber_door");
+  RegisterCuratedStatusFields();
 
   if (!server || !entityList) return;
-
-  // Walk each class's SendTable only once (many entities share a class).
-  std::unordered_map<std::string, bool> sendTableDiscovered;
 
   for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
     auto info = entityList->GetEntityInfoByIndex(i);
@@ -111,9 +114,9 @@ void EntitySnapshotter::DiscoverSchema() {
     if (!className) continue;
 
     RegisterClassSchema(className);
-
-    if (!sendTableDiscovered[className]) {
-      sendTableDiscovered[className] = true;
+    uint16_t cid = GetOrAddClass(className);
+    if (!classes[cid].sendTableDiscovered) {
+      classes[cid].sendTableDiscovered = true;
       ServerClass* sc = Memory::VMT<ServerClass*(__rescall*)(void*)>(
           ent, Offsets::GetServerClass)(ent);
       if (sc && sc->m_pTable) {
@@ -121,10 +124,6 @@ void EntitySnapshotter::DiscoverSchema() {
       }
     }
   }
-
-  // The SendTable walk only sees networked props; several puzzle status fields
-  // are datamap-only, so patch them in by hand.
-  RegisterCuratedStatusFields();
 
   schemaDiscovered = true;
 }
@@ -155,20 +154,25 @@ struct CuratedStatusField {
 };
 
 const CuratedStatusField kCuratedStatusFields[] = {
-    {"prop_weighted_cube", "m_nCubeType",
-     HDEM_INT32},  // 0=standard, 2=reflective
-    {"prop_weighted_cube", "m_bActivated", HDEM_BOOL},  // pressing a button
-    {"point_laser_target", "m_bPowered", HDEM_BOOL},    // catcher/relay sensor
-    {"trigger_catapult", "m_bDisabled",
-     HDEM_BOOL},  // faith plate: false=active
-    {"trigger_portal_cleanser", "m_bDisabled",
-     HDEM_BOOL},  // fizzler: false=on/fizzling
+    {"prop_weighted_cube", "m_nCubeType", HDEM_INT32},
+    {"prop_weighted_cube", "m_bActivated", HDEM_BOOL},
+    {"point_laser_target", "m_bPowered", HDEM_BOOL},
+    {"trigger_catapult", "m_bDisabled", HDEM_BOOL},
+    {"trigger_portal_cleanser", "m_bDisabled", HDEM_BOOL},
+    {"prop_floor_cube_button", "m_bButtonState", HDEM_BOOL},
+    {"prop_floor_ball_button", "m_bButtonState", HDEM_BOOL},
+    {"prop_under_floor_button", "m_bButtonState", HDEM_BOOL},
+    {"prop_testchamber_door", "m_bIsOpen", HDEM_BOOL},
+    {"prop_monster_box", "m_bHeld", HDEM_BOOL},
+    {"prop_monster_box", "m_bIsABox", HDEM_BOOL},
+    {"prop_monster_box", "m_bForcedAsBox", HDEM_BOOL},
 };
 }  // namespace
 
-void EntitySnapshotter::RegisterCuratedStatusFields() {
+void EntitySnapshotter::RegisterCuratedStatusFieldsForClass(
+    const std::string& className) {
   for (const auto& curated : kCuratedStatusFields) {
-    // Add the universal fields too, in case this class was absent at discovery.
+    if (className != curated.className) continue;
     RegisterClassSchema(curated.className);
     auto& cls = classes[GetOrAddClass(curated.className)];
 
@@ -183,6 +187,12 @@ void EntitySnapshotter::RegisterCuratedStatusFields() {
 
     uint16_t fid = GetOrAddField(curated.fieldName, curated.type);
     cls.fields.push_back(allFields[fid]);
+  }
+}
+
+void EntitySnapshotter::RegisterCuratedStatusFields() {
+  for (const auto& curated : kCuratedStatusFields) {
+    RegisterCuratedStatusFieldsForClass(curated.className);
   }
 }
 
@@ -284,6 +294,19 @@ void EntitySnapshotter::InitSlot(int index, CEntInfo* info, void* entity) {
   uint16_t cid = GetOrAddClass(slot.className);
   slot.classId = cid;
 
+  if (classes[cid].fields.empty()) {
+    RegisterClassSchema(slot.className);
+    RegisterCuratedStatusFieldsForClass(slot.className);
+  }
+  if (!classes[cid].sendTableDiscovered) {
+    classes[cid].sendTableDiscovered = true;
+    ServerClass* sc = Memory::VMT<ServerClass*(__rescall*)(void*)>(
+        entity, Offsets::GetServerClass)(entity);
+    if (sc && sc->m_pTable) {
+      DiscoverSendTableFields(slot.className, sc->m_pTable);
+    }
+  }
+
   auto& layout = classLayouts[cid];
   if (layout.fields.empty() && !classes[cid].fields.empty()) {
     layout.classId = cid;
@@ -294,7 +317,8 @@ void EntitySnapshotter::InitSlot(int index, CEntInfo* info, void* entity) {
       fs.fieldId = field.fieldId;
       fs.dstOffset = layout.fieldBufSize;
       fs.srcOffset = 0;
-      fs.size = HdemFieldSize(field.type);
+      fs.size = static_cast<uint8_t>(HdemFieldSize(field.type));
+      fs.srcSize = fs.size;
 
       if (field.fieldId == HDEM_FIELD_ORIGIN) {
         fs.mode = ReadMode::AbsOrigin;
@@ -311,9 +335,24 @@ void EntitySnapshotter::InitSlot(int index, CEntInfo* info, void* entity) {
       } else {
         fs.mode = ReadMode::DirectOffset;
         auto val = EntField::getServerOffset(entity, field.name.c_str());
-        fs.srcOffset = val.first;
         if (val.first == 0 || val.second == EntField::Type::NONE) {
           fs.srcOffset = 0;
+          fs.srcSize = 0;
+        } else {
+          fs.srcOffset = static_cast<uint16_t>(val.first);
+          switch (val.second) {
+            case EntField::Type::BOOL:
+            case EntField::Type::CHAR:
+              fs.srcSize = 1;
+              break;
+            case EntField::Type::SHORT:
+              fs.srcSize = 2;
+              break;
+            default:
+              fs.srcSize = fs.size;
+              break;
+          }
+          if (fs.srcSize > fs.size) fs.srcSize = fs.size;
         }
       }
 
@@ -374,6 +413,9 @@ static void ReadFields(EntitySlot& slot, ServerEnt* se,
           if (fs.fieldId == HDEM_FIELD_TOGGLESTATE && fs.size == 4) {
             int intVal = *(char*)((uintptr_t)se + fs.srcOffset);
             std::memcpy(dst, &intVal, 4);
+          } else if (fs.srcSize < fs.size) {
+            std::memset(dst, 0, fs.size);
+            std::memcpy(dst, (const char*)se + fs.srcOffset, fs.srcSize);
           } else {
             std::memcpy(dst, (const char*)se + fs.srcOffset, fs.size);
           }
@@ -388,6 +430,7 @@ static void ReadFields(EntitySlot& slot, ServerEnt* se,
 
 void EntitySnapshotter::Update() {
   if (!server || !entityList) return;
+  if (!schemaDiscovered) DiscoverSchema();
 
   std::lock_guard<std::mutex> lock(mutex);
   currentTick = server->gpGlobals->tickcount;

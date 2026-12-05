@@ -21,11 +21,12 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
   - `Entity(mark, cls, name, pos, angles, vel, obb_mins, obb_maxs, visible, seen, state)`
   - Decoded `.state` keys:
     - `prop_weighted_cube`: `cube_type` (`standard` | `companion` | `reflective` | `sphere` | `antique`), `on_button`
-    - `prop_floor_button` / `*button*`: `pressed`
+    - `prop_monster_box`: `cube_type` (`frankenturret`), `on_button`, `is_box` (upright Frankenturrets hop when not on a button)
+    - `prop_floor_button` / `prop_floor_cube_button` / `prop_floor_ball_button` / `prop_under_floor_button`: `pressed` (cube buttons reject spheres; ball buttons require spheres)
     - `prop_button` (pedestal): `pressed`
     - `point_laser_target`: `powered`
     - `trigger_portal_cleanser` (fizzler): `active`
-    - `prop_testchamber_door`: `{}` (check open/closed visually; `@exit_door` is the chamber exit)
+    - `prop_testchamber_door`: `open` (`@exit_door` is the chamber exit)
 - `bendy.panels` -> `[id]`, `.where(kind=..., visible=..., seen=...)`
   - `Panel(id, kind, normal, corners, center, visible, seen)` (`corners` shape `(4, 3)`, `kind` in `{'floor', 'ceiling', 'wall', 'angled'}`)
   - `panel.uv(u, v)` returns the 3D world point on `[0, 1]^2`; `panel.world_to_uv(pt)` inverts it.
@@ -38,13 +39,13 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)` (pass `target.pos` directly — e.g. `bendy.goto(cube.pos)` — do not add manual standoff, since the 32u nav lattice already stops beside solids and extra offset can push you past the `96u` grab range), `move(dir, ticks, *, jump=False, crouch=False)` (`dir` in `'forward'|'back'|'left'|'right'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
 - **Manipulation (reach `<= 96u`):** `use()`, `press(target)`, `grab(target)`, `place(pos, *, yaw=None)`, `orient(cube, yaw)`
 - **Portals:** `shoot(color, pos)` (`color` in `'blue'|'orange'`, works on any portalable surface including white gel), `traverse(color, *, jump=False, drop=None)`
-- **Sensing & Control:** `obs_ckpt(thing=None, *, frame=None, label='')`, `raycast(yaw, pitch)`, `save(tag)`, `load(tag)`, `step_raw(...)`, `give_up(reason='')`
+- **Sensing & Control:** `obs_ckpt(thing=None, *, frame=None, label='')`, `raycast(yaw, pitch, *, ignore_transparent=False)`, `save(tag)`, `load(tag)`, `step_raw(...)`, `give_up(reason='')`
 
 ## Exploration, `obs_ckpt`, FOV `raycast`, & Savestates
 
 - **Pan & inspect:** loop `bendy.look(yaw, pitch)` + `bendy.obs_ckpt(label=...)` to scan the chamber. In `egocentric` mode, entities/panels appear once seen.
 - **`obs_ckpt`:** `obs_ckpt()` captures a compact scene summary + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'diff'`, `'portals'`, `'beams'`, any `Entity`/`Panel`/`Beam`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
-- **Camera-FOV-gated `raycast(yaw, pitch)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov)`. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
+- **Camera-FOV-gated `raycast(yaw, pitch, *, ignore_transparent=False)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov, surface)` where `surface` is `'portalable'|'portal_gel'|'noportal'|'glass'|'grating'|'goo'|'fizzler'|'entity'|'bridge'|'unknown'`. Pass `ignore_transparent=True` to probe portalable surfaces or white gel behind glass/grating/fizzlers/bridges. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
 - **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
 
 ## Portal 2 Physics & Gotchas

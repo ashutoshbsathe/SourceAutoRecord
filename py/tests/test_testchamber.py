@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -11,18 +12,25 @@ from p2harness import harness_pb2 as pb
 from testchamber import DEFAULT_SKILL_PATH
 from testchamber import Bendy
 from testchamber import ModelReply
+from testchamber import RaycastHit
+from testchamber import WorldView
 from testchamber import extract_bendycode
 from testchamber import load_skill_prompt
 from testchamber import run_episode
 from testchamber import run_turn
+from testchamber import semantic_diff
+from testchamber.smoke import resolve_gate_names
+from testchamber.world import _project_state
 
 
 class _StubTransport:
     """Minimal gRPC transport stub for pure-Python runner and driver tests."""
 
-    def __init__(self, macro_fn: Any = None):
+    def __init__(self, macro_fn: Any = None, raycast_fn: Any = None):
         self.macro_fn = macro_fn
+        self.raycast_fn = raycast_fn
         self.calls: list[str] = []
+        self.raycast_calls: list[tuple[float, float, bool]] = []
         self.state = pb.GameState(
             server_tick=1,
             health=100,
@@ -68,8 +76,13 @@ class _StubTransport:
         self.state.server_tick += 1
         return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=1), self.state
 
-    def raycast(self, yaw: float, pitch: float) -> pb.RaycastResponse:
+    def raycast(
+        self, yaw: float, pitch: float, *, ignore_transparent: bool = False
+    ) -> Any:
         self.calls.append('raycast')
+        self.raycast_calls.append((yaw, pitch, ignore_transparent))
+        if self.raycast_fn is not None:
+            return self.raycast_fn(yaw, pitch, ignore_transparent)
         return pb.RaycastResponse(hit=True, dist=64.0)
 
     def save_state(self, save_dir: str, tag: str) -> pb.SaveResponse:
@@ -284,3 +297,163 @@ def test_portable_skill_md_and_claude_symlink() -> None:
     assert symlink.is_symlink()
     assert os.readlink(symlink) == '../../.agents/skills/bendy'
     assert load_skill_prompt().startswith('---\nname: bendy\n')
+
+
+@pytest.mark.parametrize(
+    ('kind', 'expected'),
+    [
+        (0, 'unknown'),
+        (1, 'portalable'),
+        (2, 'noportal'),
+        (3, 'glass'),
+        (4, 'grating'),
+        (5, 'goo'),
+        (6, 'fizzler'),
+        (7, 'entity'),
+        (8, 'bridge'),
+        (9, 'portal_gel'),
+        (99, 'unknown'),
+    ],
+)
+def test_raycast_surface_kind_mapping(kind: int, expected: str) -> None:
+    """Map every SurfaceKind enum value (0..9) and unknown fallback cleanly."""
+    resp = SimpleNamespace(
+        hit=True,
+        pos=pb.Vector3(x=10.0, y=20.0, z=30.0),
+        normal=pb.Vector3(x=0.0, y=0.0, z=1.0),
+        dist=128.0,
+        portalable=expected in ('portalable', 'portal_gel'),
+        hit_mark=0,
+        out_of_fov=False,
+        surface_kind=kind,
+    )
+    hit = RaycastHit.from_proto(resp)
+    assert hit.surface == expected
+    assert hit.hit is True
+    assert hit.dist == 128.0
+
+
+def test_bendy_raycast_forwards_ignore_transparent() -> None:
+    """Bendy.raycast forwards ignore_transparent and decodes surface into trace."""
+
+    def fake_rc(yaw: float, pitch: float, ignore_transparent: bool) -> Any:
+        return SimpleNamespace(
+            hit=True,
+            pos=pb.Vector3(x=1.0, y=2.0, z=3.0),
+            normal=pb.Vector3(x=-1.0, y=0.0, z=0.0),
+            dist=320.0 if ignore_transparent else 96.0,
+            portalable=ignore_transparent,
+            hit_mark=0,
+            out_of_fov=False,
+            surface_kind=1 if ignore_transparent else 4,
+        )
+
+    stub = _StubTransport(raycast_fn=fake_rc)
+    bendy = Bendy(stub)
+    bendy.start_episode('m1', auto_save_start=False, skip_airlock=False)
+    bendy.begin_turn()
+
+    h1 = bendy.raycast(45.0, -5.0)
+    h2 = bendy.raycast(45.0, -5.0, ignore_transparent=True)
+
+    assert stub.raycast_calls == [(45.0, -5.0, False), (45.0, -5.0, True)]
+    assert h1.surface == 'grating' and h1.portalable is False
+    assert h2.surface == 'portalable' and h2.portalable is True
+    assert 'surface=grating' in bendy.turn_trace[0].detail
+    assert 'ignore_transparent=True' not in bendy.turn_trace[0].args
+    assert 'surface=portalable' in bendy.turn_trace[1].detail
+    assert 'ignore_transparent=True' in bendy.turn_trace[1].args
+
+    if hasattr(pb, 'SURFACE_PORTAL_GEL'):
+        req = pb.RaycastRequest(yaw=10.0, pitch=0.0, ignore_transparent=True)
+        assert req.ignore_transparent is True
+        proto_resp = pb.RaycastResponse(
+            hit=True, dist=40.0, portalable=True, surface_kind=pb.SURFACE_PORTAL_GEL
+        )
+        assert RaycastHit.from_proto(proto_resp).surface == 'portal_gel'
+
+
+def test_project_state_doors_monster_box_and_floor_buttons() -> None:
+    """Decode state for chamber doors, monster boxes, and all floor button variants."""
+    assert _project_state('prop_testchamber_door', {}) == {'open': False}
+    assert _project_state('prop_testchamber_door', {'m_bIsOpen': False}) == {
+        'open': False
+    }
+    assert _project_state('prop_testchamber_door', {'m_bIsOpen': True}) == {
+        'open': True
+    }
+
+    assert _project_state('prop_monster_box', {}) == {
+        'cube_type': 'frankenturret',
+        'on_button': False,
+        'is_box': False,
+    }
+    assert _project_state(
+        'prop_monster_box', {'m_bForcedAsBox': True, 'm_bIsABox': True}
+    ) == {
+        'cube_type': 'frankenturret',
+        'on_button': True,
+        'is_box': True,
+    }
+
+    for cls in (
+        'prop_floor_cube_button',
+        'prop_floor_ball_button',
+        'prop_under_floor_button',
+    ):
+        assert _project_state(cls, {}) == {'pressed': False}
+        assert _project_state(cls, {'m_bButtonState': False}) == {'pressed': False}
+        assert _project_state(cls, {'m_bButtonState': True}) == {'pressed': True}
+
+    wv = WorldView()
+    s1 = wv.observe(
+        pb.GameState(
+            server_tick=10,
+            health=100,
+            entity_snapshot=pb.EntitySnapshot(
+                is_full_snapshot=True,
+                entities=[
+                    pb.EntityState(
+                        entity_index=5,
+                        serial_number=1,
+                        mark=2,
+                        class_name='prop_testchamber_door',
+                        target_name='chdr37-door',
+                        visible=True,
+                        seen=True,
+                        fields=[pb.EntityField(name='m_bIsOpen', bool_val=False)],
+                    )
+                ],
+            ),
+        )
+    )
+    s2 = wv.observe(
+        pb.GameState(
+            server_tick=20,
+            health=100,
+            entity_snapshot=pb.EntitySnapshot(
+                is_full_snapshot=False,
+                entities=[
+                    pb.EntityState(
+                        entity_index=5,
+                        serial_number=1,
+                        mark=2,
+                        class_name='prop_testchamber_door',
+                        target_name='chdr37-door',
+                        visible=True,
+                        seen=True,
+                        fields=[pb.EntityField(name='m_bIsOpen', bool_val=True)],
+                    )
+                ],
+            ),
+        )
+    )
+    assert s1.entities[2].state == {'open': False}
+    assert s2.entities[2].state == {'open': True}
+    assert 'open: False->True' in semantic_diff(s1, s2)
+
+
+def test_smoke_resolve_gate_names_includes_g5() -> None:
+    """Smoke CLI resolves g5 explicitly and includes g5 in all."""
+    assert resolve_gate_names('g5') == ['g5']
+    assert 'g5' in resolve_gate_names('all')

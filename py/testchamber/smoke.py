@@ -1,6 +1,6 @@
 """End-to-end live-game smoke suite for the TestChamber (bendy) harness.
 
-Exercises Gates G1-G4 against a live Portal 2 SAR Harness instance:
+Exercises Gates G1-G5 against a live Portal 2 SAR Harness instance:
   - g1: Handshake/PhysicsConstants, visible/seen, corners[4], OBBs, beams,
         portal matrix_to_linked M, camera-FOV-gated raycast, frame-sync,
         and OBS_GLOBAL vs OBS_EGOCENTRIC.
@@ -9,6 +9,8 @@ Exercises Gates G1-G4 against a live Portal 2 SAR Harness instance:
   - g3: Atomic .p2sav SaveState/LoadState round-trip, fast load latency,
         clean Valve SAVE/ directory, and bit-exact state/seen/portal restore.
   - g4: Exploration + obs_ckpt + dual-role laser NumPy solve + Azorae M @ p.
+  - g5: Fizzler dedup, airlock/scaffolding suppression, door open state,
+        enriched Raycast SurfaceKind & ignore_transparent, egocentric + .p2sav.
 
 Usage:
     PYTHONPATH=py uv run python -m testchamber.smoke
@@ -45,6 +47,11 @@ from .world import PhysicsConstants
 
 DEFAULT_AZORAE_MAP = 'workshop/927053855830294446/1522623535'
 DEFAULT_DUAL_ROLE_MAP = 'workshop/17093866141393312246/1782237070'
+DEFAULT_G5_FIZZLER_MAP = 'workshop/1008186498344588142/1587302363'
+DEFAULT_G5_DOOR_MAP = 'workshop/773991568444874262/1579996332'
+DEFAULT_G5_SURFACE_MAP = 'workshop/797611191256573720/1553906433'
+
+_SCAFFOLD_FIZZLER_SUFFIXES = ('-fizz_invis', '-dn_fizz', '-lift_fizzler')
 
 _GRABBABLE_CLASSES = frozenset(
     {'prop_weighted_cube', 'prop_monster_box', 'npc_portal_turret_floor'}
@@ -113,11 +120,14 @@ def _find_temp_sav_leftovers(save_dir: Path | None) -> list[str]:
 
 @dataclass
 class SmokeConfig:
-    """Configuration shared across Gate G1-G4 runners."""
+    """Configuration shared across Gate G1-G5 runners."""
 
     primary_map: str = DEFAULT_AZORAE_MAP
     dual_role_map: str = DEFAULT_DUAL_ROLE_MAP
     azorae_map: str = DEFAULT_AZORAE_MAP
+    g5_fizzler_map: str = DEFAULT_G5_FIZZLER_MAP
+    g5_door_map: str = DEFAULT_G5_DOOR_MAP
+    g5_surface_map: str = DEFAULT_G5_SURFACE_MAP
     out_dir: Path | None = None
     save_dir: Path | None = None
     corridor_ticks: int = 0
@@ -869,11 +879,348 @@ def run_gate_g4(ctx: SmokeContext) -> str:
     return '; '.join(parts)
 
 
+def _assert_foundation_hygiene(bendy: Bendy) -> None:
+    """Verify airlock doors and scaffolding cleansers are suppressed."""
+    for ent in bendy.entities:
+        if ent.cls == 'prop_testchamber_door':
+            require(
+                'airlock_door' not in ent.name.lower(),
+                f'suppressed airlock_door leaked: {ent.name!r}',
+            )
+        elif ent.cls == 'trigger_portal_cleanser':
+            require(
+                ent.name != '@exit_elevator_cleanser'
+                and not ent.name.endswith(_SCAFFOLD_FIZZLER_SUFFIXES),
+                f'scaffolding cleanser leaked: {ent.name!r}',
+            )
+
+
+def _run_g5_fizzler_and_raycast(ctx: SmokeContext) -> str:
+    """Verify split fizzler dedup, unioned bounds, door suppression, fizzler raycast."""
+    map_name = ctx.config.g5_fizzler_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G5 fizzler map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    _assert_foundation_hygiene(bendy)
+
+    fiz21 = bendy.entities.where(cls='trigger_portal_cleanser', name='fiz21-brush')
+    require(len(fiz21) == 1, f'expected 1 deduped fiz21-brush, got {len(fiz21)}')
+    fiz21_h = float(fiz21[0].obb_maxs[2] - fiz21[0].obb_mins[2])
+    require(
+        fiz21_h >= 300.0,
+        f'fiz21-brush Z span {fiz21_h:.1f}u not unioned (expected >=300u)',
+    )
+
+    fiz15 = bendy.entities.where(cls='trigger_portal_cleanser', name='fiz15-brush')
+    require(len(fiz15) == 1, f'expected 1 deduped fiz15-brush, got {len(fiz15)}')
+    fiz15_h = float(fiz15[0].obb_maxs[2] - fiz15[0].obb_mins[2])
+    require(
+        fiz15_h >= 200.0,
+        f'fiz15-brush Z span {fiz15_h:.1f}u not unioned (expected >=200u)',
+    )
+    require(
+        fiz15[0].state.get('active') is True,
+        f'fiz15-brush not active: {fiz15[0].state}',
+    )
+
+    ent_door = bendy.entities.by_name('@entrance_door')
+    require(
+        ent_door is not None and isinstance(ent_door.state.get('open'), bool),
+        f'@entrance_door missing bool open state: {ent_door}',
+    )
+
+    bendy.goto([1344.0, 256.0, 128.0])
+    aim = np.array(
+        [fiz15[0].pos[0], fiz15[0].pos[1], bendy.me.eye_pos[2]], dtype=np.float32
+    )
+    bendy.look_at(aim)
+    hit_fiz = bendy.raycast(bendy.me.yaw, bendy.me.pitch)
+    require(
+        hit_fiz.hit and not hit_fiz.out_of_fov,
+        f'fizzler raycast failed: {hit_fiz}',
+    )
+    require(
+        hit_fiz.surface == 'fizzler',
+        f'expected fizzler surface, got {hit_fiz.surface!r}',
+    )
+    require(not hit_fiz.portalable, 'active fizzler reported portalable=True')
+    require(
+        hit_fiz.hit_mark == fiz15[0].mark,
+        f'fizzler hit_mark {hit_fiz.hit_mark} != {fiz15[0].mark}',
+    )
+
+    hit_thru = bendy.raycast(bendy.me.yaw, bendy.me.pitch, ignore_transparent=True)
+    require(
+        hit_thru.hit and not hit_thru.out_of_fov,
+        f'ignore_transparent fizzler raycast failed: {hit_thru}',
+    )
+    require(
+        hit_thru.surface != 'fizzler',
+        'ignore_transparent=True stopped on active fizzler',
+    )
+    require(
+        hit_thru.dist > hit_fiz.dist + 32.0,
+        f'ignore_transparent dist {hit_thru.dist:.1f}u <= fizzler {hit_fiz.dist:.1f}u',
+    )
+
+    return (
+        f'fizzler dedup ok (fiz21_z={fiz21_h:.0f}u, '
+        f'raycast fizzler={hit_fiz.dist:.0f}u -> '
+        f'{hit_thru.surface}@{hit_thru.dist:.0f}u)'
+    )
+
+
+def _run_g5_door_and_egocentric(ctx: SmokeContext) -> str:
+    """Verify real door open flip, scaffolding suppression, egocentric, and .p2sav."""
+    map_name = ctx.config.g5_door_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G5 door map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy(max_rollbacks=5)
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    _assert_foundation_hygiene(bendy)
+
+    chdr37 = bendy.entities.by_name('chdr37-door')
+    bt38 = bendy.entities.by_name('bt38-btn')
+    require(chdr37 is not None, 'chdr37-door not found')
+    require(bt38 is not None, 'bt38-btn not found')
+    require(
+        chdr37.state.get('open') is False,
+        f'chdr37-door started open: {chdr37.state}',
+    )
+
+    chdr85 = bendy.entities.by_name('chdr85-door')
+    bendy.goto([3008.0, 180.0, 256.0])
+    bendy.look_at([3008.0, 180.0, 318.0])
+    bendy.wait(30)
+    if chdr85 is not None and not bendy.entities[chdr85.mark].state.get('open'):
+        try:
+            bendy.move('forward', 25)
+        except ActionError:
+            pass
+        bendy.use()
+        bendy.wait(60)
+    if chdr85 is not None:
+        require(
+            bendy.entities[chdr85.mark].state.get('open') is True,
+            f'chdr85-door failed to open: {bendy.entities[chdr85.mark].state}',
+        )
+        bendy.wait(60)
+
+    bendy.goto([2896.0, 192.0, 256.0])
+    bendy.goto([3008.0, 320.0, 256.0])
+    bendy.goto([3008.0, 608.0, 256.0])
+    me_pos_str = tuple(round(float(v), 1) for v in bendy.me.pos)
+    require(
+        float(bendy.me.pos[1]) > 520.0,
+        f'failed to cross chdr85-door: me.pos={me_pos_str}',
+    )
+    bendy.goto([2944.0, 1088.0, 256.0])
+    bendy.goto(bt38.pos)
+    for _ in range(4):
+        if bendy.entities[bt38.mark].state.get('pressed'):
+            break
+        dist = float(np.linalg.norm(bt38.pos[:2] - bendy.me.pos[:2]))
+        if dist < 8.0:
+            bendy.wait(10)
+            continue
+        aim_btn = np.array(
+            [bt38.pos[0], bt38.pos[1], bendy.me.eye_pos[2]], dtype=np.float32
+        )
+        bendy.look_at(aim_btn)
+        try:
+            bendy.move('forward', max(6, min(24, int(dist / 3.5))))
+        except ActionError:
+            pass
+        bendy.wait(10)
+    bendy.wait(60)
+    bt38_dist = float(np.linalg.norm(bt38.pos[:2] - bendy.me.pos[:2]))
+    me_pos_str = tuple(round(float(v), 1) for v in bendy.me.pos)
+    require(
+        bendy.entities[bt38.mark].state.get('pressed') is True,
+        f'bt38-btn not pressed: {bendy.entities[bt38.mark].state} '
+        f'(me.pos={me_pos_str}, dist={bt38_dist:.1f}u)',
+    )
+    require(
+        bendy.entities[chdr37.mark].state.get('open') is True,
+        f'chdr37-door did not open after bt38-btn: {bendy.entities[chdr37.mark].state}',
+    )
+
+    bendy.start_episode(map_name, obs_mode='egocentric', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    _assert_foundation_hygiene(bendy)
+    require(
+        all(e.seen for e in bendy.entities) and all(p.seen for p in bendy.panels),
+        'egocentric mode leaked unseen items',
+    )
+    for yaw in (0.0, 90.0, 180.0, -90.0):
+        bendy.look(yaw=yaw, pitch=0.0)
+    require(
+        all(e.seen for e in bendy.entities) and all(p.seen for p in bendy.panels),
+        'egocentric mode leaked unseen items after sweep',
+    )
+    for door in bendy.entities.where(cls='prop_testchamber_door'):
+        require(
+            isinstance(door.state.get('open'), bool),
+            f'door {door.mark} missing bool open state in egocentric mode',
+        )
+
+    load_ms = _verify_p2sav_roundtrip(
+        ctx,
+        bendy,
+        'g5_ego_door',
+        expect_portals=False,
+        expect_held=False,
+    )
+    require(
+        all(e.seen for e in bendy.entities) and all(p.seen for p in bendy.panels),
+        'egocentric .p2sav restore leaked unseen items',
+    )
+    return f'door chdr37 open False->True ok, ego + .p2sav ({load_ms:.0f}ms)'
+
+
+def _g5_goto(bendy: Bendy, target: Any, step: str) -> None:
+    """Run goto with step and player-position context on ActionError."""
+    try:
+        bendy.goto(target)
+    except ActionError as exc:
+        pos_s = tuple(round(float(v), 1) for v in bendy.me.pos)
+        raise CheckError(f'{step}: {exc} (me.pos={pos_s})') from exc
+
+
+def _run_g5_surfaces(ctx: SmokeContext) -> str:
+    """Verify Raycast classifies glass, grating, goo, and portalable behind glass."""
+    map_name = ctx.config.g5_surface_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G5 surface map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    _assert_foundation_hygiene(bendy)
+    me_pos_s = tuple(round(float(v), 1) for v in bendy.me.pos)
+    require(
+        float(bendy.me.pos[0]) > 140.0,
+        f'1553906433 airlock did not clear: me.pos={me_pos_s}',
+    )
+
+    fiz7 = bendy.entities.where(cls='trigger_portal_cleanser', name='fiz7-brush')
+    require(len(fiz7) == 1, f'expected 1 deduped fiz7-brush, got {len(fiz7)}')
+    fiz7_h = float(fiz7[0].obb_maxs[2] - fiz7[0].obb_mins[2])
+    require(fiz7_h >= 300.0, f'fiz7-brush Z span {fiz7_h:.1f}u not unioned (>=300u)')
+
+    _g5_goto(bendy, [192.0, 448.0, 256.0], '1553906433 west-of-panel')
+    _g5_goto(bendy, [544.0, 608.0, 256.0], '1553906433 glass-vantage')
+    bendy.look_at([640.0, 608.0, 320.0])
+    hit_glass = bendy.raycast(bendy.me.yaw, bendy.me.pitch)
+    require(
+        hit_glass.hit and not hit_glass.out_of_fov,
+        f'glass raycast failed: {hit_glass}',
+    )
+    require(
+        hit_glass.surface == 'glass',
+        f'expected surface=glass, got {hit_glass.surface!r}',
+    )
+    require(not hit_glass.portalable, 'glass reported portalable=True')
+
+    hit_behind = bendy.raycast(bendy.me.yaw, bendy.me.pitch, ignore_transparent=True)
+    require(
+        hit_behind.hit and not hit_behind.out_of_fov,
+        f'ignore_transparent glass raycast failed: {hit_behind}',
+    )
+    require(
+        hit_behind.dist > hit_glass.dist + 32.0,
+        f'ignore_transparent dist {hit_behind.dist:.1f}u '
+        f'<= glass {hit_glass.dist:.1f}u',
+    )
+    require(
+        hit_behind.portalable and hit_behind.surface == 'portalable',
+        f'expected portalable behind glass, got {hit_behind.surface!r} '
+        f'(portalable={hit_behind.portalable})',
+    )
+
+    _g5_goto(bendy, [448.0, 656.0, 256.0], '1553906433 pre-laser')
+    bendy.look(yaw=90.0, pitch=0.0)
+    try:
+        bendy.move('forward', 35, jump=True)
+    except ActionError as exc:
+        pos_s = tuple(round(float(v), 1) for v in bendy.me.pos)
+        raise CheckError(f'1553906433 laser-jump: {exc} (me.pos={pos_s})') from exc
+    _g5_goto(bendy, [448.0, 928.0, 256.0], '1553906433 grate-goo-vantage')
+    bendy.look_at([448.0, 1728.0, 255.0])
+    hit_grate = bendy.raycast(bendy.me.yaw, bendy.me.pitch)
+    require(
+        hit_grate.hit and not hit_grate.out_of_fov,
+        f'grating raycast failed: {hit_grate}',
+    )
+    require(
+        hit_grate.surface == 'grating',
+        f'expected surface=grating, got {hit_grate.surface!r}',
+    )
+    require(not hit_grate.portalable, 'grating reported portalable=True')
+
+    hit_past_grate = bendy.raycast(
+        bendy.me.yaw, bendy.me.pitch, ignore_transparent=True
+    )
+    require(
+        hit_past_grate.hit and not hit_past_grate.out_of_fov,
+        f'ignore_transparent grating raycast failed: {hit_past_grate}',
+    )
+    require(
+        hit_past_grate.surface != 'grating',
+        'ignore_transparent=True stopped on grating',
+    )
+    require(
+        hit_past_grate.dist > hit_grate.dist + 16.0,
+        f'ignore_transparent dist {hit_past_grate.dist:.1f}u '
+        f'<= grating {hit_grate.dist:.1f}u',
+    )
+
+    bendy.look_at([448.0, 1440.0, 96.0])
+    hit_goo = bendy.raycast(bendy.me.yaw, bendy.me.pitch)
+    require(hit_goo.hit and not hit_goo.out_of_fov, f'goo raycast failed: {hit_goo}')
+    require(hit_goo.surface == 'goo', f'expected surface=goo, got {hit_goo.surface!r}')
+    require(not hit_goo.portalable, 'goo reported portalable=True')
+
+    return (
+        f'surfaces ok (glass@{hit_glass.dist:.0f}u->portalable@{hit_behind.dist:.0f}u, '
+        f'grating@{hit_grate.dist:.0f}u->{hit_past_grate.surface}'
+        f'@{hit_past_grate.dist:.0f}u, goo@{hit_goo.dist:.0f}u)'
+    )
+
+
+def run_gate_g5(ctx: SmokeContext) -> str:
+    """Run G5 foundation & Raycast surface verification across canonical maps."""
+    parts: list[str] = []
+    skipped: list[str] = []
+
+    for fn in (
+        _run_g5_fizzler_and_raycast,
+        _run_g5_door_and_egocentric,
+        _run_g5_surfaces,
+    ):
+        try:
+            parts.append(fn(ctx))
+        except SkipGate as exc:
+            skipped.append(str(exc))
+
+    if not parts and skipped:
+        raise SkipGate('; '.join(skipped))
+    if skipped:
+        parts.extend(f'SKIP({s})' for s in skipped)
+    return '; '.join(parts)
+
+
 GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g1': run_gate_g1,
     'g2': run_gate_g2,
     'g3': run_gate_g3,
     'g4': run_gate_g4,
+    'g5': run_gate_g5,
 }
 
 
@@ -936,7 +1283,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--gate',
-        choices=('g1', 'g2', 'g3', 'g4', 'all'),
+        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'all'),
         default='all',
         help='which verification gate to run (default: all)',
     )
@@ -1004,7 +1351,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_gate_names(gate_arg: str) -> list[str]:
     """Expand --gate into an ordered list of gate identifiers."""
     if gate_arg == 'all':
-        return ['g1', 'g2', 'g3', 'g4']
+        return ['g1', 'g2', 'g3', 'g4', 'g5']
     return [gate_arg]
 
 

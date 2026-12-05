@@ -78,11 +78,21 @@ class P2Harness:
         )
 
     def raycast(
-        self, yaw: float, pitch: float, timeout: float = 10.0
+        self,
+        yaw: float,
+        pitch: float,
+        timeout: float = 10.0,
+        *,
+        ignore_transparent: bool = False,
     ) -> harness_pb2.RaycastResponse:
         """Call camera-FOV-gated Raycast RPC along (yaw, pitch)."""
         return self.stub.Raycast(
-            harness_pb2.RaycastRequest(yaw=yaw, pitch=pitch), timeout=timeout
+            harness_pb2.RaycastRequest(
+                yaw=yaw,
+                pitch=pitch,
+                ignore_transparent=bool(ignore_transparent),
+            ),
+            timeout=timeout,
         )
 
     def save_state(

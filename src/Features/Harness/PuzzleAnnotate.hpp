@@ -8,6 +8,9 @@ class SeenState;
 
 bool IsHarnessMarkedClass(const char* className);
 bool IsHarnessMarkedEntity(void* ent, const char* className);
+bool IsScaffoldingFizzler(const char* name);
+bool GetFizzlerUnionBounds(void* ent, Vector* outMins, Vector* outMaxs);
+int ResolveCanonicalFizzlerMark(void* ent);
 bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
                           const Vector& endpoint, void* emitter);
 void UpdateHarnessVisibility();

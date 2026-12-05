@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <unordered_set>
 #include <vector>
@@ -54,6 +55,7 @@ void MarkTable::RebuildFromWorld() {
     int index;
     long rx, ry, rz;
     std::string cname;
+    bool isCube;
   };
   std::vector<Cand> cands;
   for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
@@ -64,9 +66,12 @@ void MarkTable::RebuildFromWorld() {
     Vector o = SE(info->m_pEntity)->abs_origin();
     uint32_t key = (static_cast<uint32_t>(i) << 16) |
                    static_cast<uint16_t>(info->m_SerialNumber);
+    bool isCube = !std::strcmp(className, "prop_weighted_cube") ||
+                  !std::strcmp(className, "prop_monster_box");
     cands.push_back(
         {key, i, std::lround(o.x), std::lround(o.y), std::lround(o.z),
-         CanonicalName(className, server->GetEntityName(info->m_pEntity))});
+         CanonicalName(className, server->GetEntityName(info->m_pEntity)),
+         isCube});
   }
 
   std::lock_guard<std::mutex> lock(mutex);
@@ -144,18 +149,21 @@ void MarkTable::RebuildFromWorld() {
           // no phantom mark churns; the 768u backstop above frees it if it is
           // ever used (moves off the spawn). Otherwise defer to the inherit
           // grace (a genuine second cube placed elsewhere).
-          auto nb = nameBirth.find(c->cname);
-          if (nb != nameBirth.end()) {
-            long dx = c->rx - std::lround(nb->second.x);
-            long dy = c->ry - std::lround(nb->second.y);
-            long dz = c->rz - std::lround(nb->second.z);
-            if (dx * dx + dy * dy + dz * dz < kRespawnBirthSq) {
-              suppressed[c->key] =
-                  Vector{(float)c->rx, (float)c->ry, (float)c->rz};
-              if (sar_harness_mark_debug.GetBool())
-                console->Print("[markdbg] respawn-suppressed [%d] %s @ birth\n",
-                               c->index, c->cname.c_str());
-              continue;
+          if (c->isCube) {
+            auto nb = nameBirth.find(c->cname);
+            if (nb != nameBirth.end()) {
+              long dx = c->rx - std::lround(nb->second.x);
+              long dy = c->ry - std::lround(nb->second.y);
+              long dz = c->rz - std::lround(nb->second.z);
+              if (dx * dx + dy * dy + dz * dz < kRespawnBirthSq) {
+                suppressed[c->key] =
+                    Vector{(float)c->rx, (float)c->ry, (float)c->rz};
+                if (sar_harness_mark_debug.GetBool())
+                  console->Print(
+                      "[markdbg] respawn-suppressed [%d] %s @ birth\n",
+                      c->index, c->cname.c_str());
+                continue;
+              }
             }
           }
           if (primed && deferred[c->key]++ < kInheritGrace) {
@@ -173,8 +181,10 @@ void MarkTable::RebuildFromWorld() {
     deferred.erase(c->key);
     if (!c->cname.empty()) {
       nameMark.emplace(c->cname, mark);
-      nameBirth.emplace(c->cname,
-                        Vector{(float)c->rx, (float)c->ry, (float)c->rz});
+      if (c->isCube) {
+        nameBirth.emplace(c->cname,
+                          Vector{(float)c->rx, (float)c->ry, (float)c->rz});
+      }
     }
     if (primed && sar_harness_mark_debug.GetBool())
       console->Print("[markdbg] mark %d -> [%d] %s (%s)\n", mark, c->index,

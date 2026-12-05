@@ -62,6 +62,8 @@ enum PortalColor : int;
 extern const uint32_t PortalColor_internal_data_[];
 enum ResultCode : int;
 extern const uint32_t ResultCode_internal_data_[];
+enum SurfaceKind : int;
+extern const uint32_t SurfaceKind_internal_data_[];
 class ActionRequest;
 struct ActionRequestDefaultTypeInternal;
 extern ActionRequestDefaultTypeInternal _ActionRequest_default_instance_;
@@ -265,6 +267,9 @@ internal::EnumTraitsT<::portal2_harness::PortalColor_internal_data_>
 template <>
 internal::EnumTraitsT<::portal2_harness::ResultCode_internal_data_>
     internal::EnumTraitsImpl::value<::portal2_harness::ResultCode>;
+template <>
+internal::EnumTraitsT<::portal2_harness::SurfaceKind_internal_data_>
+    internal::EnumTraitsImpl::value<::portal2_harness::SurfaceKind>;
 }  // namespace protobuf
 }  // namespace google
 
@@ -435,6 +440,50 @@ inline const ::std::string& ResultCode_Name(ResultCode value) {
 inline bool ResultCode_Parse(
     ::absl::string_view name, ResultCode* PROTOBUF_NONNULL value) {
   return ::google::protobuf::internal::ParseNamedEnum<ResultCode>(ResultCode_descriptor(), name,
+                                           value);
+}
+enum SurfaceKind : int {
+  SURFACE_UNKNOWN = 0,
+  SURFACE_PORTALABLE = 1,
+  SURFACE_NOPORTAL = 2,
+  SURFACE_GLASS = 3,
+  SURFACE_GRATING = 4,
+  SURFACE_GOO = 5,
+  SURFACE_FIZZLER = 6,
+  SURFACE_ENTITY = 7,
+  SURFACE_BRIDGE = 8,
+  SURFACE_PORTAL_GEL = 9,
+  SurfaceKind_INT_MIN_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::min(),
+  SurfaceKind_INT_MAX_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::max(),
+};
+
+extern const uint32_t SurfaceKind_internal_data_[];
+inline constexpr SurfaceKind SurfaceKind_MIN =
+    static_cast<SurfaceKind>(0);
+inline constexpr SurfaceKind SurfaceKind_MAX =
+    static_cast<SurfaceKind>(9);
+inline bool SurfaceKind_IsValid(int value) {
+  return 0 <= value && value <= 9;
+}
+inline constexpr int SurfaceKind_ARRAYSIZE = 9 + 1;
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL SurfaceKind_descriptor();
+template <typename T>
+const ::std::string& SurfaceKind_Name(T value) {
+  static_assert(::std::is_same<T, SurfaceKind>::value ||
+                    ::std::is_integral<T>::value,
+                "Incorrect type passed to SurfaceKind_Name().");
+  return SurfaceKind_Name(static_cast<SurfaceKind>(value));
+}
+template <>
+inline const ::std::string& SurfaceKind_Name(SurfaceKind value) {
+  return ::google::protobuf::internal::NameOfDenseEnum<SurfaceKind_descriptor, 0, 9>(
+      static_cast<int>(value));
+}
+inline bool SurfaceKind_Parse(
+    ::absl::string_view name, SurfaceKind* PROTOBUF_NONNULL value) {
+  return ::google::protobuf::internal::ParseNamedEnum<SurfaceKind>(SurfaceKind_descriptor(), name,
                                            value);
 }
 
@@ -3034,6 +3083,7 @@ class RaycastRequest final : public ::google::protobuf::Message
   enum : int {
     kYawFieldNumber = 1,
     kPitchFieldNumber = 2,
+    kIgnoreTransparentFieldNumber = 3,
   };
   // float yaw = 1;
   void clear_yaw() ;
@@ -3055,11 +3105,21 @@ class RaycastRequest final : public ::google::protobuf::Message
   void _internal_set_pitch(float value);
 
   public:
+  // bool ignore_transparent = 3;
+  void clear_ignore_transparent() ;
+  bool ignore_transparent() const;
+  void set_ignore_transparent(bool value);
+
+  private:
+  bool _internal_ignore_transparent() const;
+  void _internal_set_ignore_transparent(bool value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.RaycastRequest)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<1, 2,
+  static const ::google::protobuf::internal::TcParseTable<2, 3,
                                    0, 0,
                                    2>
       _table_;
@@ -3083,6 +3143,7 @@ class RaycastRequest final : public ::google::protobuf::Message
     ::google::protobuf::internal::CachedSize _cached_size_;
     float yaw_;
     float pitch_;
+    bool ignore_transparent_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -6045,6 +6106,7 @@ class RaycastResponse final : public ::google::protobuf::Message
     kPortalableFieldNumber = 5,
     kOutOfFovFieldNumber = 7,
     kHitMarkFieldNumber = 6,
+    kSurfaceKindFieldNumber = 8,
   };
   // .portal2_harness.Vector3 pos = 2;
   bool has_pos() const;
@@ -6126,11 +6188,21 @@ class RaycastResponse final : public ::google::protobuf::Message
   void _internal_set_hit_mark(::int32_t value);
 
   public:
+  // .portal2_harness.SurfaceKind surface_kind = 8;
+  void clear_surface_kind() ;
+  ::portal2_harness::SurfaceKind surface_kind() const;
+  void set_surface_kind(::portal2_harness::SurfaceKind value);
+
+  private:
+  ::portal2_harness::SurfaceKind _internal_surface_kind() const;
+  void _internal_set_surface_kind(::portal2_harness::SurfaceKind value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.RaycastResponse)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<3, 7,
+  static const ::google::protobuf::internal::TcParseTable<3, 8,
                                    2, 0,
                                    2>
       _table_;
@@ -6159,6 +6231,7 @@ class RaycastResponse final : public ::google::protobuf::Message
     bool portalable_;
     bool out_of_fov_;
     ::int32_t hit_mark_;
+    int surface_kind_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -14750,6 +14823,30 @@ inline void RaycastRequest::_internal_set_pitch(float value) {
   _impl_.pitch_ = value;
 }
 
+// bool ignore_transparent = 3;
+inline void RaycastRequest::clear_ignore_transparent() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ignore_transparent_ = false;
+  _impl_._has_bits_[0] &= ~0x00000004u;
+}
+inline bool RaycastRequest::ignore_transparent() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.RaycastRequest.ignore_transparent)
+  return _internal_ignore_transparent();
+}
+inline void RaycastRequest::set_ignore_transparent(bool value) {
+  _internal_set_ignore_transparent(value);
+  _impl_._has_bits_[0] |= 0x00000004u;
+  // @@protoc_insertion_point(field_set:portal2_harness.RaycastRequest.ignore_transparent)
+}
+inline bool RaycastRequest::_internal_ignore_transparent() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.ignore_transparent_;
+}
+inline void RaycastRequest::_internal_set_ignore_transparent(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.ignore_transparent_ = value;
+}
+
 // -------------------------------------------------------------------
 
 // RaycastResponse
@@ -15068,6 +15165,30 @@ inline bool RaycastResponse::_internal_out_of_fov() const {
 inline void RaycastResponse::_internal_set_out_of_fov(bool value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.out_of_fov_ = value;
+}
+
+// .portal2_harness.SurfaceKind surface_kind = 8;
+inline void RaycastResponse::clear_surface_kind() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.surface_kind_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000080u;
+}
+inline ::portal2_harness::SurfaceKind RaycastResponse::surface_kind() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.RaycastResponse.surface_kind)
+  return _internal_surface_kind();
+}
+inline void RaycastResponse::set_surface_kind(::portal2_harness::SurfaceKind value) {
+  _internal_set_surface_kind(value);
+  _impl_._has_bits_[0] |= 0x00000080u;
+  // @@protoc_insertion_point(field_set:portal2_harness.RaycastResponse.surface_kind)
+}
+inline ::portal2_harness::SurfaceKind RaycastResponse::_internal_surface_kind() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::SurfaceKind>(_impl_.surface_kind_);
+}
+inline void RaycastResponse::_internal_set_surface_kind(::portal2_harness::SurfaceKind value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.surface_kind_ = value;
 }
 
 // -------------------------------------------------------------------
@@ -22928,6 +23049,12 @@ struct is_proto_enum<::portal2_harness::ResultCode> : std::true_type {};
 template <>
 inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::ResultCode>() {
   return ::portal2_harness::ResultCode_descriptor();
+}
+template <>
+struct is_proto_enum<::portal2_harness::SurfaceKind> : std::true_type {};
+template <>
+inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::SurfaceKind>() {
+  return ::portal2_harness::SurfaceKind_descriptor();
 }
 
 }  // namespace protobuf

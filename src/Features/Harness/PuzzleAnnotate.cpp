@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -72,17 +73,140 @@ bool IsHarnessMarkedClass(const char* className) {
   return className && kClassColors.find(className) != kClassColors.end();
 }
 
-// Mark gate: class membership, minus two carve-outs. Portals are referenced by
-// color (the blue_portal / orange_portal percept slots + a dedicated overlay),
-// never a generic integer mark, so they stay out of the mark table entirely.
-// Transient laser re-emit segments ghost at (0,0,0) with an identity transform;
-// a real emitter always has a true origin.
+static bool EndsWith(const char* s, const char* suffix) {
+  size_t sl = std::strlen(s), fl = std::strlen(suffix);
+  return sl >= fl && std::memcmp(s + sl - fl, suffix, fl) == 0;
+}
+
+static void ExpandBounds(Vector& bmin, Vector& bmax, const Vector& p) {
+  bmin.x = std::min(bmin.x, p.x);
+  bmin.y = std::min(bmin.y, p.y);
+  bmin.z = std::min(bmin.z, p.z);
+  bmax.x = std::max(bmax.x, p.x);
+  bmax.y = std::max(bmax.y, p.y);
+  bmax.z = std::max(bmax.z, p.z);
+}
+
+static CEntInfo* FindLowerSiblingFizzler(void* ent, const char* name,
+                                         int* outIdx = nullptr) {
+  if (!ent || !name || !*name || !server || !entityList) return nullptr;
+  const CBaseHandle& h =
+      static_cast<const IHandleEntity*>(ent)->GetRefEHandle();
+  if (!h) return nullptr;
+  int limit = std::min(h.GetEntryIndex(), Offsets::NUM_ENT_ENTRIES);
+  for (int j = 0; j < limit; ++j) {
+    auto info = entityList->GetEntityInfoByIndex(j);
+    if (!info || !info->m_pEntity) continue;
+    const char* oc = server->GetEntityClassName(info->m_pEntity);
+    if (!oc || std::strcmp(oc, "trigger_portal_cleanser") != 0) continue;
+    const char* on = server->GetEntityName(info->m_pEntity);
+    if (on && !std::strcmp(on, name)) {
+      if (outIdx) *outIdx = j;
+      return info;
+    }
+  }
+  return nullptr;
+}
+
+bool IsScaffoldingFizzler(const char* name) {
+  if (!name || !*name) return false;
+  return !std::strcmp(name, "@exit_elevator_cleanser") ||
+         EndsWith(name, "-fizz_invis") || EndsWith(name, "-dn_fizz") ||
+         EndsWith(name, "-lift_fizzler");
+}
+
+bool GetFizzlerUnionBounds(void* ent, Vector* outMins, Vector* outMaxs) {
+  if (!ent || !outMins || !outMaxs) return false;
+  auto se = SE(ent);
+  Vector o0 = se->abs_origin();
+  Vector mins0 = se->collision().OBBMins();
+  Vector maxs0 = se->collision().OBBMaxs();
+  const char* name = server ? server->GetEntityName(ent) : nullptr;
+  if (!name || !*name || !entityList) {
+    *outMins = mins0;
+    *outMaxs = maxs0;
+    return true;
+  }
+
+  const float kMax = std::numeric_limits<float>::max();
+  Vector wMin{kMax, kMax, kMax}, wMax{-kMax, -kMax, -kMax};
+  int count = 0;
+  for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+    auto info = entityList->GetEntityInfoByIndex(i);
+    if (!info || !info->m_pEntity) continue;
+    const char* cls = server->GetEntityClassName(info->m_pEntity);
+    if (!cls || std::strcmp(cls, "trigger_portal_cleanser") != 0) continue;
+    const char* on = server->GetEntityName(info->m_pEntity);
+    if (!on || std::strcmp(on, name) != 0) continue;
+    auto sse = SE(info->m_pEntity);
+    Vector so = sse->abs_origin();
+    Vector smin = sse->collision().OBBMins(), smax = sse->collision().OBBMaxs();
+    Matrix srot = Math::AngleMatrix(sse->abs_angles());
+    for (int k = 0; k < 8; ++k) {
+      Vector c{(k & 1) ? smax.x : smin.x, (k & 2) ? smax.y : smin.y,
+               (k & 4) ? smax.z : smin.z};
+      ExpandBounds(wMin, wMax, so + srot * c);
+    }
+    ++count;
+  }
+  if (count <= 1) {
+    *outMins = mins0;
+    *outMaxs = maxs0;
+    return true;
+  }
+
+  Matrix rot0 = Math::AngleMatrix(se->abs_angles());
+  Vector lMin{kMax, kMax, kMax}, lMax{-kMax, -kMax, -kMax};
+  for (int k = 0; k < 8; ++k) {
+    Vector d{((k & 1) ? wMax.x : wMin.x) - o0.x,
+             ((k & 2) ? wMax.y : wMin.y) - o0.y,
+             ((k & 4) ? wMax.z : wMin.z) - o0.z};
+    Vector loc{
+        static_cast<float>(rot0(0, 0) * d.x + rot0(1, 0) * d.y +
+                           rot0(2, 0) * d.z),
+        static_cast<float>(rot0(0, 1) * d.x + rot0(1, 1) * d.y +
+                           rot0(2, 1) * d.z),
+        static_cast<float>(rot0(0, 2) * d.x + rot0(1, 2) * d.y +
+                           rot0(2, 2) * d.z),
+    };
+    ExpandBounds(lMin, lMax, loc);
+  }
+  *outMins = lMin;
+  *outMaxs = lMax;
+  return true;
+}
+
+int ResolveCanonicalFizzlerMark(void* ent) {
+  if (!ent || !server || !entityList) return 0;
+  const CBaseHandle& h =
+      static_cast<const IHandleEntity*>(ent)->GetRefEHandle();
+  if (!h) return 0;
+  int mark = markTable.GetMark(h.GetEntryIndex(),
+                               static_cast<uint16_t>(h.GetSerialNumber()));
+  if (mark > 0) return mark;
+  int lowerIdx = -1;
+  auto* info =
+      FindLowerSiblingFizzler(ent, server->GetEntityName(ent), &lowerIdx);
+  return info ? markTable.GetMark(lowerIdx,
+                                  static_cast<uint16_t>(info->m_SerialNumber))
+              : 0;
+}
+
 bool IsHarnessMarkedEntity(void* ent, const char* className) {
   if (!IsHarnessMarkedClass(className)) return false;
   if (!std::strcmp(className, "prop_portal")) return false;
   if (!std::strcmp(className, "env_portal_laser")) {
     Vector o = SE(ent)->abs_origin();
     if (o.x == 0.0f && o.y == 0.0f && o.z == 0.0f) return false;
+  }
+  if (!std::strcmp(className, "prop_testchamber_door")) {
+    const char* name = server ? server->GetEntityName(ent) : nullptr;
+    if (name && std::strstr(name, "airlock_door")) return false;
+  }
+  if (!std::strcmp(className, "trigger_portal_cleanser")) {
+    const char* name = server ? server->GetEntityName(ent) : nullptr;
+    if (IsScaffoldingFizzler(name)) return false;
+    if (FindLowerSiblingFizzler(ent, name) != nullptr) return false;
   }
   return true;
 }
@@ -115,8 +239,9 @@ static bool MarkVisible(const Vector& eye, void* player, void* ent,
 static bool EntityVisible(const Vector& eye, void* player, void* ent,
                           const Vector& origin, const Vector& mins,
                           const Vector& maxs, const QAngle& angles) {
-  if (MarkVisible(eye, player, ent, origin)) return true;
   auto rot = Math::AngleMatrix(angles);
+  if (MarkVisible(eye, player, ent, origin + rot * ((mins + maxs) * 0.5f)))
+    return true;
   for (int i = 0; i < 8; ++i) {
     Vector corner{(i & 1) ? maxs.x : mins.x, (i & 2) ? maxs.y : mins.y,
                   (i & 4) ? maxs.z : mins.z};
@@ -139,8 +264,9 @@ static bool InFrame(const Vector& origin, const Vector& mins,
                     const Vector& maxs, const QAngle& angles, int sw, int sh) {
   if (sw <= 0 || sh <= 0) return true;
   auto rot = Math::AngleMatrix(angles);
+  Vector center = origin + rot * ((mins + maxs) * 0.5f);
   for (int i = 0; i <= 8; ++i) {
-    Vector p = origin;
+    Vector p = center;
     if (i < 8) {
       Vector c{(i & 1) ? maxs.x : mins.x, (i & 2) ? maxs.y : mins.y,
                (i & 4) ? maxs.z : mins.z};
@@ -251,6 +377,9 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
     Vector mins = se->collision().OBBMins();
     Vector maxs = se->collision().OBBMaxs();
     QAngle angles = se->abs_angles();
+    if (!std::strcmp(className, "trigger_portal_cleanser")) {
+      GetFizzlerUnionBounds(ent, &mins, &maxs);
+    }
 
     bool inFrame = InFrame(origin, mins, maxs, angles, sw, sh);
     bool visible = false;
