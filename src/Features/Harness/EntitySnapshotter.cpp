@@ -166,6 +166,9 @@ const CuratedStatusField kCuratedStatusFields[] = {
     {"prop_monster_box", "m_bHeld", HDEM_BOOL},
     {"prop_monster_box", "m_bIsABox", HDEM_BOOL},
     {"prop_monster_box", "m_bForcedAsBox", HDEM_BOOL},
+    {"prop_tractor_beam", "m_bEnabled", HDEM_BOOL},
+    {"prop_tractor_beam", "m_flLinearForce", HDEM_FLOAT},
+    {"prop_wall_projector", "m_bEnabled", HDEM_BOOL},
 };
 }  // namespace
 

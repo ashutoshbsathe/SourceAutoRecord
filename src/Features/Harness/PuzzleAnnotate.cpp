@@ -1,6 +1,7 @@
 #include "PuzzleAnnotate.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -11,7 +12,6 @@
 
 #include "Entity.hpp"
 #include "Event.hpp"
-#include "Features/Camera.hpp"
 #include "Features/EntityList.hpp"
 #include "Features/OverlayRender.hpp"
 #include "LaserGeometry.hpp"
@@ -63,8 +63,7 @@ static const std::unordered_map<std::string, Color> kClassColors = {
     {"trigger_portal_cleanser", {0, 210, 160}},   // fizzler - teal
     {"trigger_catapult", {255, 105, 180}},        // faith plate - pink
     {"prop_tractor_beam", {180, 255, 60}},        // funnel - lime
-    // Not matchable by classname alone, so omitted: folding panels/stairs
-    // (func_brush keyed by targetname) and gels/light bridges (paint surfaces).
+    {"prop_wall_projector", {0, 220, 255}},       // light bridge - cyan
 };
 
 // Whether this class is annotated/marked; MarkTable consults this too so the
@@ -208,6 +207,15 @@ bool IsHarnessMarkedEntity(void* ent, const char* className) {
     if (IsScaffoldingFizzler(name)) return false;
     if (FindLowerSiblingFizzler(ent, name) != nullptr) return false;
   }
+  if (!std::strcmp(className, "prop_tractor_beam")) {
+    auto se = SE(ent);
+    Vector o = se->abs_origin();
+    if (o.x == 0.0f && o.y == 0.0f && o.z == 0.0f) return false;
+    if (entityList &&
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hMoveParent"))) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -250,19 +258,46 @@ static bool EntityVisible(const Vector& eye, void* player, void* ent,
   return false;
 }
 
-static bool PointInFrame(const Vector& p, int sw, int sh) {
-  if (sw <= 0 || sh <= 0) return true;
-  Vector s;
-  if (engine->PointToScreen(p, s) != 0) return false;
-  return s.x >= 0 && s.x < sw && s.y >= 0 && s.y < sh;
+struct CameraFrustum {
+  Vector eye{0, 0, 0};
+  Vector fwd{1, 0, 0};
+  Vector right{0, -1, 0};
+  Vector up{0, 0, 1};
+  float tanHalfH = 1.0f;
+  float tanHalfV = 0.75f;
+};
+
+static bool GetLiveCamera(CameraFrustum* out, void** outPlayer) {
+  if (!server || !engine) return false;
+  int slot = GET_SLOT();
+  ServerEnt* pl = server->GetPlayer(slot + 1);
+  if (!pl) return false;
+  out->eye = pl->abs_origin() + server->GetViewOffset(pl) +
+             server->GetPortalLocal(pl).m_vEyeOffset;
+  QAngle eyeAng = engine->GetAngles(slot);
+  Math::AngleVectors(eyeAng, &out->fwd, &out->right, &out->up);
+  int sw = 0, sh = 0;
+  if (engine->GetScreenSize) engine->GetScreenSize(nullptr, sw, sh);
+  float aspect = (sw > 0 && sh > 0)
+                     ? static_cast<float>(sw) / static_cast<float>(sh)
+                     : (4.0f / 3.0f);
+  out->tanHalfV = 0.75f;
+  out->tanHalfH = out->tanHalfV * aspect;
+  if (outPlayer) *outPlayer = pl;
+  return true;
 }
 
-// True if any box sample point projects onto the screen, i.e. the entity is at
-// least partly in frame; gates the label clamp so off-screen entities' numbers
-// aren't dragged onto a screen edge.
+static bool PointInFrame(const Vector& p, const CameraFrustum& cam) {
+  Vector d = p - cam.eye;
+  float depth = d.Dot(cam.fwd);
+  if (depth <= 1.0f) return false;
+  return std::fabs(d.Dot(cam.right)) <= depth * cam.tanHalfH &&
+         std::fabs(d.Dot(cam.up)) <= depth * cam.tanHalfV;
+}
+
 static bool InFrame(const Vector& origin, const Vector& mins,
-                    const Vector& maxs, const QAngle& angles, int sw, int sh) {
-  if (sw <= 0 || sh <= 0) return true;
+                    const Vector& maxs, const QAngle& angles,
+                    const CameraFrustum& cam) {
   auto rot = Math::AngleMatrix(angles);
   Vector center = origin + rot * ((mins + maxs) * 0.5f);
   for (int i = 0; i <= 8; ++i) {
@@ -272,18 +307,17 @@ static bool InFrame(const Vector& origin, const Vector& mins,
                (i & 4) ? maxs.z : mins.z};
       p = origin + rot * c;
     }
-    if (PointInFrame(p, sw, sh)) return true;
+    if (PointInFrame(p, cam)) return true;
   }
   return false;
 }
 
-static bool PanelVisible(const Vector& eye, void* player,
-                         const PanelDesc& panel, int sw, int sh,
-                         Vector* outVisPt = nullptr) {
-  if ((eye - panel.center).Dot(panel.planeNormal) <= 0.0f) return false;
+static bool PanelVisible(const CameraFrustum& cam, void* player,
+                         const PanelDesc& panel, Vector* outVisPt = nullptr) {
+  if ((cam.eye - panel.center).Dot(panel.planeNormal) <= 0.0f) return false;
   auto testPt = [&](const Vector& pt) {
-    if (!PointInFrame(pt, sw, sh)) return false;
-    if (!MarkVisible(eye, player, nullptr, pt)) return false;
+    if (!PointInFrame(pt, cam)) return false;
+    if (!MarkVisible(cam.eye, player, nullptr, pt)) return false;
     if (outVisPt) *outVisPt = pt;
     return true;
   };
@@ -299,12 +333,12 @@ static bool PanelVisible(const Vector& eye, void* player,
   return false;
 }
 
-static bool BeamPointsVisible(const Vector& eye, void* player, void* emitter,
-                              const Vector& origin, const Vector& mid,
-                              const Vector& endpoint, int sw, int sh) {
+static bool BeamPointsVisible(const CameraFrustum& cam, void* player,
+                              void* emitter, const Vector& origin,
+                              const Vector& mid, const Vector& endpoint) {
   const Vector pts[3] = {origin, mid, endpoint};
   for (const Vector& p : pts) {
-    if (PointInFrame(p, sw, sh) && MarkVisible(eye, player, emitter, p)) {
+    if (PointInFrame(p, cam) && MarkVisible(cam.eye, player, emitter, p)) {
       return true;
     }
   }
@@ -319,19 +353,282 @@ std::unordered_set<int> g_visiblePanels;
 std::unordered_set<int> g_seenPanels;
 std::unordered_set<int> g_visibleBeams;
 std::unordered_set<int> g_seenBeams;
+std::unordered_set<int> g_visibleFunnels;
+std::unordered_set<int> g_seenFunnels;
+std::unordered_set<int> g_visibleBridges;
+std::unordered_set<int> g_seenBridges;
+
+int ResolveEntityMark(void* ent) {
+  if (!ent) return 0;
+  const CBaseHandle& h =
+      static_cast<const IHandleEntity*>(ent)->GetRefEHandle();
+  if (!h) return 0;
+  return markTable.GetMark(h.GetEntryIndex(),
+                           static_cast<uint16_t>(h.GetSerialNumber()));
+}
+
+int FieldSeenKey(int emitterMark, int segment, const Vector& a,
+                 const Vector& b) {
+  if (emitterMark > 0) {
+    return (emitterMark << 4) | (segment & 0xF);
+  }
+  auto q = [](float v) -> uint32_t {
+    return static_cast<uint32_t>(std::lround(v / 8.0f));
+  };
+  uint32_t h = 2166136261u;
+  auto mix = [&](uint32_t v) {
+    h ^= v;
+    h *= 16777619u;
+  };
+  mix(q(a.x));
+  mix(q(a.y));
+  mix(q(a.z));
+  mix(q(b.x));
+  mix(q(b.y));
+  mix(q(b.z));
+  return -static_cast<int>((h & 0x7FFFFFFEu) | 1u);
+}
+
+int ResolveProjectedSegmentIndex(void* segEnt, void* emitter) {
+  int segIdx = 1;
+  if (emitter && entityList &&
+      EntField::getServerOffset(emitter, "m_hFirstChild").second !=
+          EntField::Type::NONE) {
+    void* cur = entityList->LookupEntity(
+        SE(emitter)->field<CBaseHandle>("m_hFirstChild"));
+    for (int hop = 0; cur && hop < 16; ++hop) {
+      if (cur == segEnt) {
+        segIdx = hop;
+        break;
+      }
+      if (EntField::getServerOffset(cur, "m_hChildSegment").second ==
+          EntField::Type::NONE)
+        break;
+      cur = entityList->LookupEntity(
+          SE(cur)->field<CBaseHandle>("m_hChildSegment"));
+    }
+  }
+  return segIdx < 1 ? 1 : segIdx;
+}
+
+int ResolvePortalSource(void* srcPortal, const Vector& startPt) {
+  if (srcPortal && server) {
+    const char* pcls = server->GetEntityClassName(srcPortal);
+    if (pcls && std::strcmp(pcls, "prop_portal") == 0) {
+      return SE(srcPortal)->field<bool>("m_bIsPortal2")
+                 ? portal2_harness::SOURCE_PORTAL_ORANGE
+                 : portal2_harness::SOURCE_PORTAL_BLUE;
+    }
+  }
+  LivePortal blue = ReadPortal(false);
+  LivePortal orange = ReadPortal(true);
+  float dBlue = blue.active ? (startPt - blue.center).Length() : 1e9f;
+  float dOrange = orange.active ? (startPt - orange.center).Length() : 1e9f;
+  if (dBlue <= 64.0f && dBlue <= dOrange)
+    return portal2_harness::SOURCE_PORTAL_BLUE;
+  if (dOrange <= 64.0f) return portal2_harness::SOURCE_PORTAL_ORANGE;
+  return portal2_harness::SOURCE_EMITTER;
+}
+
+bool BuildBridgeCorners(void* ent, Vector outCorners[4]) {
+  auto se = SE(ent);
+  Vector start = se->field<Vector>("m_vecStartPoint");
+  Vector end = se->field<Vector>("m_vecEndPoint");
+  if ((end - start).SquaredLength() < 1.0f) return false;
+  float width = se->field<float>("m_flWidth");
+  float halfW = (width > 1.0f) ? (width * 0.5f) : 32.0f;
+  Vector right, up;
+  Math::AngleVectors(se->abs_angles(), nullptr, &right, &up);
+  if (right.SquaredLength() < 0.25f) {
+    Vector dir = (end - start).Normalize();
+    Vector ref = (std::fabs(dir.z) < 0.9f) ? Vector{0, 0, 1} : Vector{1, 0, 0};
+    right = dir.Cross(ref).Normalize();
+  } else if (up.z < -0.9f) {
+    right = -right;
+  }
+  outCorners[0] = start + right * halfW;
+  outCorners[1] = end + right * halfW;
+  outCorners[2] = end - right * halfW;
+  outCorners[3] = start - right * halfW;
+  return true;
+}
+
+bool BridgeVisible(const CameraFrustum& cam, void* player, void* ent,
+                   const Vector corners[4]) {
+  Vector center = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25f;
+  if (PointInFrame(center, cam) && MarkVisible(cam.eye, player, ent, center))
+    return true;
+  for (int c = 0; c < 4; ++c) {
+    Vector d = center - corners[c];
+    float len = d.Length();
+    Vector pt = (len > 1e-3f)
+                    ? corners[c] + d * (std::min(2.0f, len * 0.25f) / len)
+                    : corners[c];
+    if (PointInFrame(pt, cam) && MarkVisible(cam.eye, player, ent, pt))
+      return true;
+  }
+  return false;
+}
 }  // namespace
+
+std::vector<LiveFunnelSeg> CollectAndUpdateFunnels() {
+  std::vector<LiveFunnelSeg> out;
+  if (!server || !entityList || !engine) return out;
+
+  CameraFrustum cam;
+  void* player = nullptr;
+  bool canTrack = GetLiveCamera(&cam, &player);
+
+  std::unordered_set<int> frameVisible;
+  for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+    auto info = entityList->GetEntityInfoByIndex(i);
+    if (!info || !info->m_pEntity) continue;
+    void* ent = info->m_pEntity;
+    const char* cls = server->GetEntityClassName(ent);
+    if (!cls || std::strcmp(cls, "projected_tractor_beam_entity") != 0)
+      continue;
+
+    auto se = SE(ent);
+    Vector origin = se->field<Vector>("m_vecStartPoint");
+    Vector endpoint = se->field<Vector>("m_vecEndPoint");
+    if ((endpoint - origin).SquaredLength() < 1.0f) continue;
+
+    void* emitter =
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hOwnerEntity"));
+    int emitterMark = ResolveEntityMark(emitter);
+
+    void* srcPortal =
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hSourcePortal"));
+    int segment = 0;
+    int source = portal2_harness::SOURCE_EMITTER;
+    if (srcPortal) {
+      segment = ResolveProjectedSegmentIndex(ent, emitter);
+      source = ResolvePortalSource(srcPortal, origin);
+    }
+
+    float speed = 0.0f;
+    if (emitter &&
+        EntField::getServerOffset(emitter, "m_flLinearForce").second !=
+            EntField::Type::NONE) {
+      speed = SE(emitter)->field<float>("m_flLinearForce");
+    }
+    if (std::fabs(speed) < 1e-3f) {
+      void* trig = entityList->LookupEntity(
+          se->field<CBaseHandle>("m_hTractorBeamTrigger"));
+      if (trig) {
+        auto tse = SE(trig);
+        float mag = std::fabs(tse->field<float>("m_linearForce"));
+        speed = tse->field<bool>("m_bReversed") ? -mag : mag;
+      }
+    }
+
+    int key = FieldSeenKey(emitterMark, segment, origin, endpoint);
+    bool vis = false;
+    if (canTrack) {
+      Vector mid = (origin + endpoint) * 0.5f;
+      void* skipEnt = (segment == 0) ? emitter : nullptr;
+      vis = BeamPointsVisible(cam, player, skipEnt, origin, mid, endpoint);
+      if (vis) frameVisible.insert(key);
+    }
+
+    out.push_back({emitterMark, segment, source, key, origin, endpoint, speed,
+                   vis, false});
+  }
+
+  std::sort(out.begin(), out.end(),
+            [](const LiveFunnelSeg& a, const LiveFunnelSeg& b) {
+              if (a.emitterMark != b.emitterMark)
+                return a.emitterMark < b.emitterMark;
+              if (a.segment != b.segment) return a.segment < b.segment;
+              return a.seenKey < b.seenKey;
+            });
+
+  {
+    std::lock_guard<std::mutex> lock(g_seenMutex);
+    if (canTrack) {
+      g_visibleFunnels = std::move(frameVisible);
+      g_seenFunnels.insert(g_visibleFunnels.begin(), g_visibleFunnels.end());
+    }
+    for (auto& seg : out) {
+      if (!canTrack) seg.visible = g_visibleFunnels.count(seg.seenKey) > 0;
+      seg.seen = g_seenFunnels.count(seg.seenKey) > 0;
+    }
+  }
+  return out;
+}
+
+std::vector<LiveBridgeSeg> CollectAndUpdateBridges() {
+  std::vector<LiveBridgeSeg> out;
+  if (!server || !entityList || !engine) return out;
+
+  CameraFrustum cam;
+  void* player = nullptr;
+  bool canTrack = GetLiveCamera(&cam, &player);
+
+  std::unordered_set<int> frameVisible;
+  for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+    auto info = entityList->GetEntityInfoByIndex(i);
+    if (!info || !info->m_pEntity) continue;
+    void* ent = info->m_pEntity;
+    const char* cls = server->GetEntityClassName(ent);
+    if (!cls || std::strcmp(cls, "projected_wall_entity") != 0) continue;
+
+    LiveBridgeSeg seg;
+    if (!BuildBridgeCorners(ent, seg.corners)) continue;
+
+    auto se = SE(ent);
+    void* emitter =
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hOwnerEntity"));
+    seg.emitterMark = ResolveEntityMark(emitter);
+
+    void* srcPortal =
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hSourcePortal"));
+    seg.segment = 0;
+    seg.source = portal2_harness::SOURCE_EMITTER;
+    if (srcPortal) {
+      seg.segment = ResolveProjectedSegmentIndex(ent, emitter);
+      seg.source = ResolvePortalSource(srcPortal,
+                                       se->field<Vector>("m_vecStartPoint"));
+    }
+
+    seg.seenKey =
+        FieldSeenKey(seg.emitterMark, seg.segment, seg.corners[0], seg.corners[2]);
+    if (canTrack) {
+      seg.visible = BridgeVisible(cam, player, ent, seg.corners);
+      if (seg.visible) frameVisible.insert(seg.seenKey);
+    }
+
+    out.push_back(seg);
+  }
+
+  std::sort(out.begin(), out.end(),
+            [](const LiveBridgeSeg& a, const LiveBridgeSeg& b) {
+              if (a.emitterMark != b.emitterMark)
+                return a.emitterMark < b.emitterMark;
+              if (a.segment != b.segment) return a.segment < b.segment;
+              return a.seenKey < b.seenKey;
+            });
+
+  {
+    std::lock_guard<std::mutex> lock(g_seenMutex);
+    if (canTrack) {
+      g_visibleBridges = std::move(frameVisible);
+      g_seenBridges.insert(g_visibleBridges.begin(), g_visibleBridges.end());
+    }
+    for (auto& seg : out) {
+      if (!canTrack) seg.visible = g_visibleBridges.count(seg.seenKey) > 0;
+      seg.seen = g_seenBridges.count(seg.seenKey) > 0;
+    }
+  }
+  return out;
+}
 
 bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
                           const Vector& endpoint, void* emitter) {
-  if (!server || !engine || !camera) return false;
-  Vector eye;
-  QAngle eyeAng;
-  if (!camera->GetEyePos<false>(GET_SLOT(), eye, eyeAng)) return false;
-  void* player = server->GetPlayer(GET_SLOT() + 1);
-  if (!player) return false;
-  int sw = 0, sh = 0;
-  if (engine->GetScreenSize) engine->GetScreenSize(nullptr, sw, sh);
-  return BeamPointsVisible(eye, player, emitter, origin, mid, endpoint, sw, sh);
+  CameraFrustum cam;
+  void* player = nullptr;
+  if (!GetLiveCamera(&cam, &player)) return false;
+  return BeamPointsVisible(cam, player, emitter, origin, mid, endpoint);
 }
 
 static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
@@ -341,18 +638,11 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
 
   if (!server || !entityList || !engine) return;
 
-  Vector eye;
-  QAngle eyeAng;
-  bool haveEye = camera && camera->GetEyePos<false>(GET_SLOT(), eye, eyeAng);
-  Vector camRight{1, 0, 0};
-  if (haveEye) Math::AngleVectors(eyeAng, nullptr, &camRight, nullptr);
-  void* player = server->GetPlayer(GET_SLOT() + 1);
-  bool canTrack = haveEye && player != nullptr;
+  CameraFrustum cam;
+  void* player = nullptr;
+  bool canTrack = GetLiveCamera(&cam, &player);
   bool los = sar_harness_annotate_los.GetBool();
   bool doCull = los && canTrack;
-
-  int sw = 0, sh = 0;
-  if (engine->GetScreenSize) engine->GetScreenSize(nullptr, sw, sh);
 
   std::unordered_set<int> frameVisibleMarks;
   std::unordered_set<int> frameVisiblePanels;
@@ -381,10 +671,10 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
       GetFizzlerUnionBounds(ent, &mins, &maxs);
     }
 
-    bool inFrame = InFrame(origin, mins, maxs, angles, sw, sh);
+    bool inFrame = canTrack ? InFrame(origin, mins, maxs, angles, cam) : true;
     bool visible = false;
     if (canTrack && inFrame) {
-      visible = EntityVisible(eye, player, ent, origin, mins, maxs, angles);
+      visible = EntityVisible(cam.eye, player, ent, origin, mins, maxs, angles);
       if (visible) frameVisibleMarks.insert(mark);
     }
 
@@ -394,7 +684,7 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
       float bLen = 0.0f;
       ComputeBeamSegment(ent, &bOrigin, &bFwd, &bEnd, &bLen);
       Vector bMid = (bOrigin + bEnd) * 0.5f;
-      if (BeamPointsVisible(eye, player, ent, bOrigin, bMid, bEnd, sw, sh)) {
+      if (BeamPointsVisible(cam, player, ent, bOrigin, bMid, bEnd)) {
         frameVisibleBeams.insert(mark);
       }
     }
@@ -420,13 +710,13 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
     if (doCull && !visible) continue;
 
     std::vector<Vector> alts = {origin + Vector{0, 0, mins.z}};
-    if (haveEye) {
+    if (canTrack) {
       auto habs = [](float v) { return v < 0 ? -v : v; };
       float ex = habs(mins.x) > habs(maxs.x) ? habs(mins.x) : habs(maxs.x);
       float ey = habs(mins.y) > habs(maxs.y) ? habs(mins.y) : habs(maxs.y);
       float radius = (ex > ey ? ex : ey) + 6.0f;
-      alts.push_back(origin + camRight * radius);
-      alts.push_back(origin - camRight * radius);
+      alts.push_back(origin + cam.right * radius);
+      alts.push_back(origin - cam.right * radius);
     }
     OverlayRender::addText(anchor, std::to_string(mark), kMarkHeight,
                            /*visibility_scale*/ true, /*no_depth*/ false,
@@ -439,13 +729,13 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
     Vector visAnchor = panel.center + panel.planeNormal * 2.0f;
     bool panelVis = false;
     if (canTrack) {
-      panelVis = PanelVisible(eye, player, panel, sw, sh, &visAnchor);
+      panelVis = PanelVisible(cam, player, panel, &visAnchor);
       if (panelVis) frameVisiblePanels.insert(panel.mark);
     }
     if (!drawOverlay) continue;
     if (doCull) {
       if (!panelVis) continue;
-    } else if (!PointInFrame(visAnchor, sw, sh)) {
+    } else if (canTrack && !PointInFrame(visAnchor, cam)) {
       continue;
     }
     OverlayRender::addText(visAnchor, "S" + std::to_string(panel.mark),
@@ -465,6 +755,9 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
     g_seenBeams.insert(g_visibleBeams.begin(), g_visibleBeams.end());
   }
 
+  CollectAndUpdateFunnels();
+  CollectAndUpdateBridges();
+
   if (!drawOverlay) return;
 
   // The placed portal pair, referenced by color (Pb/Po), never a generic mark.
@@ -478,7 +771,7 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
         se->abs_angles(),
         RenderCallback::constant({color.r, color.g, color.b, 5}),
         RenderCallback::constant(color));
-    if (doCull && !MarkVisible(eye, player, lp.ent, lp.center)) continue;
+    if (doCull && !MarkVisible(cam.eye, player, lp.ent, lp.center)) continue;
     OverlayRender::addText(lp.center, orange ? "Po" : "Pb", kMarkHeight,
                            /*visibility_scale*/ true, /*no_depth*/ false,
                            OverlayRender::TextAlign::CENTER, color,
@@ -502,24 +795,34 @@ void Clear() {
   g_seenPanels.clear();
   g_visibleBeams.clear();
   g_seenBeams.clear();
+  g_visibleFunnels.clear();
+  g_seenFunnels.clear();
+  g_visibleBridges.clear();
+  g_seenBridges.clear();
 }
 
 void Serialize(portal2_harness::SeenState* out) {
   if (!out) return;
   out->Clear();
-  std::vector<int> marks, panels, beams;
+  std::vector<int> marks, panels, beams, funnels, bridges;
   {
     std::lock_guard<std::mutex> lock(g_seenMutex);
     marks.assign(g_seenMarks.begin(), g_seenMarks.end());
     panels.assign(g_seenPanels.begin(), g_seenPanels.end());
     beams.assign(g_seenBeams.begin(), g_seenBeams.end());
+    funnels.assign(g_seenFunnels.begin(), g_seenFunnels.end());
+    bridges.assign(g_seenBridges.begin(), g_seenBridges.end());
   }
   std::sort(marks.begin(), marks.end());
   std::sort(panels.begin(), panels.end());
   std::sort(beams.begin(), beams.end());
+  std::sort(funnels.begin(), funnels.end());
+  std::sort(bridges.begin(), bridges.end());
   for (int m : marks) out->add_seen_entity_marks(m);
   for (int p : panels) out->add_seen_panel_ids(p);
   for (int b : beams) out->add_seen_beam_emitters(b);
+  for (int f : funnels) out->add_seen_funnels(f);
+  for (int br : bridges) out->add_seen_bridges(br);
 }
 
 void Restore(const portal2_harness::SeenState& in) {
@@ -530,9 +833,15 @@ void Restore(const portal2_harness::SeenState& in) {
   g_seenPanels.clear();
   g_visibleBeams.clear();
   g_seenBeams.clear();
+  g_visibleFunnels.clear();
+  g_seenFunnels.clear();
+  g_visibleBridges.clear();
+  g_seenBridges.clear();
   for (int m : in.seen_entity_marks()) g_seenMarks.insert(m);
   for (int p : in.seen_panel_ids()) g_seenPanels.insert(p);
   for (int b : in.seen_beam_emitters()) g_seenBeams.insert(b);
+  for (int f : in.seen_funnels()) g_seenFunnels.insert(f);
+  for (int br : in.seen_bridges()) g_seenBridges.insert(br);
 }
 
 bool IsEntityVisible(int mark) {

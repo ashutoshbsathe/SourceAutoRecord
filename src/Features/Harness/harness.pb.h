@@ -54,6 +54,8 @@ extern "C" {
 extern const ::google::protobuf::internal::DescriptorTable descriptor_table_harness_2eproto;
 }  // extern "C"
 namespace portal2_harness {
+enum FieldSource : int;
+extern const uint32_t FieldSource_internal_data_[];
 enum MoveDir : int;
 extern const uint32_t MoveDir_internal_data_[];
 enum ObsMode : int;
@@ -80,6 +82,10 @@ class BeamInfo;
 struct BeamInfoDefaultTypeInternal;
 extern BeamInfoDefaultTypeInternal _BeamInfo_default_instance_;
 extern const ::google::protobuf::internal::ClassDataFull BeamInfo_class_data_;
+class BridgeInfo;
+struct BridgeInfoDefaultTypeInternal;
+extern BridgeInfoDefaultTypeInternal _BridgeInfo_default_instance_;
+extern const ::google::protobuf::internal::ClassDataFull BridgeInfo_class_data_;
 class CommandRequest;
 struct CommandRequestDefaultTypeInternal;
 extern CommandRequestDefaultTypeInternal _CommandRequest_default_instance_;
@@ -104,6 +110,10 @@ class EnvironmentMessage;
 struct EnvironmentMessageDefaultTypeInternal;
 extern EnvironmentMessageDefaultTypeInternal _EnvironmentMessage_default_instance_;
 extern const ::google::protobuf::internal::ClassDataFull EnvironmentMessage_class_data_;
+class FunnelInfo;
+struct FunnelInfoDefaultTypeInternal;
+extern FunnelInfoDefaultTypeInternal _FunnelInfo_default_instance_;
+extern const ::google::protobuf::internal::ClassDataFull FunnelInfo_class_data_;
 class GameState;
 struct GameStateDefaultTypeInternal;
 extern GameStateDefaultTypeInternal _GameState_default_instance_;
@@ -255,6 +265,9 @@ extern const ::google::protobuf::internal::ClassDataFull WaitCmd_class_data_;
 }  // namespace portal2_harness
 namespace google {
 namespace protobuf {
+template <>
+internal::EnumTraitsT<::portal2_harness::FieldSource_internal_data_>
+    internal::EnumTraitsImpl::value<::portal2_harness::FieldSource>;
 template <>
 internal::EnumTraitsT<::portal2_harness::MoveDir_internal_data_>
     internal::EnumTraitsImpl::value<::portal2_harness::MoveDir>;
@@ -484,6 +497,44 @@ inline const ::std::string& SurfaceKind_Name(SurfaceKind value) {
 inline bool SurfaceKind_Parse(
     ::absl::string_view name, SurfaceKind* PROTOBUF_NONNULL value) {
   return ::google::protobuf::internal::ParseNamedEnum<SurfaceKind>(SurfaceKind_descriptor(), name,
+                                           value);
+}
+enum FieldSource : int {
+  SOURCE_EMITTER = 0,
+  SOURCE_PORTAL_BLUE = 1,
+  SOURCE_PORTAL_ORANGE = 2,
+  SOURCE_CUBE = 3,
+  FieldSource_INT_MIN_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::min(),
+  FieldSource_INT_MAX_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::max(),
+};
+
+extern const uint32_t FieldSource_internal_data_[];
+inline constexpr FieldSource FieldSource_MIN =
+    static_cast<FieldSource>(0);
+inline constexpr FieldSource FieldSource_MAX =
+    static_cast<FieldSource>(3);
+inline bool FieldSource_IsValid(int value) {
+  return 0 <= value && value <= 3;
+}
+inline constexpr int FieldSource_ARRAYSIZE = 3 + 1;
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL FieldSource_descriptor();
+template <typename T>
+const ::std::string& FieldSource_Name(T value) {
+  static_assert(::std::is_same<T, FieldSource>::value ||
+                    ::std::is_integral<T>::value,
+                "Incorrect type passed to FieldSource_Name().");
+  return FieldSource_Name(static_cast<FieldSource>(value));
+}
+template <>
+inline const ::std::string& FieldSource_Name(FieldSource value) {
+  return ::google::protobuf::internal::NameOfDenseEnum<FieldSource_descriptor, 0, 3>(
+      static_cast<int>(value));
+}
+inline bool FieldSource_Parse(
+    ::absl::string_view name, FieldSource* PROTOBUF_NONNULL value) {
+  return ::google::protobuf::internal::ParseNamedEnum<FieldSource>(FieldSource_descriptor(), name,
                                            value);
 }
 
@@ -1462,6 +1513,8 @@ class SeenState final : public ::google::protobuf::Message
     kSeenEntityMarksFieldNumber = 1,
     kSeenPanelIdsFieldNumber = 2,
     kSeenBeamEmittersFieldNumber = 3,
+    kSeenFunnelsFieldNumber = 4,
+    kSeenBridgesFieldNumber = 5,
   };
   // repeated int32 seen_entity_marks = 1;
   int seen_entity_marks_size() const;
@@ -1517,11 +1570,47 @@ class SeenState final : public ::google::protobuf::Message
   ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL _internal_mutable_seen_beam_emitters();
 
   public:
+  // repeated int32 seen_funnels = 4;
+  int seen_funnels_size() const;
+  private:
+  int _internal_seen_funnels_size() const;
+
+  public:
+  void clear_seen_funnels() ;
+  ::int32_t seen_funnels(int index) const;
+  void set_seen_funnels(int index, ::int32_t value);
+  void add_seen_funnels(::int32_t value);
+  const ::google::protobuf::RepeatedField<::int32_t>& seen_funnels() const;
+  ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL mutable_seen_funnels();
+
+  private:
+  const ::google::protobuf::RepeatedField<::int32_t>& _internal_seen_funnels() const;
+  ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL _internal_mutable_seen_funnels();
+
+  public:
+  // repeated int32 seen_bridges = 5;
+  int seen_bridges_size() const;
+  private:
+  int _internal_seen_bridges_size() const;
+
+  public:
+  void clear_seen_bridges() ;
+  ::int32_t seen_bridges(int index) const;
+  void set_seen_bridges(int index, ::int32_t value);
+  void add_seen_bridges(::int32_t value);
+  const ::google::protobuf::RepeatedField<::int32_t>& seen_bridges() const;
+  ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL mutable_seen_bridges();
+
+  private:
+  const ::google::protobuf::RepeatedField<::int32_t>& _internal_seen_bridges() const;
+  ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL _internal_mutable_seen_bridges();
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.SeenState)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<2, 3,
+  static const ::google::protobuf::internal::TcParseTable<3, 5,
                                    0, 0,
                                    2>
       _table_;
@@ -1547,6 +1636,10 @@ class SeenState final : public ::google::protobuf::Message
     ::google::protobuf::internal::CachedSize _seen_panel_ids_cached_byte_size_;
     ::google::protobuf::RepeatedField<::int32_t> seen_beam_emitters_;
     ::google::protobuf::internal::CachedSize _seen_beam_emitters_cached_byte_size_;
+    ::google::protobuf::RepeatedField<::int32_t> seen_funnels_;
+    ::google::protobuf::internal::CachedSize _seen_funnels_cached_byte_size_;
+    ::google::protobuf::RepeatedField<::int32_t> seen_bridges_;
+    ::google::protobuf::internal::CachedSize _seen_bridges_cached_byte_size_;
     ::google::protobuf::internal::CachedSize _cached_size_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
@@ -2050,7 +2143,7 @@ class RolloutHeader final : public ::google::protobuf::Message
     return *reinterpret_cast<const RolloutHeader*>(
         &_RolloutHeader_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 43;
+  static constexpr int kIndexInFileMessages = 45;
   friend void swap(RolloutHeader& a, RolloutHeader& b) { a.Swap(&b); }
   inline void Swap(RolloutHeader* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2299,7 +2392,7 @@ class ResetRequest final : public ::google::protobuf::Message
     return *reinterpret_cast<const ResetRequest*>(
         &_ResetRequest_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 39;
+  static constexpr int kIndexInFileMessages = 41;
   friend void swap(ResetRequest& a, ResetRequest& b) { a.Swap(&b); }
   inline void Swap(ResetRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2519,7 +2612,7 @@ class RenderDemoResponse final : public ::google::protobuf::Message
     return *reinterpret_cast<const RenderDemoResponse*>(
         &_RenderDemoResponse_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 46;
+  static constexpr int kIndexInFileMessages = 48;
   friend void swap(RenderDemoResponse& a, RenderDemoResponse& b) { a.Swap(&b); }
   inline void Swap(RenderDemoResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -2768,7 +2861,7 @@ class RenderDemoRequest final : public ::google::protobuf::Message
     return *reinterpret_cast<const RenderDemoRequest*>(
         &_RenderDemoRequest_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 45;
+  static constexpr int kIndexInFileMessages = 47;
   friend void swap(RenderDemoRequest& a, RenderDemoRequest& b) { a.Swap(&b); }
   inline void Swap(RenderDemoRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4317,7 +4410,7 @@ class HandshakeRequest final : public ::google::protobuf::Message
     return *reinterpret_cast<const HandshakeRequest*>(
         &_HandshakeRequest_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 41;
+  static constexpr int kIndexInFileMessages = 43;
   friend void swap(HandshakeRequest& a, HandshakeRequest& b) { a.Swap(&b); }
   inline void Swap(HandshakeRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4530,7 +4623,7 @@ class CommandResponse final : public ::google::protobuf::Message
     return *reinterpret_cast<const CommandResponse*>(
         &_CommandResponse_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 38;
+  static constexpr int kIndexInFileMessages = 40;
   friend void swap(CommandResponse& a, CommandResponse& b) { a.Swap(&b); }
   inline void Swap(CommandResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4738,7 +4831,7 @@ class CommandRequest final : public ::google::protobuf::Message
     return *reinterpret_cast<const CommandRequest*>(
         &_CommandRequest_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 37;
+  static constexpr int kIndexInFileMessages = 39;
   friend void swap(CommandRequest& a, CommandRequest& b) { a.Swap(&b); }
   inline void Swap(CommandRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -4934,7 +5027,7 @@ class ActionResponse final : public ::google::protobuf::Message
     return *reinterpret_cast<const ActionResponse*>(
         &_ActionResponse_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 36;
+  static constexpr int kIndexInFileMessages = 38;
   friend void swap(ActionResponse& a, ActionResponse& b) { a.Swap(&b); }
   inline void Swap(ActionResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -5142,7 +5235,7 @@ class ActionRequest final : public ::google::protobuf::Message
     return *reinterpret_cast<const ActionRequest*>(
         &_ActionRequest_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 35;
+  static constexpr int kIndexInFileMessages = 37;
   friend void swap(ActionRequest& a, ActionRequest& b) { a.Swap(&b); }
   inline void Swap(ActionRequest* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -7981,7 +8074,7 @@ class HandshakeResponse final : public ::google::protobuf::Message
     return *reinterpret_cast<const HandshakeResponse*>(
         &_HandshakeResponse_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 42;
+  static constexpr int kIndexInFileMessages = 44;
   friend void swap(HandshakeResponse& a, HandshakeResponse& b) { a.Swap(&b); }
   inline void Swap(HandshakeResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -8417,6 +8510,291 @@ class GoToCmd final : public ::google::protobuf::Message
 extern const ::google::protobuf::internal::ClassDataFull GoToCmd_class_data_;
 // -------------------------------------------------------------------
 
+class FunnelInfo final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:portal2_harness.FunnelInfo) */ {
+ public:
+  inline FunnelInfo() : FunnelInfo(nullptr) {}
+  ~FunnelInfo() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(FunnelInfo* PROTOBUF_NONNULL msg, std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(FunnelInfo));
+  }
+#endif
+
+  template <typename = void>
+  explicit PROTOBUF_CONSTEXPR FunnelInfo(::google::protobuf::internal::ConstantInitialized);
+
+  inline FunnelInfo(const FunnelInfo& from) : FunnelInfo(nullptr, from) {}
+  inline FunnelInfo(FunnelInfo&& from) noexcept
+      : FunnelInfo(nullptr, ::std::move(from)) {}
+  inline FunnelInfo& operator=(const FunnelInfo& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline FunnelInfo& operator=(FunnelInfo&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL mutable_unknown_fields()
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  static const FunnelInfo& default_instance() {
+    return *reinterpret_cast<const FunnelInfo*>(
+        &_FunnelInfo_default_instance_);
+  }
+  static constexpr int kIndexInFileMessages = 34;
+  friend void swap(FunnelInfo& a, FunnelInfo& b) { a.Swap(&b); }
+  inline void Swap(FunnelInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(FunnelInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  FunnelInfo* PROTOBUF_NONNULL New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return ::google::protobuf::Message::DefaultConstruct<FunnelInfo>(arena);
+  }
+  using ::google::protobuf::Message::CopyFrom;
+  void CopyFrom(const FunnelInfo& from);
+  using ::google::protobuf::Message::MergeFrom;
+  void MergeFrom(const FunnelInfo& from) { FunnelInfo::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  ::size_t ByteSizeLong() const final;
+  ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  int GetCachedSize() const { return _impl_._cached_size_.Get(); }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(FunnelInfo* PROTOBUF_NONNULL other);
+ private:
+  template <typename T>
+  friend ::absl::string_view(::google::protobuf::internal::GetAnyMessageName)();
+  static ::absl::string_view FullMessageName() { return "portal2_harness.FunnelInfo"; }
+
+ protected:
+  explicit FunnelInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  FunnelInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const FunnelInfo& from);
+  FunnelInfo(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, FunnelInfo&& from) noexcept
+      : FunnelInfo(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_();
+
+  ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kOriginFieldNumber = 6,
+    kEndpointFieldNumber = 7,
+    kEmitterMarkFieldNumber = 1,
+    kSegmentFieldNumber = 2,
+    kSourceFieldNumber = 3,
+    kVisibleFieldNumber = 4,
+    kSeenFieldNumber = 5,
+    kSpeedFieldNumber = 8,
+  };
+  // .portal2_harness.Vector3 origin = 6;
+  bool has_origin() const;
+  void clear_origin() ;
+  const ::portal2_harness::Vector3& origin() const;
+  [[nodiscard]] ::portal2_harness::Vector3* PROTOBUF_NULLABLE release_origin();
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL mutable_origin();
+  void set_allocated_origin(::portal2_harness::Vector3* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_origin(::portal2_harness::Vector3* PROTOBUF_NULLABLE value);
+  ::portal2_harness::Vector3* PROTOBUF_NULLABLE unsafe_arena_release_origin();
+
+  private:
+  const ::portal2_harness::Vector3& _internal_origin() const;
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL _internal_mutable_origin();
+
+  public:
+  // .portal2_harness.Vector3 endpoint = 7;
+  bool has_endpoint() const;
+  void clear_endpoint() ;
+  const ::portal2_harness::Vector3& endpoint() const;
+  [[nodiscard]] ::portal2_harness::Vector3* PROTOBUF_NULLABLE release_endpoint();
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL mutable_endpoint();
+  void set_allocated_endpoint(::portal2_harness::Vector3* PROTOBUF_NULLABLE value);
+  void unsafe_arena_set_allocated_endpoint(::portal2_harness::Vector3* PROTOBUF_NULLABLE value);
+  ::portal2_harness::Vector3* PROTOBUF_NULLABLE unsafe_arena_release_endpoint();
+
+  private:
+  const ::portal2_harness::Vector3& _internal_endpoint() const;
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL _internal_mutable_endpoint();
+
+  public:
+  // int32 emitter_mark = 1;
+  void clear_emitter_mark() ;
+  ::int32_t emitter_mark() const;
+  void set_emitter_mark(::int32_t value);
+
+  private:
+  ::int32_t _internal_emitter_mark() const;
+  void _internal_set_emitter_mark(::int32_t value);
+
+  public:
+  // int32 segment = 2;
+  void clear_segment() ;
+  ::int32_t segment() const;
+  void set_segment(::int32_t value);
+
+  private:
+  ::int32_t _internal_segment() const;
+  void _internal_set_segment(::int32_t value);
+
+  public:
+  // .portal2_harness.FieldSource source = 3;
+  void clear_source() ;
+  ::portal2_harness::FieldSource source() const;
+  void set_source(::portal2_harness::FieldSource value);
+
+  private:
+  ::portal2_harness::FieldSource _internal_source() const;
+  void _internal_set_source(::portal2_harness::FieldSource value);
+
+  public:
+  // bool visible = 4;
+  void clear_visible() ;
+  bool visible() const;
+  void set_visible(bool value);
+
+  private:
+  bool _internal_visible() const;
+  void _internal_set_visible(bool value);
+
+  public:
+  // bool seen = 5;
+  void clear_seen() ;
+  bool seen() const;
+  void set_seen(bool value);
+
+  private:
+  bool _internal_seen() const;
+  void _internal_set_seen(bool value);
+
+  public:
+  // float speed = 8;
+  void clear_speed() ;
+  float speed() const;
+  void set_speed(float value);
+
+  private:
+  float _internal_speed() const;
+  void _internal_set_speed(float value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:portal2_harness.FunnelInfo)
+ private:
+  class _Internal;
+  friend class ::google::protobuf::internal::TcParser;
+  static const ::google::protobuf::internal::TcParseTable<3, 8,
+                                   2, 0,
+                                   2>
+      _table_;
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const FunnelInfo& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::portal2_harness::Vector3* PROTOBUF_NULLABLE origin_;
+    ::portal2_harness::Vector3* PROTOBUF_NULLABLE endpoint_;
+    ::int32_t emitter_mark_;
+    ::int32_t segment_;
+    int source_;
+    bool visible_;
+    bool seen_;
+    float speed_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_harness_2eproto;
+};
+
+extern const ::google::protobuf::internal::ClassDataFull FunnelInfo_class_data_;
+// -------------------------------------------------------------------
+
 class EntityField final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:portal2_harness.EntityField) */ {
  public:
@@ -8728,6 +9106,264 @@ class EntityField final : public ::google::protobuf::Message
 extern const ::google::protobuf::internal::ClassDataFull EntityField_class_data_;
 // -------------------------------------------------------------------
 
+class BridgeInfo final : public ::google::protobuf::Message
+/* @@protoc_insertion_point(class_definition:portal2_harness.BridgeInfo) */ {
+ public:
+  inline BridgeInfo() : BridgeInfo(nullptr) {}
+  ~BridgeInfo() PROTOBUF_FINAL;
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+  void operator delete(BridgeInfo* PROTOBUF_NONNULL msg, std::destroying_delete_t) {
+    SharedDtor(*msg);
+    ::google::protobuf::internal::SizedDelete(msg, sizeof(BridgeInfo));
+  }
+#endif
+
+  template <typename = void>
+  explicit PROTOBUF_CONSTEXPR BridgeInfo(::google::protobuf::internal::ConstantInitialized);
+
+  inline BridgeInfo(const BridgeInfo& from) : BridgeInfo(nullptr, from) {}
+  inline BridgeInfo(BridgeInfo&& from) noexcept
+      : BridgeInfo(nullptr, ::std::move(from)) {}
+  inline BridgeInfo& operator=(const BridgeInfo& from) {
+    CopyFrom(from);
+    return *this;
+  }
+  inline BridgeInfo& operator=(BridgeInfo&& from) noexcept {
+    if (this == &from) return *this;
+    if (::google::protobuf::internal::CanMoveWithInternalSwap(GetArena(), from.GetArena())) {
+      InternalSwap(&from);
+    } else {
+      CopyFrom(from);
+    }
+    return *this;
+  }
+
+  inline const ::google::protobuf::UnknownFieldSet& unknown_fields() const
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance);
+  }
+  inline ::google::protobuf::UnknownFieldSet* PROTOBUF_NONNULL mutable_unknown_fields()
+      ABSL_ATTRIBUTE_LIFETIME_BOUND {
+    return _internal_metadata_.mutable_unknown_fields<::google::protobuf::UnknownFieldSet>();
+  }
+
+  static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL descriptor() {
+    return GetDescriptor();
+  }
+  static const ::google::protobuf::Descriptor* PROTOBUF_NONNULL GetDescriptor() {
+    return default_instance().GetMetadata().descriptor;
+  }
+  static const ::google::protobuf::Reflection* PROTOBUF_NONNULL GetReflection() {
+    return default_instance().GetMetadata().reflection;
+  }
+  static const BridgeInfo& default_instance() {
+    return *reinterpret_cast<const BridgeInfo*>(
+        &_BridgeInfo_default_instance_);
+  }
+  static constexpr int kIndexInFileMessages = 35;
+  friend void swap(BridgeInfo& a, BridgeInfo& b) { a.Swap(&b); }
+  inline void Swap(BridgeInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    if (::google::protobuf::internal::CanUseInternalSwap(GetArena(), other->GetArena())) {
+      InternalSwap(other);
+    } else {
+      ::google::protobuf::internal::GenericSwap(this, other);
+    }
+  }
+  void UnsafeArenaSwap(BridgeInfo* PROTOBUF_NONNULL other) {
+    if (other == this) return;
+    ABSL_DCHECK(GetArena() == other->GetArena());
+    InternalSwap(other);
+  }
+
+  // implements Message ----------------------------------------------
+
+  BridgeInfo* PROTOBUF_NONNULL New(::google::protobuf::Arena* PROTOBUF_NULLABLE arena = nullptr) const {
+    return ::google::protobuf::Message::DefaultConstruct<BridgeInfo>(arena);
+  }
+  using ::google::protobuf::Message::CopyFrom;
+  void CopyFrom(const BridgeInfo& from);
+  using ::google::protobuf::Message::MergeFrom;
+  void MergeFrom(const BridgeInfo& from) { BridgeInfo::MergeImpl(*this, from); }
+
+  private:
+  static void MergeImpl(::google::protobuf::MessageLite& to_msg,
+                        const ::google::protobuf::MessageLite& from_msg);
+
+  public:
+  bool IsInitialized() const {
+    return true;
+  }
+  ABSL_ATTRIBUTE_REINITIALIZES void Clear() PROTOBUF_FINAL;
+  #if defined(PROTOBUF_CUSTOM_VTABLE)
+  private:
+  static ::size_t ByteSizeLong(const ::google::protobuf::MessageLite& msg);
+  static ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      const ::google::protobuf::MessageLite& msg, ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream);
+
+  public:
+  ::size_t ByteSizeLong() const { return ByteSizeLong(*this); }
+  ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+    return _InternalSerialize(*this, target, stream);
+  }
+  #else   // PROTOBUF_CUSTOM_VTABLE
+  ::size_t ByteSizeLong() const final;
+  ::uint8_t* PROTOBUF_NONNULL _InternalSerialize(
+      ::uint8_t* PROTOBUF_NONNULL target,
+      ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const final;
+  #endif  // PROTOBUF_CUSTOM_VTABLE
+  int GetCachedSize() const { return _impl_._cached_size_.Get(); }
+
+  private:
+  void SharedCtor(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static void SharedDtor(MessageLite& self);
+  void InternalSwap(BridgeInfo* PROTOBUF_NONNULL other);
+ private:
+  template <typename T>
+  friend ::absl::string_view(::google::protobuf::internal::GetAnyMessageName)();
+  static ::absl::string_view FullMessageName() { return "portal2_harness.BridgeInfo"; }
+
+ protected:
+  explicit BridgeInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  BridgeInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const BridgeInfo& from);
+  BridgeInfo(
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, BridgeInfo&& from) noexcept
+      : BridgeInfo(arena) {
+    *this = ::std::move(from);
+  }
+  const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL GetClassData() const PROTOBUF_FINAL;
+  static void* PROTOBUF_NONNULL PlacementNew_(
+      const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+      ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+  static constexpr auto InternalNewImpl_();
+
+ public:
+  static constexpr auto InternalGenerateClassData_();
+
+  ::google::protobuf::Metadata GetMetadata() const;
+  // nested types ----------------------------------------------------
+
+  // accessors -------------------------------------------------------
+  enum : int {
+    kCornersFieldNumber = 6,
+    kEmitterMarkFieldNumber = 1,
+    kSegmentFieldNumber = 2,
+    kSourceFieldNumber = 3,
+    kVisibleFieldNumber = 4,
+    kSeenFieldNumber = 5,
+  };
+  // repeated .portal2_harness.Vector3 corners = 6;
+  int corners_size() const;
+  private:
+  int _internal_corners_size() const;
+
+  public:
+  void clear_corners() ;
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL mutable_corners(int index);
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>* PROTOBUF_NONNULL mutable_corners();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>& _internal_corners() const;
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>* PROTOBUF_NONNULL _internal_mutable_corners();
+  public:
+  const ::portal2_harness::Vector3& corners(int index) const;
+  ::portal2_harness::Vector3* PROTOBUF_NONNULL add_corners();
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>& corners() const;
+  // int32 emitter_mark = 1;
+  void clear_emitter_mark() ;
+  ::int32_t emitter_mark() const;
+  void set_emitter_mark(::int32_t value);
+
+  private:
+  ::int32_t _internal_emitter_mark() const;
+  void _internal_set_emitter_mark(::int32_t value);
+
+  public:
+  // int32 segment = 2;
+  void clear_segment() ;
+  ::int32_t segment() const;
+  void set_segment(::int32_t value);
+
+  private:
+  ::int32_t _internal_segment() const;
+  void _internal_set_segment(::int32_t value);
+
+  public:
+  // .portal2_harness.FieldSource source = 3;
+  void clear_source() ;
+  ::portal2_harness::FieldSource source() const;
+  void set_source(::portal2_harness::FieldSource value);
+
+  private:
+  ::portal2_harness::FieldSource _internal_source() const;
+  void _internal_set_source(::portal2_harness::FieldSource value);
+
+  public:
+  // bool visible = 4;
+  void clear_visible() ;
+  bool visible() const;
+  void set_visible(bool value);
+
+  private:
+  bool _internal_visible() const;
+  void _internal_set_visible(bool value);
+
+  public:
+  // bool seen = 5;
+  void clear_seen() ;
+  bool seen() const;
+  void set_seen(bool value);
+
+  private:
+  bool _internal_seen() const;
+  void _internal_set_seen(bool value);
+
+  public:
+  // @@protoc_insertion_point(class_scope:portal2_harness.BridgeInfo)
+ private:
+  class _Internal;
+  friend class ::google::protobuf::internal::TcParser;
+  static const ::google::protobuf::internal::TcParseTable<3, 6,
+                                   1, 0,
+                                   2>
+      _table_;
+
+  friend class ::google::protobuf::MessageLite;
+  friend class ::google::protobuf::Arena;
+  template <typename T>
+  friend class ::google::protobuf::Arena::InternalHelper;
+  using InternalArenaConstructable_ = void;
+  using DestructorSkippable_ = void;
+  struct Impl_ {
+    inline explicit constexpr Impl_(::google::protobuf::internal::ConstantInitialized) noexcept;
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena);
+    inline explicit Impl_(
+        ::google::protobuf::internal::InternalVisibility visibility,
+        ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+        const BridgeInfo& from_msg);
+    ::google::protobuf::internal::HasBits<1> _has_bits_;
+    ::google::protobuf::internal::CachedSize _cached_size_;
+    ::google::protobuf::RepeatedPtrField< ::portal2_harness::Vector3 > corners_;
+    ::int32_t emitter_mark_;
+    ::int32_t segment_;
+    int source_;
+    bool visible_;
+    bool seen_;
+    PROTOBUF_TSAN_DECLARE_MEMBER
+  };
+  union { Impl_ _impl_; };
+  friend struct ::TableStruct_harness_2eproto;
+};
+
+extern const ::google::protobuf::internal::ClassDataFull BridgeInfo_class_data_;
+// -------------------------------------------------------------------
+
 class BeamInfo final : public ::google::protobuf::Message
 /* @@protoc_insertion_point(class_definition:portal2_harness.BeamInfo) */ {
  public:
@@ -8877,6 +9513,8 @@ class BeamInfo final : public ::google::protobuf::Message
     kEmitterMarkFieldNumber = 1,
     kVisibleFieldNumber = 2,
     kSeenFieldNumber = 3,
+    kSegmentFieldNumber = 7,
+    kSourceFieldNumber = 8,
   };
   // .portal2_harness.Vector3 origin = 4;
   bool has_origin() const;
@@ -8953,11 +9591,31 @@ class BeamInfo final : public ::google::protobuf::Message
   void _internal_set_seen(bool value);
 
   public:
+  // int32 segment = 7;
+  void clear_segment() ;
+  ::int32_t segment() const;
+  void set_segment(::int32_t value);
+
+  private:
+  ::int32_t _internal_segment() const;
+  void _internal_set_segment(::int32_t value);
+
+  public:
+  // .portal2_harness.FieldSource source = 8;
+  void clear_source() ;
+  ::portal2_harness::FieldSource source() const;
+  void set_source(::portal2_harness::FieldSource value);
+
+  private:
+  ::portal2_harness::FieldSource _internal_source() const;
+  void _internal_set_source(::portal2_harness::FieldSource value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.BeamInfo)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<3, 6,
+  static const ::google::protobuf::internal::TcParseTable<3, 8,
                                    3, 0,
                                    2>
       _table_;
@@ -8985,6 +9643,8 @@ class BeamInfo final : public ::google::protobuf::Message
     ::int32_t emitter_mark_;
     bool visible_;
     bool seen_;
+    ::int32_t segment_;
+    int source_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -10522,7 +11182,7 @@ class GameState final : public ::google::protobuf::Message
     return *reinterpret_cast<const GameState*>(
         &_GameState_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 34;
+  static constexpr int kIndexInFileMessages = 36;
   friend void swap(GameState& a, GameState& b) { a.Swap(&b); }
   inline void Swap(GameState* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -10612,6 +11272,8 @@ class GameState final : public ::google::protobuf::Message
   enum : int {
     kSurfaceMarksFieldNumber = 11,
     kBeamsFieldNumber = 15,
+    kFunnelsFieldNumber = 16,
+    kBridgesFieldNumber = 17,
     kPositionFieldNumber = 1,
     kVelocityFieldNumber = 2,
     kCameraFieldNumber = 3,
@@ -10621,10 +11283,11 @@ class GameState final : public ::google::protobuf::Message
     kEyePosFieldNumber = 14,
     kHealthFieldNumber = 4,
     kServerTickFieldNumber = 6,
-    kIsCrouchingFieldNumber = 5,
-    kChamberCompleteFieldNumber = 8,
     kExitSignalMaskFieldNumber = 9,
     kHeldMarkFieldNumber = 10,
+    kIsCrouchingFieldNumber = 5,
+    kChamberCompleteFieldNumber = 8,
+    kInFunnelFieldNumber = 18,
   };
   // repeated .portal2_harness.SurfaceMark surface_marks = 11;
   int surface_marks_size() const;
@@ -10660,6 +11323,40 @@ class GameState final : public ::google::protobuf::Message
   const ::portal2_harness::BeamInfo& beams(int index) const;
   ::portal2_harness::BeamInfo* PROTOBUF_NONNULL add_beams();
   const ::google::protobuf::RepeatedPtrField<::portal2_harness::BeamInfo>& beams() const;
+  // repeated .portal2_harness.FunnelInfo funnels = 16;
+  int funnels_size() const;
+  private:
+  int _internal_funnels_size() const;
+
+  public:
+  void clear_funnels() ;
+  ::portal2_harness::FunnelInfo* PROTOBUF_NONNULL mutable_funnels(int index);
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>* PROTOBUF_NONNULL mutable_funnels();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>& _internal_funnels() const;
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>* PROTOBUF_NONNULL _internal_mutable_funnels();
+  public:
+  const ::portal2_harness::FunnelInfo& funnels(int index) const;
+  ::portal2_harness::FunnelInfo* PROTOBUF_NONNULL add_funnels();
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>& funnels() const;
+  // repeated .portal2_harness.BridgeInfo bridges = 17;
+  int bridges_size() const;
+  private:
+  int _internal_bridges_size() const;
+
+  public:
+  void clear_bridges() ;
+  ::portal2_harness::BridgeInfo* PROTOBUF_NONNULL mutable_bridges(int index);
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>* PROTOBUF_NONNULL mutable_bridges();
+
+  private:
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>& _internal_bridges() const;
+  ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>* PROTOBUF_NONNULL _internal_mutable_bridges();
+  public:
+  const ::portal2_harness::BridgeInfo& bridges(int index) const;
+  ::portal2_harness::BridgeInfo* PROTOBUF_NONNULL add_bridges();
+  const ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>& bridges() const;
   // .portal2_harness.Vector3 position = 1;
   bool has_position() const;
   void clear_position() ;
@@ -10785,26 +11482,6 @@ class GameState final : public ::google::protobuf::Message
   void _internal_set_server_tick(::int32_t value);
 
   public:
-  // bool is_crouching = 5;
-  void clear_is_crouching() ;
-  bool is_crouching() const;
-  void set_is_crouching(bool value);
-
-  private:
-  bool _internal_is_crouching() const;
-  void _internal_set_is_crouching(bool value);
-
-  public:
-  // bool chamber_complete = 8;
-  void clear_chamber_complete() ;
-  bool chamber_complete() const;
-  void set_chamber_complete(bool value);
-
-  private:
-  bool _internal_chamber_complete() const;
-  void _internal_set_chamber_complete(bool value);
-
-  public:
   // int32 exit_signal_mask = 9;
   void clear_exit_signal_mask() ;
   ::int32_t exit_signal_mask() const;
@@ -10825,12 +11502,42 @@ class GameState final : public ::google::protobuf::Message
   void _internal_set_held_mark(::int32_t value);
 
   public:
+  // bool is_crouching = 5;
+  void clear_is_crouching() ;
+  bool is_crouching() const;
+  void set_is_crouching(bool value);
+
+  private:
+  bool _internal_is_crouching() const;
+  void _internal_set_is_crouching(bool value);
+
+  public:
+  // bool chamber_complete = 8;
+  void clear_chamber_complete() ;
+  bool chamber_complete() const;
+  void set_chamber_complete(bool value);
+
+  private:
+  bool _internal_chamber_complete() const;
+  void _internal_set_chamber_complete(bool value);
+
+  public:
+  // bool in_funnel = 18;
+  void clear_in_funnel() ;
+  bool in_funnel() const;
+  void set_in_funnel(bool value);
+
+  private:
+  bool _internal_in_funnel() const;
+  void _internal_set_in_funnel(bool value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.GameState)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<4, 15,
-                                   9, 0,
+  static const ::google::protobuf::internal::TcParseTable<5, 18,
+                                   11, 0,
                                    2>
       _table_;
 
@@ -10853,6 +11560,8 @@ class GameState final : public ::google::protobuf::Message
     ::google::protobuf::internal::CachedSize _cached_size_;
     ::google::protobuf::RepeatedPtrField< ::portal2_harness::SurfaceMark > surface_marks_;
     ::google::protobuf::RepeatedPtrField< ::portal2_harness::BeamInfo > beams_;
+    ::google::protobuf::RepeatedPtrField< ::portal2_harness::FunnelInfo > funnels_;
+    ::google::protobuf::RepeatedPtrField< ::portal2_harness::BridgeInfo > bridges_;
     ::portal2_harness::Vector3* PROTOBUF_NULLABLE position_;
     ::portal2_harness::Vector3* PROTOBUF_NULLABLE velocity_;
     ::portal2_harness::Vector3* PROTOBUF_NULLABLE camera_;
@@ -10862,10 +11571,11 @@ class GameState final : public ::google::protobuf::Message
     ::portal2_harness::Vector3* PROTOBUF_NULLABLE eye_pos_;
     ::int32_t health_;
     ::int32_t server_tick_;
-    bool is_crouching_;
-    bool chamber_complete_;
     ::int32_t exit_signal_mask_;
     ::int32_t held_mark_;
+    bool is_crouching_;
+    bool chamber_complete_;
+    bool in_funnel_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -10930,7 +11640,7 @@ class RolloutStep final : public ::google::protobuf::Message
     return *reinterpret_cast<const RolloutStep*>(
         &_RolloutStep_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 44;
+  static constexpr int kIndexInFileMessages = 46;
   friend void swap(RolloutStep& a, RolloutStep& b) { a.Swap(&b); }
   inline void Swap(RolloutStep* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -11160,7 +11870,7 @@ class ResetResponse final : public ::google::protobuf::Message
     return *reinterpret_cast<const ResetResponse*>(
         &_ResetResponse_default_instance_);
   }
-  static constexpr int kIndexInFileMessages = 40;
+  static constexpr int kIndexInFileMessages = 42;
   friend void swap(ResetResponse& a, ResetResponse& b) { a.Swap(&b); }
   inline void Swap(ResetResponse* PROTOBUF_NONNULL other) {
     if (other == this) return;
@@ -16132,6 +16842,98 @@ SeenState::_internal_mutable_seen_beam_emitters() {
   return &_impl_.seen_beam_emitters_;
 }
 
+// repeated int32 seen_funnels = 4;
+inline int SeenState::_internal_seen_funnels_size() const {
+  return _internal_seen_funnels().size();
+}
+inline int SeenState::seen_funnels_size() const {
+  return _internal_seen_funnels_size();
+}
+inline void SeenState::clear_seen_funnels() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_funnels_.Clear();
+}
+inline ::int32_t SeenState::seen_funnels(int index) const {
+  // @@protoc_insertion_point(field_get:portal2_harness.SeenState.seen_funnels)
+  return _internal_seen_funnels().Get(index);
+}
+inline void SeenState::set_seen_funnels(int index, ::int32_t value) {
+  _internal_mutable_seen_funnels()->Set(index, value);
+  // @@protoc_insertion_point(field_set:portal2_harness.SeenState.seen_funnels)
+}
+inline void SeenState::add_seen_funnels(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_seen_funnels()->Add(value);
+  // @@protoc_insertion_point(field_add:portal2_harness.SeenState.seen_funnels)
+}
+inline const ::google::protobuf::RepeatedField<::int32_t>& SeenState::seen_funnels() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:portal2_harness.SeenState.seen_funnels)
+  return _internal_seen_funnels();
+}
+inline ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL SeenState::mutable_seen_funnels()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable_list:portal2_harness.SeenState.seen_funnels)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_seen_funnels();
+}
+inline const ::google::protobuf::RepeatedField<::int32_t>&
+SeenState::_internal_seen_funnels() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seen_funnels_;
+}
+inline ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL
+SeenState::_internal_mutable_seen_funnels() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.seen_funnels_;
+}
+
+// repeated int32 seen_bridges = 5;
+inline int SeenState::_internal_seen_bridges_size() const {
+  return _internal_seen_bridges().size();
+}
+inline int SeenState::seen_bridges_size() const {
+  return _internal_seen_bridges_size();
+}
+inline void SeenState::clear_seen_bridges() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_bridges_.Clear();
+}
+inline ::int32_t SeenState::seen_bridges(int index) const {
+  // @@protoc_insertion_point(field_get:portal2_harness.SeenState.seen_bridges)
+  return _internal_seen_bridges().Get(index);
+}
+inline void SeenState::set_seen_bridges(int index, ::int32_t value) {
+  _internal_mutable_seen_bridges()->Set(index, value);
+  // @@protoc_insertion_point(field_set:portal2_harness.SeenState.seen_bridges)
+}
+inline void SeenState::add_seen_bridges(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _internal_mutable_seen_bridges()->Add(value);
+  // @@protoc_insertion_point(field_add:portal2_harness.SeenState.seen_bridges)
+}
+inline const ::google::protobuf::RepeatedField<::int32_t>& SeenState::seen_bridges() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:portal2_harness.SeenState.seen_bridges)
+  return _internal_seen_bridges();
+}
+inline ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL SeenState::mutable_seen_bridges()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable_list:portal2_harness.SeenState.seen_bridges)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_seen_bridges();
+}
+inline const ::google::protobuf::RepeatedField<::int32_t>&
+SeenState::_internal_seen_bridges() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seen_bridges_;
+}
+inline ::google::protobuf::RepeatedField<::int32_t>* PROTOBUF_NONNULL
+SeenState::_internal_mutable_seen_bridges() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.seen_bridges_;
+}
+
 // -------------------------------------------------------------------
 
 // HarnessSaveState
@@ -19840,6 +20642,572 @@ inline void BeamInfo::set_allocated_endpoint(::portal2_harness::Vector3* PROTOBU
   // @@protoc_insertion_point(field_set_allocated:portal2_harness.BeamInfo.endpoint)
 }
 
+// int32 segment = 7;
+inline void BeamInfo::clear_segment() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000040u;
+}
+inline ::int32_t BeamInfo::segment() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BeamInfo.segment)
+  return _internal_segment();
+}
+inline void BeamInfo::set_segment(::int32_t value) {
+  _internal_set_segment(value);
+  _impl_._has_bits_[0] |= 0x00000040u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BeamInfo.segment)
+}
+inline ::int32_t BeamInfo::_internal_segment() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.segment_;
+}
+inline void BeamInfo::_internal_set_segment(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = value;
+}
+
+// .portal2_harness.FieldSource source = 8;
+inline void BeamInfo::clear_source() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000080u;
+}
+inline ::portal2_harness::FieldSource BeamInfo::source() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BeamInfo.source)
+  return _internal_source();
+}
+inline void BeamInfo::set_source(::portal2_harness::FieldSource value) {
+  _internal_set_source(value);
+  _impl_._has_bits_[0] |= 0x00000080u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BeamInfo.source)
+}
+inline ::portal2_harness::FieldSource BeamInfo::_internal_source() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::FieldSource>(_impl_.source_);
+}
+inline void BeamInfo::_internal_set_source(::portal2_harness::FieldSource value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// FunnelInfo
+
+// int32 emitter_mark = 1;
+inline void FunnelInfo::clear_emitter_mark() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.emitter_mark_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000004u;
+}
+inline ::int32_t FunnelInfo::emitter_mark() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.emitter_mark)
+  return _internal_emitter_mark();
+}
+inline void FunnelInfo::set_emitter_mark(::int32_t value) {
+  _internal_set_emitter_mark(value);
+  _impl_._has_bits_[0] |= 0x00000004u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.emitter_mark)
+}
+inline ::int32_t FunnelInfo::_internal_emitter_mark() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.emitter_mark_;
+}
+inline void FunnelInfo::_internal_set_emitter_mark(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.emitter_mark_ = value;
+}
+
+// int32 segment = 2;
+inline void FunnelInfo::clear_segment() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000008u;
+}
+inline ::int32_t FunnelInfo::segment() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.segment)
+  return _internal_segment();
+}
+inline void FunnelInfo::set_segment(::int32_t value) {
+  _internal_set_segment(value);
+  _impl_._has_bits_[0] |= 0x00000008u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.segment)
+}
+inline ::int32_t FunnelInfo::_internal_segment() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.segment_;
+}
+inline void FunnelInfo::_internal_set_segment(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = value;
+}
+
+// .portal2_harness.FieldSource source = 3;
+inline void FunnelInfo::clear_source() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000010u;
+}
+inline ::portal2_harness::FieldSource FunnelInfo::source() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.source)
+  return _internal_source();
+}
+inline void FunnelInfo::set_source(::portal2_harness::FieldSource value) {
+  _internal_set_source(value);
+  _impl_._has_bits_[0] |= 0x00000010u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.source)
+}
+inline ::portal2_harness::FieldSource FunnelInfo::_internal_source() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::FieldSource>(_impl_.source_);
+}
+inline void FunnelInfo::_internal_set_source(::portal2_harness::FieldSource value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = value;
+}
+
+// bool visible = 4;
+inline void FunnelInfo::clear_visible() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.visible_ = false;
+  _impl_._has_bits_[0] &= ~0x00000020u;
+}
+inline bool FunnelInfo::visible() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.visible)
+  return _internal_visible();
+}
+inline void FunnelInfo::set_visible(bool value) {
+  _internal_set_visible(value);
+  _impl_._has_bits_[0] |= 0x00000020u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.visible)
+}
+inline bool FunnelInfo::_internal_visible() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.visible_;
+}
+inline void FunnelInfo::_internal_set_visible(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.visible_ = value;
+}
+
+// bool seen = 5;
+inline void FunnelInfo::clear_seen() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_ = false;
+  _impl_._has_bits_[0] &= ~0x00000040u;
+}
+inline bool FunnelInfo::seen() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.seen)
+  return _internal_seen();
+}
+inline void FunnelInfo::set_seen(bool value) {
+  _internal_set_seen(value);
+  _impl_._has_bits_[0] |= 0x00000040u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.seen)
+}
+inline bool FunnelInfo::_internal_seen() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seen_;
+}
+inline void FunnelInfo::_internal_set_seen(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_ = value;
+}
+
+// .portal2_harness.Vector3 origin = 6;
+inline bool FunnelInfo::has_origin() const {
+  bool value = (_impl_._has_bits_[0] & 0x00000001u) != 0;
+  PROTOBUF_ASSUME(!value || _impl_.origin_ != nullptr);
+  return value;
+}
+inline void FunnelInfo::clear_origin() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.origin_ != nullptr) _impl_.origin_->Clear();
+  _impl_._has_bits_[0] &= ~0x00000001u;
+}
+inline const ::portal2_harness::Vector3& FunnelInfo::_internal_origin() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::portal2_harness::Vector3* p = _impl_.origin_;
+  return p != nullptr ? *p : reinterpret_cast<const ::portal2_harness::Vector3&>(::portal2_harness::_Vector3_default_instance_);
+}
+inline const ::portal2_harness::Vector3& FunnelInfo::origin() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.origin)
+  return _internal_origin();
+}
+inline void FunnelInfo::unsafe_arena_set_allocated_origin(
+    ::portal2_harness::Vector3* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.origin_);
+  }
+  _impl_.origin_ = reinterpret_cast<::portal2_harness::Vector3*>(value);
+  if (value != nullptr) {
+    _impl_._has_bits_[0] |= 0x00000001u;
+  } else {
+    _impl_._has_bits_[0] &= ~0x00000001u;
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:portal2_harness.FunnelInfo.origin)
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NULLABLE FunnelInfo::release_origin() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  _impl_._has_bits_[0] &= ~0x00000001u;
+  ::portal2_harness::Vector3* released = _impl_.origin_;
+  _impl_.origin_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NULLABLE FunnelInfo::unsafe_arena_release_origin() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:portal2_harness.FunnelInfo.origin)
+
+  _impl_._has_bits_[0] &= ~0x00000001u;
+  ::portal2_harness::Vector3* temp = _impl_.origin_;
+  _impl_.origin_ = nullptr;
+  return temp;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL FunnelInfo::_internal_mutable_origin() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.origin_ == nullptr) {
+    auto* p = ::google::protobuf::Message::DefaultConstruct<::portal2_harness::Vector3>(GetArena());
+    _impl_.origin_ = reinterpret_cast<::portal2_harness::Vector3*>(p);
+  }
+  return _impl_.origin_;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL FunnelInfo::mutable_origin()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  _impl_._has_bits_[0] |= 0x00000001u;
+  ::portal2_harness::Vector3* _msg = _internal_mutable_origin();
+  // @@protoc_insertion_point(field_mutable:portal2_harness.FunnelInfo.origin)
+  return _msg;
+}
+inline void FunnelInfo::set_allocated_origin(::portal2_harness::Vector3* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.origin_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    _impl_._has_bits_[0] |= 0x00000001u;
+  } else {
+    _impl_._has_bits_[0] &= ~0x00000001u;
+  }
+
+  _impl_.origin_ = reinterpret_cast<::portal2_harness::Vector3*>(value);
+  // @@protoc_insertion_point(field_set_allocated:portal2_harness.FunnelInfo.origin)
+}
+
+// .portal2_harness.Vector3 endpoint = 7;
+inline bool FunnelInfo::has_endpoint() const {
+  bool value = (_impl_._has_bits_[0] & 0x00000002u) != 0;
+  PROTOBUF_ASSUME(!value || _impl_.endpoint_ != nullptr);
+  return value;
+}
+inline void FunnelInfo::clear_endpoint() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.endpoint_ != nullptr) _impl_.endpoint_->Clear();
+  _impl_._has_bits_[0] &= ~0x00000002u;
+}
+inline const ::portal2_harness::Vector3& FunnelInfo::_internal_endpoint() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  const ::portal2_harness::Vector3* p = _impl_.endpoint_;
+  return p != nullptr ? *p : reinterpret_cast<const ::portal2_harness::Vector3&>(::portal2_harness::_Vector3_default_instance_);
+}
+inline const ::portal2_harness::Vector3& FunnelInfo::endpoint() const ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.endpoint)
+  return _internal_endpoint();
+}
+inline void FunnelInfo::unsafe_arena_set_allocated_endpoint(
+    ::portal2_harness::Vector3* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (GetArena() == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.endpoint_);
+  }
+  _impl_.endpoint_ = reinterpret_cast<::portal2_harness::Vector3*>(value);
+  if (value != nullptr) {
+    _impl_._has_bits_[0] |= 0x00000002u;
+  } else {
+    _impl_._has_bits_[0] &= ~0x00000002u;
+  }
+  // @@protoc_insertion_point(field_unsafe_arena_set_allocated:portal2_harness.FunnelInfo.endpoint)
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NULLABLE FunnelInfo::release_endpoint() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+
+  _impl_._has_bits_[0] &= ~0x00000002u;
+  ::portal2_harness::Vector3* released = _impl_.endpoint_;
+  _impl_.endpoint_ = nullptr;
+  if (::google::protobuf::internal::DebugHardenForceCopyInRelease()) {
+    auto* old = reinterpret_cast<::google::protobuf::MessageLite*>(released);
+    released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    if (GetArena() == nullptr) {
+      delete old;
+    }
+  } else {
+    if (GetArena() != nullptr) {
+      released = ::google::protobuf::internal::DuplicateIfNonNull(released);
+    }
+  }
+  return released;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NULLABLE FunnelInfo::unsafe_arena_release_endpoint() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  // @@protoc_insertion_point(field_release:portal2_harness.FunnelInfo.endpoint)
+
+  _impl_._has_bits_[0] &= ~0x00000002u;
+  ::portal2_harness::Vector3* temp = _impl_.endpoint_;
+  _impl_.endpoint_ = nullptr;
+  return temp;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL FunnelInfo::_internal_mutable_endpoint() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (_impl_.endpoint_ == nullptr) {
+    auto* p = ::google::protobuf::Message::DefaultConstruct<::portal2_harness::Vector3>(GetArena());
+    _impl_.endpoint_ = reinterpret_cast<::portal2_harness::Vector3*>(p);
+  }
+  return _impl_.endpoint_;
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL FunnelInfo::mutable_endpoint()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  _impl_._has_bits_[0] |= 0x00000002u;
+  ::portal2_harness::Vector3* _msg = _internal_mutable_endpoint();
+  // @@protoc_insertion_point(field_mutable:portal2_harness.FunnelInfo.endpoint)
+  return _msg;
+}
+inline void FunnelInfo::set_allocated_endpoint(::portal2_harness::Vector3* PROTOBUF_NULLABLE value) {
+  ::google::protobuf::Arena* message_arena = GetArena();
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  if (message_arena == nullptr) {
+    delete reinterpret_cast<::google::protobuf::MessageLite*>(_impl_.endpoint_);
+  }
+
+  if (value != nullptr) {
+    ::google::protobuf::Arena* submessage_arena = value->GetArena();
+    if (message_arena != submessage_arena) {
+      value = ::google::protobuf::internal::GetOwnedMessage(message_arena, value, submessage_arena);
+    }
+    _impl_._has_bits_[0] |= 0x00000002u;
+  } else {
+    _impl_._has_bits_[0] &= ~0x00000002u;
+  }
+
+  _impl_.endpoint_ = reinterpret_cast<::portal2_harness::Vector3*>(value);
+  // @@protoc_insertion_point(field_set_allocated:portal2_harness.FunnelInfo.endpoint)
+}
+
+// float speed = 8;
+inline void FunnelInfo::clear_speed() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.speed_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000080u;
+}
+inline float FunnelInfo::speed() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.FunnelInfo.speed)
+  return _internal_speed();
+}
+inline void FunnelInfo::set_speed(float value) {
+  _internal_set_speed(value);
+  _impl_._has_bits_[0] |= 0x00000080u;
+  // @@protoc_insertion_point(field_set:portal2_harness.FunnelInfo.speed)
+}
+inline float FunnelInfo::_internal_speed() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.speed_;
+}
+inline void FunnelInfo::_internal_set_speed(float value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.speed_ = value;
+}
+
+// -------------------------------------------------------------------
+
+// BridgeInfo
+
+// int32 emitter_mark = 1;
+inline void BridgeInfo::clear_emitter_mark() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.emitter_mark_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000001u;
+}
+inline ::int32_t BridgeInfo::emitter_mark() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.emitter_mark)
+  return _internal_emitter_mark();
+}
+inline void BridgeInfo::set_emitter_mark(::int32_t value) {
+  _internal_set_emitter_mark(value);
+  _impl_._has_bits_[0] |= 0x00000001u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BridgeInfo.emitter_mark)
+}
+inline ::int32_t BridgeInfo::_internal_emitter_mark() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.emitter_mark_;
+}
+inline void BridgeInfo::_internal_set_emitter_mark(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.emitter_mark_ = value;
+}
+
+// int32 segment = 2;
+inline void BridgeInfo::clear_segment() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000002u;
+}
+inline ::int32_t BridgeInfo::segment() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.segment)
+  return _internal_segment();
+}
+inline void BridgeInfo::set_segment(::int32_t value) {
+  _internal_set_segment(value);
+  _impl_._has_bits_[0] |= 0x00000002u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BridgeInfo.segment)
+}
+inline ::int32_t BridgeInfo::_internal_segment() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.segment_;
+}
+inline void BridgeInfo::_internal_set_segment(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.segment_ = value;
+}
+
+// .portal2_harness.FieldSource source = 3;
+inline void BridgeInfo::clear_source() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000004u;
+}
+inline ::portal2_harness::FieldSource BridgeInfo::source() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.source)
+  return _internal_source();
+}
+inline void BridgeInfo::set_source(::portal2_harness::FieldSource value) {
+  _internal_set_source(value);
+  _impl_._has_bits_[0] |= 0x00000004u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BridgeInfo.source)
+}
+inline ::portal2_harness::FieldSource BridgeInfo::_internal_source() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::FieldSource>(_impl_.source_);
+}
+inline void BridgeInfo::_internal_set_source(::portal2_harness::FieldSource value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.source_ = value;
+}
+
+// bool visible = 4;
+inline void BridgeInfo::clear_visible() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.visible_ = false;
+  _impl_._has_bits_[0] &= ~0x00000008u;
+}
+inline bool BridgeInfo::visible() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.visible)
+  return _internal_visible();
+}
+inline void BridgeInfo::set_visible(bool value) {
+  _internal_set_visible(value);
+  _impl_._has_bits_[0] |= 0x00000008u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BridgeInfo.visible)
+}
+inline bool BridgeInfo::_internal_visible() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.visible_;
+}
+inline void BridgeInfo::_internal_set_visible(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.visible_ = value;
+}
+
+// bool seen = 5;
+inline void BridgeInfo::clear_seen() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_ = false;
+  _impl_._has_bits_[0] &= ~0x00000010u;
+}
+inline bool BridgeInfo::seen() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.seen)
+  return _internal_seen();
+}
+inline void BridgeInfo::set_seen(bool value) {
+  _internal_set_seen(value);
+  _impl_._has_bits_[0] |= 0x00000010u;
+  // @@protoc_insertion_point(field_set:portal2_harness.BridgeInfo.seen)
+}
+inline bool BridgeInfo::_internal_seen() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.seen_;
+}
+inline void BridgeInfo::_internal_set_seen(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.seen_ = value;
+}
+
+// repeated .portal2_harness.Vector3 corners = 6;
+inline int BridgeInfo::_internal_corners_size() const {
+  return _internal_corners().size();
+}
+inline int BridgeInfo::corners_size() const {
+  return _internal_corners_size();
+}
+inline void BridgeInfo::clear_corners() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.corners_.Clear();
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL BridgeInfo::mutable_corners(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:portal2_harness.BridgeInfo.corners)
+  return _internal_mutable_corners()->Mutable(index);
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>* PROTOBUF_NONNULL BridgeInfo::mutable_corners()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable_list:portal2_harness.BridgeInfo.corners)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_corners();
+}
+inline const ::portal2_harness::Vector3& BridgeInfo::corners(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:portal2_harness.BridgeInfo.corners)
+  return _internal_corners().Get(index);
+}
+inline ::portal2_harness::Vector3* PROTOBUF_NONNULL BridgeInfo::add_corners()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::portal2_harness::Vector3* _add = _internal_mutable_corners()->Add();
+  // @@protoc_insertion_point(field_add:portal2_harness.BridgeInfo.corners)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>& BridgeInfo::corners() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:portal2_harness.BridgeInfo.corners)
+  return _internal_corners();
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>&
+BridgeInfo::_internal_corners() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.corners_;
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::Vector3>* PROTOBUF_NONNULL
+BridgeInfo::_internal_mutable_corners() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.corners_;
+}
+
 // -------------------------------------------------------------------
 
 // GameState
@@ -20166,7 +21534,7 @@ inline void GameState::_internal_set_health(::int32_t value) {
 inline void GameState::clear_is_crouching() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.is_crouching_ = false;
-  _impl_._has_bits_[0] &= ~0x00000200u;
+  _impl_._has_bits_[0] &= ~0x00000800u;
 }
 inline bool GameState::is_crouching() const {
   // @@protoc_insertion_point(field_get:portal2_harness.GameState.is_crouching)
@@ -20174,7 +21542,7 @@ inline bool GameState::is_crouching() const {
 }
 inline void GameState::set_is_crouching(bool value) {
   _internal_set_is_crouching(value);
-  _impl_._has_bits_[0] |= 0x00000200u;
+  _impl_._has_bits_[0] |= 0x00000800u;
   // @@protoc_insertion_point(field_set:portal2_harness.GameState.is_crouching)
 }
 inline bool GameState::_internal_is_crouching() const {
@@ -20312,7 +21680,7 @@ inline void GameState::set_allocated_entity_snapshot(::portal2_harness::EntitySn
 inline void GameState::clear_chamber_complete() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.chamber_complete_ = false;
-  _impl_._has_bits_[0] &= ~0x00000400u;
+  _impl_._has_bits_[0] &= ~0x00001000u;
 }
 inline bool GameState::chamber_complete() const {
   // @@protoc_insertion_point(field_get:portal2_harness.GameState.chamber_complete)
@@ -20320,7 +21688,7 @@ inline bool GameState::chamber_complete() const {
 }
 inline void GameState::set_chamber_complete(bool value) {
   _internal_set_chamber_complete(value);
-  _impl_._has_bits_[0] |= 0x00000400u;
+  _impl_._has_bits_[0] |= 0x00001000u;
   // @@protoc_insertion_point(field_set:portal2_harness.GameState.chamber_complete)
 }
 inline bool GameState::_internal_chamber_complete() const {
@@ -20336,7 +21704,7 @@ inline void GameState::_internal_set_chamber_complete(bool value) {
 inline void GameState::clear_exit_signal_mask() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.exit_signal_mask_ = 0;
-  _impl_._has_bits_[0] &= ~0x00000800u;
+  _impl_._has_bits_[0] &= ~0x00000200u;
 }
 inline ::int32_t GameState::exit_signal_mask() const {
   // @@protoc_insertion_point(field_get:portal2_harness.GameState.exit_signal_mask)
@@ -20344,7 +21712,7 @@ inline ::int32_t GameState::exit_signal_mask() const {
 }
 inline void GameState::set_exit_signal_mask(::int32_t value) {
   _internal_set_exit_signal_mask(value);
-  _impl_._has_bits_[0] |= 0x00000800u;
+  _impl_._has_bits_[0] |= 0x00000200u;
   // @@protoc_insertion_point(field_set:portal2_harness.GameState.exit_signal_mask)
 }
 inline ::int32_t GameState::_internal_exit_signal_mask() const {
@@ -20360,7 +21728,7 @@ inline void GameState::_internal_set_exit_signal_mask(::int32_t value) {
 inline void GameState::clear_held_mark() {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.held_mark_ = 0;
-  _impl_._has_bits_[0] &= ~0x00001000u;
+  _impl_._has_bits_[0] &= ~0x00000400u;
 }
 inline ::int32_t GameState::held_mark() const {
   // @@protoc_insertion_point(field_get:portal2_harness.GameState.held_mark)
@@ -20368,7 +21736,7 @@ inline ::int32_t GameState::held_mark() const {
 }
 inline void GameState::set_held_mark(::int32_t value) {
   _internal_set_held_mark(value);
-  _impl_._has_bits_[0] |= 0x00001000u;
+  _impl_._has_bits_[0] |= 0x00000400u;
   // @@protoc_insertion_point(field_set:portal2_harness.GameState.held_mark)
 }
 inline ::int32_t GameState::_internal_held_mark() const {
@@ -20772,6 +22140,130 @@ inline ::google::protobuf::RepeatedPtrField<::portal2_harness::BeamInfo>* PROTOB
 GameState::_internal_mutable_beams() {
   ::google::protobuf::internal::TSanRead(&_impl_);
   return &_impl_.beams_;
+}
+
+// repeated .portal2_harness.FunnelInfo funnels = 16;
+inline int GameState::_internal_funnels_size() const {
+  return _internal_funnels().size();
+}
+inline int GameState::funnels_size() const {
+  return _internal_funnels_size();
+}
+inline void GameState::clear_funnels() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.funnels_.Clear();
+}
+inline ::portal2_harness::FunnelInfo* PROTOBUF_NONNULL GameState::mutable_funnels(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:portal2_harness.GameState.funnels)
+  return _internal_mutable_funnels()->Mutable(index);
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>* PROTOBUF_NONNULL GameState::mutable_funnels()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable_list:portal2_harness.GameState.funnels)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_funnels();
+}
+inline const ::portal2_harness::FunnelInfo& GameState::funnels(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.funnels)
+  return _internal_funnels().Get(index);
+}
+inline ::portal2_harness::FunnelInfo* PROTOBUF_NONNULL GameState::add_funnels()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::portal2_harness::FunnelInfo* _add = _internal_mutable_funnels()->Add();
+  // @@protoc_insertion_point(field_add:portal2_harness.GameState.funnels)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>& GameState::funnels() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:portal2_harness.GameState.funnels)
+  return _internal_funnels();
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>&
+GameState::_internal_funnels() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.funnels_;
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::FunnelInfo>* PROTOBUF_NONNULL
+GameState::_internal_mutable_funnels() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.funnels_;
+}
+
+// repeated .portal2_harness.BridgeInfo bridges = 17;
+inline int GameState::_internal_bridges_size() const {
+  return _internal_bridges().size();
+}
+inline int GameState::bridges_size() const {
+  return _internal_bridges_size();
+}
+inline void GameState::clear_bridges() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.bridges_.Clear();
+}
+inline ::portal2_harness::BridgeInfo* PROTOBUF_NONNULL GameState::mutable_bridges(int index)
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable:portal2_harness.GameState.bridges)
+  return _internal_mutable_bridges()->Mutable(index);
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>* PROTOBUF_NONNULL GameState::mutable_bridges()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_mutable_list:portal2_harness.GameState.bridges)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  return _internal_mutable_bridges();
+}
+inline const ::portal2_harness::BridgeInfo& GameState::bridges(int index) const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.bridges)
+  return _internal_bridges().Get(index);
+}
+inline ::portal2_harness::BridgeInfo* PROTOBUF_NONNULL GameState::add_bridges()
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::portal2_harness::BridgeInfo* _add = _internal_mutable_bridges()->Add();
+  // @@protoc_insertion_point(field_add:portal2_harness.GameState.bridges)
+  return _add;
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>& GameState::bridges() const
+    ABSL_ATTRIBUTE_LIFETIME_BOUND {
+  // @@protoc_insertion_point(field_list:portal2_harness.GameState.bridges)
+  return _internal_bridges();
+}
+inline const ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>&
+GameState::_internal_bridges() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.bridges_;
+}
+inline ::google::protobuf::RepeatedPtrField<::portal2_harness::BridgeInfo>* PROTOBUF_NONNULL
+GameState::_internal_mutable_bridges() {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return &_impl_.bridges_;
+}
+
+// bool in_funnel = 18;
+inline void GameState::clear_in_funnel() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.in_funnel_ = false;
+  _impl_._has_bits_[0] &= ~0x00002000u;
+}
+inline bool GameState::in_funnel() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.in_funnel)
+  return _internal_in_funnel();
+}
+inline void GameState::set_in_funnel(bool value) {
+  _internal_set_in_funnel(value);
+  _impl_._has_bits_[0] |= 0x00002000u;
+  // @@protoc_insertion_point(field_set:portal2_harness.GameState.in_funnel)
+}
+inline bool GameState::_internal_in_funnel() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.in_funnel_;
+}
+inline void GameState::_internal_set_in_funnel(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.in_funnel_ = value;
 }
 
 // -------------------------------------------------------------------
@@ -23055,6 +24547,12 @@ struct is_proto_enum<::portal2_harness::SurfaceKind> : std::true_type {};
 template <>
 inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::SurfaceKind>() {
   return ::portal2_harness::SurfaceKind_descriptor();
+}
+template <>
+struct is_proto_enum<::portal2_harness::FieldSource> : std::true_type {};
+template <>
+inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::FieldSource>() {
+  return ::portal2_harness::FieldSource_descriptor();
 }
 
 }  // namespace protobuf

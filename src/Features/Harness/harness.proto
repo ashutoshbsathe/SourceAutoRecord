@@ -262,6 +262,8 @@ message SeenState {
   repeated int32 seen_entity_marks = 1;
   repeated int32 seen_panel_ids = 2;
   repeated int32 seen_beam_emitters = 3;
+  repeated int32 seen_funnels = 4;
+  repeated int32 seen_bridges = 5;
 }
 
 message HarnessSaveState {
@@ -356,6 +358,13 @@ message PortalInfo {
   repeated float matrix_to_linked = 5;
 }
 
+enum FieldSource {
+  SOURCE_EMITTER = 0;
+  SOURCE_PORTAL_BLUE = 1;
+  SOURCE_PORTAL_ORANGE = 2;
+  SOURCE_CUBE = 3;
+}
+
 message BeamInfo {
   int32 emitter_mark = 1;
   bool visible = 2;
@@ -363,6 +372,28 @@ message BeamInfo {
   Vector3 origin = 4;
   Vector3 forward = 5;
   Vector3 endpoint = 6;
+  int32 segment = 7;
+  FieldSource source = 8;
+}
+
+message FunnelInfo {
+  int32 emitter_mark = 1;
+  int32 segment = 2;
+  FieldSource source = 3;
+  bool visible = 4;
+  bool seen = 5;
+  Vector3 origin = 6;
+  Vector3 endpoint = 7;
+  float speed = 8;
+}
+
+message BridgeInfo {
+  int32 emitter_mark = 1;
+  int32 segment = 2;
+  FieldSource source = 3;
+  bool visible = 4;
+  bool seen = 5;
+  repeated Vector3 corners = 6;
 }
 
 message GameState {
@@ -381,6 +412,9 @@ message GameState {
   PortalInfo orange_portal = 13;
   Vector3 eye_pos = 14;
   repeated BeamInfo beams = 15;
+  repeated FunnelInfo funnels = 16;
+  repeated BridgeInfo bridges = 17;
+  bool in_funnel = 18;
 }
 
 // --- Action Messages ---

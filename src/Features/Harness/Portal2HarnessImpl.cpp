@@ -847,6 +847,13 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
     response->set_held_mark(markTable.GetMark(
         held.GetEntryIndex(), (uint16_t)held.GetSerialNumber()));
 
+  const auto& pLocal = server->GetPortalLocal(pl);
+  bool inFunnel = (pLocal.m_hTractorBeam != 0 &&
+                   pLocal.m_hTractorBeam !=
+                       static_cast<uint32_t>(Offsets::INVALID_EHANDLE_INDEX)) ||
+                  pLocal.m_nTractorBeamCount > 0;
+  response->set_in_funnel(inFunnel);
+
   if (entityList) {
     struct BeamRec {
       int emitterMark;
@@ -892,6 +899,34 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
       setVec(bi->mutable_origin(), b.origin);
       setVec(bi->mutable_forward(), b.forward);
       setVec(bi->mutable_endpoint(), b.endpoint);
+      bi->set_segment(0);
+      bi->set_source(portal2_harness::SOURCE_EMITTER);
+    }
+
+    for (const auto& f : CollectAndUpdateFunnels()) {
+      if (egocentric && !f.seen) continue;
+      auto* fi = response->add_funnels();
+      fi->set_emitter_mark(f.emitterMark);
+      fi->set_segment(f.segment);
+      fi->set_source(static_cast<portal2_harness::FieldSource>(f.source));
+      fi->set_visible(f.visible);
+      fi->set_seen(f.seen);
+      setVec(fi->mutable_origin(), f.origin);
+      setVec(fi->mutable_endpoint(), f.endpoint);
+      fi->set_speed(f.speed);
+    }
+
+    for (const auto& br : CollectAndUpdateBridges()) {
+      if (egocentric && !br.seen) continue;
+      auto* bi = response->add_bridges();
+      bi->set_emitter_mark(br.emitterMark);
+      bi->set_segment(br.segment);
+      bi->set_source(static_cast<portal2_harness::FieldSource>(br.source));
+      bi->set_visible(br.visible);
+      bi->set_seen(br.seen);
+      for (int c = 0; c < 4; ++c) {
+        setVec(bi->add_corners(), br.corners[c]);
+      }
     }
   }
 

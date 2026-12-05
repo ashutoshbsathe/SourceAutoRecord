@@ -21,8 +21,10 @@ from .runner import TurnReport
 from .runner import extract_bendycode
 from .runner import run_turn
 from .world import Beam
+from .world import Bridge
 from .world import Entity
 from .world import EntityCollection
+from .world import Funnel
 from .world import Panel
 from .world import PanelCollection
 from .world import PhysicsConstants
@@ -39,12 +41,14 @@ __all__ = [
     'ActionRecord',
     'Beam',
     'Bendy',
+    'Bridge',
     'ChatBackend',
     'DEFAULT_MAX_LOADS_PER_SCRIPT',
     'DEFAULT_SKILL_PATH',
     'Entity',
     'EntityCollection',
     'EpisodeResult',
+    'Funnel',
     'Ledger',
     'MAX_CKPTS_PER_TURN',
     'MAX_CKPT_TEXT_BYTES',

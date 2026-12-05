@@ -16,7 +16,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 ## Live World State (Read-Only `np.float32`)
 
-- `bendy.me` -> `PlayerView(pos, eye_pos, vel, yaw, pitch, health, crouching, held_mark)`
+- `bendy.me` -> `PlayerView(pos, eye_pos, vel, yaw, pitch, health, crouching, held_mark, in_funnel)`
 - `bendy.entities` -> `[mark]`, `.first(cls=..., **state)`, `.where(cls=..., visible=..., seen=..., **state)`, `.by_name(name)`
   - `Entity(mark, cls, name, pos, angles, vel, obb_mins, obb_maxs, visible, seen, state)`
   - Decoded `.state` keys:
@@ -27,11 +27,16 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
     - `point_laser_target`: `powered`
     - `trigger_portal_cleanser` (fizzler): `active`
     - `prop_testchamber_door`: `open` (`@exit_door` is the chamber exit)
+    - `prop_tractor_beam`: `active`, `reversed`, `speed`
+    - `prop_wall_projector`: `active`
 - `bendy.panels` -> `[id]`, `.where(kind=..., visible=..., seen=...)`
   - `Panel(id, kind, normal, corners, center, visible, seen)` (`corners` shape `(4, 3)`, `kind` in `{'floor', 'ceiling', 'wall', 'angled'}`)
   - `panel.uv(u, v)` returns the 3D world point on `[0, 1]^2`; `panel.world_to_uv(pt)` inverts it.
 - `bendy.portals` -> `.blue`, `.orange` (`Portal(active, linked, center, normal, M)` where `M` is `(4, 4)` row-major transform to the linked portal, or `None`)
-- `bendy.beams` -> `list[Beam]` (`Beam(emitter_mark, origin, forward, endpoint, visible, seen)`, `.length`, `.at(t)`)
+- `bendy.beams` -> `list[Beam]` (`Beam(emitter_mark, origin, forward, endpoint, visible, seen, segment, source)`, `.length`, `.at(t)`)
+- `bendy.funnels` -> `list[Funnel]` (`Funnel(emitter_mark, segment, source, origin, endpoint, speed, visible, seen)`, `.length`, `.axis`, `.reversed`, `.flow_dir`, `.at(t)`)
+- `bendy.bridges` -> `list[Bridge]` (`Bridge(emitter_mark, segment, source, corners, visible, seen)`, `.center`, `.normal`, `.kind` in `{'floor', 'wall', 'angled'}`, `.uv(u, v)`, `.world_to_uv(pt)`)
+  - Unified `.source` provenance across `beams`/`funnels`/`bridges`: `'emitter' | 'blue' | 'orange' | 'cube'` (`segment = 0` primary, `1+` re-emitted).
 - `bendy.physics`, `bendy.tick`, `bendy.solved`, `bendy.ledger`
 
 ## Imperative API
@@ -44,7 +49,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 ## Exploration, `obs_ckpt`, FOV `raycast`, & Savestates
 
 - **Pan & inspect:** loop `bendy.look(yaw, pitch)` + `bendy.obs_ckpt(label=...)` to scan the chamber. In `egocentric` mode, entities/panels appear once seen.
-- **`obs_ckpt`:** `obs_ckpt()` captures a compact scene summary + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'diff'`, `'portals'`, `'beams'`, any `Entity`/`Panel`/`Beam`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
+- **`obs_ckpt`:** `obs_ckpt()` captures a compact scene summary + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'diff'`, `'portals'`, `'beams'`, `'funnels'`, `'bridges'`, any `Entity`/`Panel`/`Beam`/`Funnel`/`Bridge`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
 - **Camera-FOV-gated `raycast(yaw, pitch, *, ignore_transparent=False)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov, surface)` where `surface` is `'portalable'|'portal_gel'|'noportal'|'glass'|'grating'|'goo'|'fizzler'|'entity'|'bridge'|'unknown'`. Pass `ignore_transparent=True` to probe portalable surfaces or white gel behind glass/grating/fizzlers/bridges. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
 - **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
 
@@ -55,6 +60,9 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Fizzlers:** **lasers pass through active fizzlers**; **portal shots are blocked** (`FIZZLED`); **players walk through unharmed**, which **clears placed portals and dissolves carried cubes**.
 - **Reflector cubes:** rest flat on the floor (horizontal redirection only). To lift or drop a laser beam vertically, route it through a linked portal pair.
 - **Portal traversal:** `traverse(color)` freezes mid-emergence / mid-flight so momentum is preserved — follow with `wait(ticks)` to land or coast.
+- **Portal taxonomy:** Continuous fields (`beams`, `funnels`, `bridges`) expose live portal-exiting segments with `.source in ('blue', 'orange')` (lasers transform rigidly via `Portal.M`; funnels/bridges re-center on `partner.center` along `partner.normal`); discrete throwables (cubes, turrets) transit portals via `Portal.M`.
+- **Excursion funnels:** Player cruise speed caps near `~125 u/s` (`wait()` coasts smoothly along `f.flow_dir`); steer/exit via `look()` + `move()`; `goto()` fails fast with `NOT_GROUND` while floating (`me.in_funnel`); drop held cubes into funnels with `look_at(pt)` + `use()` (not `place()`).
+- **Hard light bridges:** `b.kind == 'floor'` is walkable via `goto(b.uv(u, v))` and supports `place()`; `b.kind == 'wall'` blocks movement/bullets; portals and lasers pass through bridges.
 - **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Use `give_up()` only when genuinely unsolvable.
 
 ## 3-Line NumPy Spatial Recipes

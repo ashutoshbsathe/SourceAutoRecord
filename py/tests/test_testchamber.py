@@ -13,6 +13,7 @@ from testchamber import DEFAULT_SKILL_PATH
 from testchamber import Bendy
 from testchamber import ModelReply
 from testchamber import RaycastHit
+from testchamber import WorldSnapshot
 from testchamber import WorldView
 from testchamber import extract_bendycode
 from testchamber import load_skill_prompt
@@ -20,6 +21,9 @@ from testchamber import run_episode
 from testchamber import run_turn
 from testchamber import semantic_diff
 from testchamber.smoke import resolve_gate_names
+from testchamber.world import Beam
+from testchamber.world import Bridge
+from testchamber.world import Funnel
 from testchamber.world import _project_state
 
 
@@ -454,6 +458,352 @@ def test_project_state_doors_monster_box_and_floor_buttons() -> None:
 
 
 def test_smoke_resolve_gate_names_includes_g5() -> None:
-    """Smoke CLI resolves g5 explicitly and includes g5 in all."""
+    """Smoke CLI resolves g5 and g6 explicitly and includes both in all."""
     assert resolve_gate_names('g5') == ['g5']
-    assert 'g5' in resolve_gate_names('all')
+    assert resolve_gate_names('g6') == ['g6']
+    all_gates = resolve_gate_names('all')
+    assert 'g5' in all_gates and 'g6' in all_gates
+
+
+def test_funnel_geometry_and_polarity() -> None:
+    """Funnel computes length, axis, reversed polarity, flow_dir, and at(t)."""
+    orig = np.array((0.0, 0.0, 100.0), dtype=np.float32)
+    end = np.array((0.0, 400.0, 100.0), dtype=np.float32)
+    f_push = Funnel(
+        emitter_mark=7,
+        segment=0,
+        source='emitter',
+        origin=orig,
+        endpoint=end,
+        speed=250.0,
+        visible=True,
+        seen=True,
+    )
+    assert f_push.length == pytest.approx(400.0)
+    assert np.allclose(f_push.axis, (0.0, 1.0, 0.0))
+    assert f_push.reversed is False
+    assert np.allclose(f_push.flow_dir, (0.0, 1.0, 0.0))
+    assert np.allclose(f_push.at(0.5), (0.0, 200.0, 100.0))
+
+    f_pull = Funnel(
+        emitter_mark=7,
+        segment=1,
+        source='orange',
+        origin=orig,
+        endpoint=end,
+        speed=-250.0,
+        visible=True,
+        seen=True,
+    )
+    assert f_pull.reversed is True
+    assert np.allclose(f_pull.axis, (0.0, 1.0, 0.0))
+    assert np.allclose(f_pull.flow_dir, (0.0, -1.0, 0.0))
+
+
+def test_bridge_quad_geometry_and_kinds() -> None:
+    """Bridge derives center, normal, floor/wall/angled kind, and uv round-trip."""
+    floor_corners = np.array(
+        [
+            (0.0, -32.0, 528.0),
+            (896.0, -32.0, 528.0),
+            (896.0, 32.0, 528.0),
+            (0.0, 32.0, 528.0),
+        ],
+        dtype=np.float32,
+    )
+    b_floor = Bridge(
+        emitter_mark=4,
+        segment=0,
+        source='emitter',
+        corners=floor_corners,
+        visible=True,
+        seen=True,
+    )
+    assert np.allclose(b_floor.center, (448.0, 0.0, 528.0))
+    assert np.allclose(b_floor.normal, (0.0, 0.0, 1.0))
+    assert b_floor.kind == 'floor'
+    pt = b_floor.uv(0.25, 0.75)
+    assert np.allclose(pt, (224.0, 16.0, 528.0))
+    u, v = b_floor.world_to_uv(pt)
+    assert u == pytest.approx(0.25, abs=1e-4)
+    assert v == pytest.approx(0.75, abs=1e-4)
+
+    b_flip = Bridge(
+        emitter_mark=4,
+        segment=1,
+        source='blue',
+        corners=floor_corners[::-1].copy(),
+        visible=True,
+        seen=True,
+    )
+    assert b_flip.kind == 'floor'
+
+    wall_corners = np.array(
+        [
+            (240.0, 672.0, 512.0),
+            (240.0, 672.0, 0.0),
+            (240.0, 736.0, 0.0),
+            (240.0, 736.0, 512.0),
+        ],
+        dtype=np.float32,
+    )
+    b_wall = Bridge(
+        emitter_mark=5,
+        segment=0,
+        source='emitter',
+        corners=wall_corners,
+        visible=True,
+        seen=True,
+    )
+    assert b_wall.kind == 'wall'
+
+    angled_corners = np.array(
+        [
+            (0.0, 0.0, 0.0),
+            (100.0, 0.0, 100.0),
+            (100.0, 64.0, 100.0),
+            (0.0, 64.0, 0.0),
+        ],
+        dtype=np.float32,
+    )
+    b_angled = Bridge(
+        emitter_mark=6,
+        segment=0,
+        source='emitter',
+        corners=angled_corners,
+        visible=True,
+        seen=True,
+    )
+    assert b_angled.kind == 'angled'
+
+
+def test_project_state_funnel_and_bridge_projectors() -> None:
+    """Decode state for prop_tractor_beam and prop_wall_projector."""
+    assert _project_state('prop_tractor_beam', {}) == {
+        'active': False,
+        'reversed': False,
+        'speed': 0.0,
+    }
+    assert _project_state(
+        'prop_tractor_beam', {'m_bEnabled': True, 'm_flLinearForce': 250.0}
+    ) == {'active': True, 'reversed': False, 'speed': 250.0}
+    assert _project_state(
+        'prop_tractor_beam', {'m_bEnabled': True, 'm_flLinearForce': -250.0}
+    ) == {'active': True, 'reversed': True, 'speed': -250.0}
+
+    assert _project_state('prop_wall_projector', {}) == {'active': False}
+    assert _project_state('prop_wall_projector', {'m_bEnabled': True}) == {
+        'active': True
+    }
+
+
+def test_worldview_continuous_fields_diff_and_bendy_helpers() -> None:
+    """Observe funnels/bridges/beams/in_funnel, diff changes, resolve points/ckpts."""
+
+    def _state(
+        tick: int,
+        *,
+        in_funnel: bool,
+        funnel_speed: float,
+        bridge_shift: float,
+        extra_beam: bool,
+    ) -> Any:
+        beams = [
+            SimpleNamespace(
+                emitter_mark=9,
+                visible=True,
+                seen=True,
+                origin=pb.Vector3(x=0.0, y=0.0, z=64.0),
+                forward=pb.Vector3(x=1.0, y=0.0, z=0.0),
+                endpoint=pb.Vector3(x=500.0, y=0.0, z=64.0),
+                segment=0,
+                source=0,
+            )
+        ]
+        if extra_beam:
+            beams.append(
+                SimpleNamespace(
+                    emitter_mark=9,
+                    visible=True,
+                    seen=True,
+                    origin=pb.Vector3(x=500.0, y=0.0, z=64.0),
+                    forward=pb.Vector3(x=0.0, y=1.0, z=0.0),
+                    endpoint=pb.Vector3(x=500.0, y=300.0, z=64.0),
+                    segment=1,
+                    source=3,
+                )
+            )
+        funnels = [
+            SimpleNamespace(
+                emitter_mark=11,
+                segment=0,
+                source=0,
+                visible=True,
+                seen=True,
+                origin=pb.Vector3(x=100.0, y=100.0, z=200.0),
+                endpoint=pb.Vector3(x=100.0, y=500.0, z=200.0),
+                speed=funnel_speed,
+            )
+        ]
+        bridges = [
+            SimpleNamespace(
+                emitter_mark=12,
+                segment=0,
+                source=2,
+                visible=True,
+                seen=True,
+                corners=[
+                    pb.Vector3(x=0.0 + bridge_shift, y=-32.0, z=300.0),
+                    pb.Vector3(x=200.0 + bridge_shift, y=-32.0, z=300.0),
+                    pb.Vector3(x=200.0 + bridge_shift, y=32.0, z=300.0),
+                    pb.Vector3(x=0.0 + bridge_shift, y=32.0, z=300.0),
+                ],
+            )
+        ]
+        return SimpleNamespace(
+            server_tick=tick,
+            position=pb.Vector3(x=0.0, y=0.0, z=0.0),
+            velocity=pb.Vector3(x=0.0, y=0.0, z=0.0),
+            camera=pb.Vector3(x=0.0, y=0.0, z=0.0),
+            health=100,
+            is_crouching=False,
+            held_mark=0,
+            in_funnel=in_funnel,
+            chamber_complete=False,
+            exit_signal_mask=0,
+            entity_snapshot=pb.EntitySnapshot(is_full_snapshot=True),
+            surface_marks=[],
+            blue_portal=pb.PortalInfo(),
+            orange_portal=pb.PortalInfo(),
+            eye_pos=pb.Vector3(x=0.0, y=0.0, z=64.0),
+            HasField=lambda name: name == 'eye_pos',
+            beams=beams,
+            funnels=funnels,
+            bridges=bridges,
+        )
+
+    wv = WorldView()
+    s1 = wv.observe(
+        _state(
+            1, in_funnel=False, funnel_speed=250.0, bridge_shift=0.0, extra_beam=False
+        )
+    )
+    s2 = wv.observe(
+        _state(
+            2, in_funnel=True, funnel_speed=-250.0, bridge_shift=128.0, extra_beam=True
+        )
+    )
+
+    assert s1.me.in_funnel is False and s2.me.in_funnel is True
+    assert s2.beams[0].segment == 0 and s2.beams[0].source == 'emitter'
+    assert s2.beams[1].segment == 1 and s2.beams[1].source == 'cube'
+    assert len(s2.funnels) == 1 and s2.funnels[0].reversed is True
+    assert len(s2.bridges) == 1 and s2.bridges[0].source == 'orange'
+
+    diff = semantic_diff(s1, s2)
+    assert 'in_funnel: False -> True' in diff
+    assert '+ beam[9.1(cube)]' in diff
+    assert '~ funnel[11] speed 250 -> -250' in diff
+    assert '~ bridge[12.0(orange)] center' in diff
+
+    # Unresolved emitter_mark=0 segments at distinct origins never collide in diff.
+    b0_a = Beam(
+        emitter_mark=0,
+        origin=np.array((0.0, 0.0, 0.0), dtype=np.float32),
+        forward=np.array((1.0, 0.0, 0.0), dtype=np.float32),
+        endpoint=np.array((100.0, 0.0, 0.0), dtype=np.float32),
+        visible=True,
+        seen=True,
+        segment=1,
+        source='blue',
+    )
+    b0_b = Beam(
+        emitter_mark=0,
+        origin=np.array((500.0, 0.0, 0.0), dtype=np.float32),
+        forward=np.array((1.0, 0.0, 0.0), dtype=np.float32),
+        endpoint=np.array((600.0, 0.0, 0.0), dtype=np.float32),
+        visible=True,
+        seen=True,
+        segment=1,
+        source='orange',
+    )
+    empty_snap = WorldSnapshot(
+        tick=1,
+        me=s1.me,
+        entities=s1.entities,
+        panels=s1.panels,
+        portals=s1.portals,
+        beams=(),
+        solved=False,
+        exit_signal_mask=0,
+    )
+    two_unres = WorldSnapshot(
+        tick=2,
+        me=s1.me,
+        entities=s1.entities,
+        panels=s1.panels,
+        portals=s1.portals,
+        beams=(b0_a, b0_b),
+        solved=False,
+        exit_signal_mask=0,
+    )
+    unres_diff = semantic_diff(empty_snap, two_unres)
+    assert '+ beam[0.1(blue)]' in unres_diff and '+ beam[0.1(orange)]' in unres_diff
+
+    bendy = _make_bendy()
+    bendy._ingest(
+        _state(
+            3, in_funnel=True, funnel_speed=250.0, bridge_shift=0.0, extra_beam=False
+        )
+    )
+    assert len(bendy.funnels) == 1 and len(bendy.bridges) == 1
+    assert np.allclose(bendy._resolve_point(bendy.funnels[0]), (100.0, 300.0, 200.0))
+    assert np.allclose(bendy._resolve_point(bendy.bridges[0]), (100.0, 0.0, 300.0))
+
+    bendy.begin_turn()
+    ck_f = bendy.obs_ckpt('funnels', frame=False)
+    ck_b = bendy.obs_ckpt('bridges', frame=False)
+    ck_one = bendy.obs_ckpt([bendy.funnels[0], bendy.bridges[0]], frame=False)
+    assert 'funnel[11.0]' in ck_f.text
+    assert 'bridge[12.0]' in ck_b.text
+    assert 'funnel[11.0]' in ck_one.text and 'bridge[12.0]' in ck_one.text
+    assert 'in_funnel=True' in bendy.scene_summary()
+
+    if hasattr(pb, 'FunnelInfo') and hasattr(pb, 'BridgeInfo'):
+        gs = pb.GameState(
+            server_tick=4,
+            health=100,
+            in_funnel=True,
+            entity_snapshot=pb.EntitySnapshot(is_full_snapshot=True),
+            funnels=[
+                pb.FunnelInfo(
+                    emitter_mark=3,
+                    segment=1,
+                    source=pb.SOURCE_PORTAL_BLUE,
+                    visible=True,
+                    seen=True,
+                    origin=pb.Vector3(x=0.0, y=0.0, z=0.0),
+                    endpoint=pb.Vector3(x=100.0, y=0.0, z=0.0),
+                    speed=-250.0,
+                )
+            ],
+            bridges=[
+                pb.BridgeInfo(
+                    emitter_mark=4,
+                    segment=0,
+                    source=pb.SOURCE_EMITTER,
+                    visible=True,
+                    seen=True,
+                    corners=[
+                        pb.Vector3(x=0.0, y=-32.0, z=10.0),
+                        pb.Vector3(x=100.0, y=-32.0, z=10.0),
+                        pb.Vector3(x=100.0, y=32.0, z=10.0),
+                        pb.Vector3(x=0.0, y=32.0, z=10.0),
+                    ],
+                )
+            ],
+        )
+        snap = WorldView().observe(gs)
+        assert snap.me.in_funnel is True
+        assert snap.funnels[0].source == 'blue' and snap.funnels[0].reversed is True
+        assert snap.bridges[0].source == 'emitter' and snap.bridges[0].kind == 'floor'

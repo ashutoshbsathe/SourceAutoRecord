@@ -532,12 +532,24 @@ const char* NavReasonWord(uint8_t reason) {
   }
 }
 
+bool PlayerInFunnel(ServerEnt* pl) {
+  if (!pl || !server) return false;
+  const auto& local = server->GetPortalLocal(pl);
+  bool hasHandle =
+      local.m_hTractorBeam != 0 &&
+      local.m_hTractorBeam !=
+          static_cast<uint32_t>(Offsets::INVALID_EHANDLE_INDEX);
+  return hasHandle || local.m_nTractorBeamCount > 0;
+}
+
 struct FollowOutcome {
   p2h::ResultCode code = p2h::NO_ROUTE;
   bool reached = false;
   bool cancelled = false;
   bool exited = false;
   bool dead = false;
+  bool launched = false;
+  Vector launchVel{0, 0, 0};
   float dist2d = 0;
   float dist3d = 0;
   Vector finalFeet{0, 0, 0};
@@ -600,17 +612,22 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
       struct StepState {
         bool dead = false;
         bool exited = false;
+        bool launched = false;
         bool arrived = false;
         bool stuck = false;
         size_t wp = 0;
         Vector feet{0, 0, 0};
+        Vector vel{0, 0, 0};
       };
       auto step = std::make_shared<StepState>();
       step->wp = wp;
       if (!ctx.OnMain([step, plan, stand, dest, reachRadius, prevFeet, havePrev,
                        budget, tickBudget]() {
             ServerEnt* pl = server->GetPlayer(1);
-            if (pl) step->feet = pl->abs_origin();
+            if (pl) {
+              step->feet = pl->abs_origin();
+              step->vel = pl->abs_velocity();
+            }
             if (PuzzleExit::Get()) {
               step->exited = true;
               return;
@@ -619,17 +636,25 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
               step->dead = true;
               return;
             }
+            if (!pl->ground_entity() &&
+                (step->vel.z > 200.0f || step->vel.Length2D() > 300.0f)) {
+              step->launched = true;
+              return;
+            }
             Vector feet = step->feet;
+            float stepMoved2D =
+                havePrev
+                    ? Vector{feet.x - prevFeet.x, feet.y - prevFeet.y, 0}
+                          .Length2D()
+                    : 0.0f;
+            float effReach = std::max(reachRadius, stepMoved2D * 0.6f);
             if (Vector{feet.x - stand.x, feet.y - stand.y, 0}.Length2D() <=
-                    reachRadius &&
+                    effReach &&
                 std::fabs(feet.z - stand.z) <= 24.0f) {
               step->arrived = true;
               return;
             }
-            if (havePrev &&
-                Vector{feet.x - prevFeet.x, feet.y - prevFeet.y, 0}.Length2D() <
-                    kFollowStallEps)
-              step->stuck = true;
+            if (havePrev && stepMoved2D < kFollowStallEps) step->stuck = true;
 
             size_t w = step->wp;
             const auto& steps = plan->steps;
@@ -667,6 +692,14 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
         out.code = p2h::CANCELLED;
         break;
       }
+      if (step->launched) {
+        out.launched = true;
+        out.launchVel = step->vel;
+        out.reached = true;
+        out.code = p2h::OK;
+        out.finalFeet = step->feet;
+        break;
+      }
       if (step->arrived) {
         arrived = true;
         break;
@@ -685,7 +718,7 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
       ctx.Step(kTickBatch);
     }
 
-    if (out.exited || out.dead) break;
+    if (out.exited || out.dead || out.launched) break;
     if (arrived) {
       out.reached = (plan->code == NavSkeleton::SUCCESS);
       out.code = out.reached ? p2h::OK : p2h::REACHED_PROJECTION;
@@ -697,16 +730,24 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
     }
   }
 
-  if (!ctx.OnMain([]() {
+  bool keepMomentum = out.launched || out.code == p2h::NO_ROUTE;
+  auto airborne = std::make_shared<bool>(false);
+  if (!ctx.OnMain([keepMomentum, airborne]() {
         ClearFramebulk();
         ServerEnt* pl = server->GetPlayer(1);
-        if (pl) pl->field<Vector>("m_vecVelocity") = {0, 0, 0};
+        if (!pl) return;
+        *airborne = !pl->ground_entity();
+        if (!keepMomentum && !*airborne) {
+          pl->field<Vector>("m_vecVelocity") = {0, 0, 0};
+        }
       })) {
     out.cancelled = true;
     out.code = p2h::CANCELLED;
     return out;
   }
-  if (!out.exited && !out.dead) ctx.Step(kGoToSettle);
+  if (!out.exited && !out.dead && !keepMomentum && !*airborne) {
+    ctx.Step(kGoToSettle);
+  }
 
   auto feet = std::make_shared<Vector>(out.finalFeet);
   auto d2 = std::make_shared<float>(0.0f);
@@ -747,19 +788,23 @@ p2h::MacroResult HandleGoTo(ExecCtx& ctx, const p2h::GoToCmd& cmd) {
 
   auto startFeet = std::make_shared<Vector>();
   auto alive = std::make_shared<bool>(false);
-  if (!ctx.OnMain([startFeet, alive]() {
+  auto inFunnelAir = std::make_shared<bool>(false);
+  if (!ctx.OnMain([startFeet, alive, inFunnelAir]() {
         ServerEnt* pl = server->GetPlayer(1);
         if (!PlayerAlive(pl)) return;
         *startFeet = pl->abs_origin();
         *alive = true;
+        *inFunnelAir = PlayerInFunnel(pl) && !pl->ground_entity();
       }))
     return ctx.Cancelled();
   if (!*alive) return ctx.Make(false, p2h::CANCELLED, "no player");
+  if (*inFunnelAir)
+    return ctx.MakeAt(false, p2h::NOT_GROUND, *startFeet, "floating in funnel");
 
   FollowOutcome m = FollowTo(ctx, dest, kGoToReach, kGoToMaxTicks);
   if (m.cancelled) return ctx.Cancelled();
 
-  if (cmd.reaim_on_stop() && !m.dead && !m.exited) {
+  if (cmd.reaim_on_stop() && !m.dead && !m.exited && !m.launched) {
     if (!ctx.OnMain([dest]() {
           Vector eye;
           if (PlayerEye(&eye)) ApplyAbsoluteView(AimAnglesTo(eye, dest));
@@ -778,6 +823,9 @@ p2h::MacroResult HandleGoTo(ExecCtx& ctx, const p2h::GoToCmd& cmd) {
     detail = "chamber complete";
   else if (m.dead)
     detail = "player died";
+  else if (m.launched)
+    detail = Utils::ssprintf("launched vel=(%.0f, %.0f, %.0f)", m.launchVel.x,
+                             m.launchVel.y, m.launchVel.z);
   else if (m.code == p2h::REACHED_PROJECTION)
     detail = Utils::ssprintf("nearest reachable point (%s), %.0fu to go",
                              NavReasonWord(m.blockReason), m.dist3d);
@@ -930,7 +978,8 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
   if (mark == 0) {
     auto code = std::make_shared<p2h::ResultCode>(p2h::OK);
     auto view = std::make_shared<QAngle>();
-    if (!ctx.OnMain([code, view, expectGrab]() {
+    auto airborne = std::make_shared<bool>(false);
+    if (!ctx.OnMain([code, view, airborne, expectGrab]() {
           ServerEnt* pl = server->GetPlayer(1);
           if (!PlayerAlive(pl)) {
             *code = p2h::CANCELLED;
@@ -940,6 +989,7 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
             *code = p2h::HANDS_FULL;
             return;
           }
+          *airborne = !pl->ground_entity();
           *view = ApplyAbsoluteView(engine->GetAngles(Slot()));
         }))
       return ctx.Cancelled();
@@ -947,7 +997,7 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
       return ctx.Make(false, *code,
                       *code == p2h::HANDS_FULL ? "hands full" : "no player");
 
-    if (!PulseUse(ctx, kSettle, *view)) return ctx.Cancelled();
+    if (!PulseUse(ctx, *airborne ? 1 : kSettle, *view)) return ctx.Cancelled();
     if (!expectGrab) return ctx.Make(true, p2h::OK, "pulsed +use");
 
     auto held = std::make_shared<bool>(false);
@@ -972,6 +1022,7 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
     Vector center{0, 0, 0};
     float reach = 0;
     QAngle view{0, 0, 0};
+    bool airborne = false;
   };
   auto pre = std::make_shared<Pre>();
   if (!ctx.OnMain([pre, mark, expectGrab]() {
@@ -1002,6 +1053,7 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
           pre->code = p2h::OUT_OF_REACH;
           return;
         }
+        pre->airborne = !pl->ground_entity();
         pre->view = ApplyAbsoluteView(AimAnglesTo(eye, pre->center));
       }))
     return ctx.Cancelled();
@@ -1016,7 +1068,8 @@ p2h::MacroResult HandleUse(ExecCtx& ctx, const p2h::UseCmd& cmd) {
   }
 
   ctx.Step(1);
-  if (!PulseUse(ctx, kSettle, pre->view)) return ctx.Cancelled();
+  if (!PulseUse(ctx, pre->airborne ? 1 : kSettle, pre->view))
+    return ctx.Cancelled();
   if (!expectGrab)
     return ctx.MakeAt(true, p2h::OK, pre->center,
                       Utils::ssprintf("used mark %d", mark));

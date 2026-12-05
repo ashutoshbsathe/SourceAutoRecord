@@ -14,8 +14,10 @@ from p2harness import harness_pb2
 from PIL import Image
 
 from .world import Beam
+from .world import Bridge
 from .world import Entity
 from .world import EntityCollection
+from .world import Funnel
 from .world import Panel
 from .world import PanelCollection
 from .world import PhysicsConstants
@@ -324,6 +326,16 @@ class Bendy:
     def beams(self) -> list[Beam]:
         """Current list of active laser beams."""
         return list(self._require_world().beams)
+
+    @property
+    def funnels(self) -> list[Funnel]:
+        """Current list of active excursion funnel segments."""
+        return list(self._require_world().funnels)
+
+    @property
+    def bridges(self) -> list[Bridge]:
+        """Current list of active hard light bridge quads."""
+        return list(self._require_world().bridges)
 
     @property
     def physics(self) -> PhysicsConstants:
@@ -640,6 +652,10 @@ class Bendy:
             return pos_or_obj.center
         if isinstance(pos_or_obj, Beam):
             return pos_or_obj.origin
+        if isinstance(pos_or_obj, Funnel):
+            return pos_or_obj.at(0.5)
+        if isinstance(pos_or_obj, Bridge):
+            return pos_or_obj.center
         arr = np.asarray(pos_or_obj, dtype=np.float32).reshape(-1)
         if arr.size != 3:
             raise ValueError(f'expected 3D point or world object, got {pos_or_obj!r}')
@@ -1018,13 +1034,51 @@ class Bendy:
     def _format_beam(self, beam: Beam) -> str:
         """Format a beam using its freshest live state if available."""
         live = next(
-            (b for b in self.world.beams if b.emitter_mark == beam.emitter_mark),
+            (
+                b
+                for b in self.world.beams
+                if b.emitter_mark == beam.emitter_mark and b.segment == beam.segment
+            ),
             beam,
         )
+        src = f' src={live.source}' if live.segment > 0 else ''
         return (
-            f'beam[{live.emitter_mark}] origin={_fmt_vec(live.origin)} '
+            f'beam[{live.emitter_mark}]{src} origin={_fmt_vec(live.origin)} '
             f'fwd={_fmt_vec(live.forward)} end={_fmt_vec(live.endpoint)} '
             f'len={live.length:.1f}u vis={live.visible}'
+        )
+
+    def _format_funnel(self, funnel: Funnel) -> str:
+        """Format an excursion funnel segment using its freshest live state."""
+        live = next(
+            (
+                f
+                for f in self.world.funnels
+                if f.emitter_mark == funnel.emitter_mark and f.segment == funnel.segment
+            ),
+            funnel,
+        )
+        return (
+            f'funnel[{live.emitter_mark}.{live.segment}] src={live.source} '
+            f'origin={_fmt_vec(live.origin)} end={_fmt_vec(live.endpoint)} '
+            f'speed={live.speed:.0f} len={live.length:.1f}u vis={live.visible}'
+        )
+
+    def _format_bridge(self, bridge: Bridge) -> str:
+        """Format a hard light bridge quad using its freshest live state."""
+        live = next(
+            (
+                br
+                for br in self.world.bridges
+                if br.emitter_mark == bridge.emitter_mark
+                and br.segment == bridge.segment
+            ),
+            bridge,
+        )
+        return (
+            f'bridge[{live.emitter_mark}.{live.segment}] {live.kind} '
+            f'src={live.source} center={_fmt_vec(live.center)} '
+            f'n={_fmt_vec(live.normal)} vis={live.visible}'
         )
 
     def _format_portals(self) -> str:
@@ -1048,14 +1102,27 @@ class Bendy:
             return 'beams: none'
         return '\n'.join(self._format_beam(b) for b in self.world.beams)
 
+    def _format_funnels(self) -> str:
+        """Format all active excursion funnel segments."""
+        if not self.world.funnels:
+            return 'funnels: none'
+        return '\n'.join(self._format_funnel(f) for f in self.world.funnels)
+
+    def _format_bridges(self) -> str:
+        """Format all active hard light bridge quads."""
+        if not self.world.bridges:
+            return 'bridges: none'
+        return '\n'.join(self._format_bridge(br) for br in self.world.bridges)
+
     def _format_scene_summary(self) -> str:
         """Build a compact scene summary for obs_ckpt(None) and episode init."""
         snap = self.world
         me = snap.me
+        funnel_s = ' in_funnel=True' if me.in_funnel else ''
         lines = [
             f'tick={snap.tick} pos={_fmt_vec(me.pos)} eye={_fmt_vec(me.eye_pos)} '
             f'yaw={me.yaw:.1f} pitch={me.pitch:.1f} health={me.health} '
-            f'held={me.held_mark}',
+            f'held={me.held_mark}{funnel_s}',
         ]
         if snap.entities:
             lines.append('entities:')
@@ -1073,6 +1140,10 @@ class Bendy:
         lines.append(self._format_portals())
         if snap.beams:
             lines.append(self._format_beams())
+        if snap.funnels:
+            lines.append(self._format_funnels())
+        if snap.bridges:
+            lines.append(self._format_bridges())
         return '\n'.join(lines)
 
     def _format_ckpt_thing(self, thing: Any) -> str:
@@ -1089,6 +1160,10 @@ class Bendy:
                 return self._format_portals()
             if key == 'beams':
                 return self._format_beams()
+            if key == 'funnels':
+                return self._format_funnels()
+            if key == 'bridges':
+                return self._format_bridges()
             return thing
         if isinstance(thing, Entity):
             return self._format_entity(thing)
@@ -1096,6 +1171,10 @@ class Bendy:
             return self._format_panel(thing)
         if isinstance(thing, Beam):
             return self._format_beam(thing)
+        if isinstance(thing, Funnel):
+            return self._format_funnel(thing)
+        if isinstance(thing, Bridge):
+            return self._format_bridge(thing)
         if isinstance(thing, Portal):
             return (
                 f'portal active={thing.active} linked={thing.linked} '

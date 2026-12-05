@@ -139,6 +139,10 @@ inline constexpr SeenState::Impl_::Impl_(
         _seen_panel_ids_cached_byte_size_{0},
         seen_beam_emitters_{},
         _seen_beam_emitters_cached_byte_size_{0},
+        seen_funnels_{},
+        _seen_funnels_cached_byte_size_{0},
+        seen_bridges_{},
+        _seen_bridges_cached_byte_size_{0},
         _cached_size_{0} {}
 
 template <typename>
@@ -1025,6 +1029,38 @@ struct GoToCmdDefaultTypeInternal {
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
     PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 GoToCmdDefaultTypeInternal _GoToCmd_default_instance_;
 
+inline constexpr FunnelInfo::Impl_::Impl_(
+    ::_pbi::ConstantInitialized) noexcept
+      : _cached_size_{0},
+        origin_{nullptr},
+        endpoint_{nullptr},
+        emitter_mark_{0},
+        segment_{0},
+        source_{static_cast< ::portal2_harness::FieldSource >(0)},
+        visible_{false},
+        seen_{false},
+        speed_{0} {}
+
+template <typename>
+PROTOBUF_CONSTEXPR FunnelInfo::FunnelInfo(::_pbi::ConstantInitialized)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(FunnelInfo_class_data_.base()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(::_pbi::ConstantInitialized()) {
+}
+struct FunnelInfoDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR FunnelInfoDefaultTypeInternal() : _instance(::_pbi::ConstantInitialized{}) {}
+  ~FunnelInfoDefaultTypeInternal() {}
+  union {
+    FunnelInfo _instance;
+  };
+};
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 FunnelInfoDefaultTypeInternal _FunnelInfo_default_instance_;
+
 inline constexpr EntityField::Impl_::Impl_(
     ::_pbi::ConstantInitialized) noexcept
       : _cached_size_{0},
@@ -1054,6 +1090,36 @@ struct EntityFieldDefaultTypeInternal {
 PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
     PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 EntityFieldDefaultTypeInternal _EntityField_default_instance_;
 
+inline constexpr BridgeInfo::Impl_::Impl_(
+    ::_pbi::ConstantInitialized) noexcept
+      : _cached_size_{0},
+        corners_{},
+        emitter_mark_{0},
+        segment_{0},
+        source_{static_cast< ::portal2_harness::FieldSource >(0)},
+        visible_{false},
+        seen_{false} {}
+
+template <typename>
+PROTOBUF_CONSTEXPR BridgeInfo::BridgeInfo(::_pbi::ConstantInitialized)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(BridgeInfo_class_data_.base()),
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(),
+#endif  // PROTOBUF_CUSTOM_VTABLE
+      _impl_(::_pbi::ConstantInitialized()) {
+}
+struct BridgeInfoDefaultTypeInternal {
+  PROTOBUF_CONSTEXPR BridgeInfoDefaultTypeInternal() : _instance(::_pbi::ConstantInitialized{}) {}
+  ~BridgeInfoDefaultTypeInternal() {}
+  union {
+    BridgeInfo _instance;
+  };
+};
+
+PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
+    PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 BridgeInfoDefaultTypeInternal _BridgeInfo_default_instance_;
+
 inline constexpr BeamInfo::Impl_::Impl_(
     ::_pbi::ConstantInitialized) noexcept
       : _cached_size_{0},
@@ -1062,7 +1128,9 @@ inline constexpr BeamInfo::Impl_::Impl_(
         endpoint_{nullptr},
         emitter_mark_{0},
         visible_{false},
-        seen_{false} {}
+        seen_{false},
+        segment_{0},
+        source_{static_cast< ::portal2_harness::FieldSource >(0)} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR BeamInfo::BeamInfo(::_pbi::ConstantInitialized)
@@ -1240,6 +1308,8 @@ inline constexpr GameState::Impl_::Impl_(
       : _cached_size_{0},
         surface_marks_{},
         beams_{},
+        funnels_{},
+        bridges_{},
         position_{nullptr},
         velocity_{nullptr},
         camera_{nullptr},
@@ -1249,10 +1319,11 @@ inline constexpr GameState::Impl_::Impl_(
         eye_pos_{nullptr},
         health_{0},
         server_tick_{0},
+        exit_signal_mask_{0},
+        held_mark_{0},
         is_crouching_{false},
         chamber_complete_{false},
-        exit_signal_mask_{0},
-        held_mark_{0} {}
+        in_funnel_{false} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR GameState::GameState(::_pbi::ConstantInitialized)
@@ -1431,7 +1502,7 @@ PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
     PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 EnvironmentMessageDefaultTypeInternal _EnvironmentMessage_default_instance_;
 }  // namespace portal2_harness
 static const ::_pb::EnumDescriptor* PROTOBUF_NONNULL
-    file_level_enum_descriptors_harness_2eproto[5];
+    file_level_enum_descriptors_harness_2eproto[6];
 static constexpr const ::_pb::ServiceDescriptor *PROTOBUF_NONNULL *PROTOBUF_NULLABLE
     file_level_service_descriptors_harness_2eproto = nullptr;
 const ::uint32_t
@@ -1659,6 +1730,8 @@ const ::uint32_t
         PROTOBUF_FIELD_OFFSET(::portal2_harness::SeenState, _impl_.seen_entity_marks_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::SeenState, _impl_.seen_panel_ids_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::SeenState, _impl_.seen_beam_emitters_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::SeenState, _impl_.seen_funnels_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::SeenState, _impl_.seen_bridges_),
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::HarnessSaveState, _impl_._has_bits_),
         12, // hasbit index offset
@@ -1809,22 +1882,60 @@ const ::uint32_t
         ~0u,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_._has_bits_),
-        9, // hasbit index offset
+        11, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.emitter_mark_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.visible_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.seen_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.origin_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.forward_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.endpoint_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.segment_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BeamInfo, _impl_.source_),
         3,
         4,
         5,
         0,
         1,
         2,
+        6,
+        7,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_._has_bits_),
+        11, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.emitter_mark_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.segment_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.source_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.visible_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.seen_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.origin_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.endpoint_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::FunnelInfo, _impl_.speed_),
+        2,
+        3,
+        4,
+        5,
+        6,
+        0,
+        1,
+        7,
+        0x081, // bitmap
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_._has_bits_),
+        9, // hasbit index offset
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.emitter_mark_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.segment_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.source_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.visible_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.seen_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::BridgeInfo, _impl_.corners_),
+        0,
+        1,
+        2,
+        3,
+        4,
+        ~0u,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_._has_bits_),
-        18, // hasbit index offset
+        21, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.position_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.velocity_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.camera_),
@@ -1840,21 +1951,27 @@ const ::uint32_t
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.orange_portal_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.eye_pos_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.beams_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.funnels_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.bridges_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.in_funnel_),
         0,
         1,
         2,
         7,
-        9,
+        11,
         8,
         3,
-        10,
-        11,
         12,
+        9,
+        10,
         ~0u,
         4,
         5,
         6,
         ~0u,
+        ~0u,
+        ~0u,
+        13,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::ActionRequest, _impl_._has_bits_),
         17, // hasbit index offset
@@ -2018,30 +2135,32 @@ static const ::_pbi::MigrationSchema
         {198, sizeof(::portal2_harness::MarkTableState_SuppressedEntry)},
         {205, sizeof(::portal2_harness::MarkTableState)},
         {218, sizeof(::portal2_harness::SeenState)},
-        {222, sizeof(::portal2_harness::HarnessSaveState)},
-        {243, sizeof(::portal2_harness::SaveRequest)},
-        {250, sizeof(::portal2_harness::SaveResponse)},
-        {259, sizeof(::portal2_harness::LoadRequest)},
-        {268, sizeof(::portal2_harness::LoadResponse)},
-        {277, sizeof(::portal2_harness::EntityField)},
-        {296, sizeof(::portal2_harness::EntityState)},
-        {327, sizeof(::portal2_harness::EntitySnapshot)},
-        {336, sizeof(::portal2_harness::SurfaceMark)},
-        {357, sizeof(::portal2_harness::PortalInfo)},
-        {370, sizeof(::portal2_harness::BeamInfo)},
-        {385, sizeof(::portal2_harness::GameState)},
-        {418, sizeof(::portal2_harness::ActionRequest)},
-        {449, sizeof(::portal2_harness::ActionResponse)},
-        {456, sizeof(::portal2_harness::CommandRequest)},
-        {461, sizeof(::portal2_harness::CommandResponse)},
-        {468, sizeof(::portal2_harness::ResetRequest)},
-        {477, sizeof(::portal2_harness::ResetResponse)},
-        {486, sizeof(::portal2_harness::HandshakeRequest)},
-        {493, sizeof(::portal2_harness::HandshakeResponse)},
-        {510, sizeof(::portal2_harness::RolloutHeader)},
-        {523, sizeof(::portal2_harness::RolloutStep)},
-        {532, sizeof(::portal2_harness::RenderDemoRequest)},
-        {541, sizeof(::portal2_harness::RenderDemoResponse)},
+        {224, sizeof(::portal2_harness::HarnessSaveState)},
+        {245, sizeof(::portal2_harness::SaveRequest)},
+        {252, sizeof(::portal2_harness::SaveResponse)},
+        {261, sizeof(::portal2_harness::LoadRequest)},
+        {270, sizeof(::portal2_harness::LoadResponse)},
+        {279, sizeof(::portal2_harness::EntityField)},
+        {298, sizeof(::portal2_harness::EntityState)},
+        {329, sizeof(::portal2_harness::EntitySnapshot)},
+        {338, sizeof(::portal2_harness::SurfaceMark)},
+        {359, sizeof(::portal2_harness::PortalInfo)},
+        {372, sizeof(::portal2_harness::BeamInfo)},
+        {391, sizeof(::portal2_harness::FunnelInfo)},
+        {410, sizeof(::portal2_harness::BridgeInfo)},
+        {425, sizeof(::portal2_harness::GameState)},
+        {464, sizeof(::portal2_harness::ActionRequest)},
+        {495, sizeof(::portal2_harness::ActionResponse)},
+        {502, sizeof(::portal2_harness::CommandRequest)},
+        {507, sizeof(::portal2_harness::CommandResponse)},
+        {514, sizeof(::portal2_harness::ResetRequest)},
+        {523, sizeof(::portal2_harness::ResetResponse)},
+        {532, sizeof(::portal2_harness::HandshakeRequest)},
+        {539, sizeof(::portal2_harness::HandshakeResponse)},
+        {556, sizeof(::portal2_harness::RolloutHeader)},
+        {569, sizeof(::portal2_harness::RolloutStep)},
+        {578, sizeof(::portal2_harness::RenderDemoRequest)},
+        {587, sizeof(::portal2_harness::RenderDemoResponse)},
 };
 static const ::_pb::Message* PROTOBUF_NONNULL const file_default_instances[] = {
     &::portal2_harness::_Vector3_default_instance_._instance,
@@ -2078,6 +2197,8 @@ static const ::_pb::Message* PROTOBUF_NONNULL const file_default_instances[] = {
     &::portal2_harness::_SurfaceMark_default_instance_._instance,
     &::portal2_harness::_PortalInfo_default_instance_._instance,
     &::portal2_harness::_BeamInfo_default_instance_._instance,
+    &::portal2_harness::_FunnelInfo_default_instance_._instance,
+    &::portal2_harness::_BridgeInfo_default_instance_._instance,
     &::portal2_harness::_GameState_default_instance_._instance,
     &::portal2_harness::_ActionRequest_default_instance_._instance,
     &::portal2_harness::_ActionResponse_default_instance_._instance,
@@ -2161,157 +2282,176 @@ const char descriptor_table_protodef_harness_2eproto[] ABSL_ATTRIBUTE_SECTION_VA
     "\001(\t\022\014\n\004mark\030\002 \001(\005\022.\n\014birth_origin\030\003 \001(\0132"
     "\030.portal2_harness.Vector3\032O\n\017SuppressedE"
     "ntry\022\022\n\nentity_key\030\001 \001(\r\022(\n\006origin\030\002 \001(\013"
-    "2\030.portal2_harness.Vector3\"Z\n\tSeenState\022"
-    "\031\n\021seen_entity_marks\030\001 \003(\005\022\026\n\016seen_panel"
-    "_ids\030\002 \003(\005\022\032\n\022seen_beam_emitters\030\003 \003(\005\"\243"
-    "\002\n\020HarnessSaveState\022\026\n\016format_version\030\001 "
-    "\001(\r\022\013\n\003tag\030\002 \001(\t\022\020\n\010map_name\030\003 \001(\t\022\023\n\013se"
-    "rver_tick\030\004 \001(\005\022\027\n\017created_unix_ms\030\005 \001(\003"
-    "\022\030\n\020source_sav_bytes\030\006 \001(\014\0223\n\nmark_table"
-    "\030\007 \001(\0132\037.portal2_harness.MarkTableState\022"
-    ".\n\nseen_state\030\010 \001(\0132\032.portal2_harness.Se"
-    "enState\022+\n\007summary\030\t \001(\0132\032.portal2_harne"
-    "ss.GameState\",\n\013SaveRequest\022\020\n\010save_dir\030"
-    "\001 \001(\t\022\013\n\003tag\030\002 \001(\t\"7\n\014SaveResponse\022\n\n\002ok"
-    "\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022\014\n\004path\030\003 \001(\t\"H\n\013L"
-    "oadRequest\022\020\n\010save_dir\030\001 \001(\t\022\013\n\003tag\030\002 \001("
-    "\t\022\032\n\022copy_pixels_to_shm\030\003 \001(\010\"T\n\014LoadRes"
-    "ponse\022\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022)\n\005stat"
-    "e\030\003 \001(\0132\032.portal2_harness.GameState\"\272\001\n\013"
-    "EntityField\022\014\n\004name\030\001 \001(\t\022\023\n\tfloat_val\030\002"
-    " \001(\002H\000\022\021\n\007int_val\030\003 \001(\005H\000\022,\n\010vec3_val\030\004 "
-    "\001(\0132\030.portal2_harness.Vector3H\000\022\022\n\010bool_"
-    "val\030\005 \001(\010H\000\022\024\n\nstring_val\030\006 \001(\tH\000\022\024\n\nhan"
-    "dle_val\030\007 \001(\005H\000B\007\n\005value\"\251\003\n\013EntityState"
-    "\022\024\n\014entity_index\030\001 \001(\005\022\025\n\rserial_number\030"
-    "\002 \001(\005\022\022\n\nclass_name\030\003 \001(\t\022\023\n\013target_name"
-    "\030\004 \001(\t\022*\n\010position\030\005 \001(\0132\030.portal2_harne"
-    "ss.Vector3\022(\n\006angles\030\006 \001(\0132\030.portal2_har"
-    "ness.Vector3\022*\n\010velocity\030\007 \001(\0132\030.portal2"
-    "_harness.Vector3\022,\n\006fields\030\010 \003(\0132\034.porta"
-    "l2_harness.EntityField\022\017\n\007deleted\030\t \001(\010\022"
-    "\014\n\004mark\030\n \001(\005\022\017\n\007visible\030\013 \001(\010\022\014\n\004seen\030\014"
-    " \001(\010\022*\n\010obb_mins\030\r \001(\0132\030.portal2_harness"
-    ".Vector3\022*\n\010obb_maxs\030\016 \001(\0132\030.portal2_har"
-    "ness.Vector3\"h\n\016EntitySnapshot\022.\n\010entiti"
-    "es\030\001 \003(\0132\034.portal2_harness.EntityState\022\030"
-    "\n\020is_full_snapshot\030\002 \001(\010\022\014\n\004tick\030\003 \001(\005\"\245"
-    "\002\n\013SurfaceMark\022\014\n\004mark\030\001 \001(\005\022.\n\014plane_no"
-    "rmal\030\002 \001(\0132\030.portal2_harness.Vector3\022(\n\006"
-    "center\030\003 \001(\0132\030.portal2_harness.Vector3\022&"
-    "\n\004mins\030\004 \001(\0132\030.portal2_harness.Vector3\022&"
-    "\n\004maxs\030\005 \001(\0132\030.portal2_harness.Vector3\022\024"
-    "\n\014anchor_flags\030\006 \001(\005\022\017\n\007visible\030\007 \001(\010\022\014\n"
-    "\004seen\030\010 \001(\010\022)\n\007corners\030\t \003(\0132\030.portal2_h"
-    "arness.Vector3\"\246\001\n\nPortalInfo\022\016\n\006active\030"
-    "\001 \001(\010\022.\n\014mouth_center\030\002 \001(\0132\030.portal2_ha"
-    "rness.Vector3\022.\n\014mouth_normal\030\003 \001(\0132\030.po"
-    "rtal2_harness.Vector3\022\016\n\006linked\030\004 \001(\010\022\030\n"
-    "\020matrix_to_linked\030\005 \003(\002\"\300\001\n\010BeamInfo\022\024\n\014"
-    "emitter_mark\030\001 \001(\005\022\017\n\007visible\030\002 \001(\010\022\014\n\004s"
-    "een\030\003 \001(\010\022(\n\006origin\030\004 \001(\0132\030.portal2_harn"
-    "ess.Vector3\022)\n\007forward\030\005 \001(\0132\030.portal2_h"
-    "arness.Vector3\022*\n\010endpoint\030\006 \001(\0132\030.porta"
-    "l2_harness.Vector3\"\271\004\n\tGameState\022*\n\010posi"
-    "tion\030\001 \001(\0132\030.portal2_harness.Vector3\022*\n\010"
-    "velocity\030\002 \001(\0132\030.portal2_harness.Vector3"
-    "\022(\n\006camera\030\003 \001(\0132\030.portal2_harness.Vecto"
-    "r3\022\016\n\006health\030\004 \001(\005\022\024\n\014is_crouching\030\005 \001(\010"
-    "\022\023\n\013server_tick\030\006 \001(\005\0228\n\017entity_snapshot"
-    "\030\007 \001(\0132\037.portal2_harness.EntitySnapshot\022"
-    "\030\n\020chamber_complete\030\010 \001(\010\022\030\n\020exit_signal"
-    "_mask\030\t \001(\005\022\021\n\theld_mark\030\n \001(\005\0223\n\rsurfac"
-    "e_marks\030\013 \003(\0132\034.portal2_harness.SurfaceM"
-    "ark\0220\n\013blue_portal\030\014 \001(\0132\033.portal2_harne"
-    "ss.PortalInfo\0222\n\rorange_portal\030\r \001(\0132\033.p"
-    "ortal2_harness.PortalInfo\022)\n\007eye_pos\030\016 \001"
-    "(\0132\030.portal2_harness.Vector3\022(\n\005beams\030\017 "
-    "\003(\0132\031.portal2_harness.BeamInfo\"\250\002\n\rActio"
-    "nRequest\022\021\n\tnum_ticks\030\001 \001(\005\022\023\n\013key_forwa"
-    "rd\030\002 \001(\010\022\020\n\010key_left\030\003 \001(\010\022\024\n\014key_backwa"
-    "rd\030\004 \001(\010\022\021\n\tkey_right\030\005 \001(\010\022\017\n\007key_use\030\006"
-    " \001(\010\022\022\n\nkey_zoomin\030\007 \001(\010\022\023\n\013key_zoomout\030"
-    "\010 \001(\010\022\022\n\nkey_crouch\030\t \001(\010\022\026\n\016portal_prim"
-    "ary\030\n \001(\010\022\030\n\020portal_secondary\030\013 \001(\010\022\020\n\010k"
-    "ey_jump\030\014 \001(\010\022\020\n\010mouse_dx\030\r \001(\002\022\020\n\010mouse"
-    "_dy\030\016 \001(\002\"8\n\016ActionResponse\022\017\n\007success\030\001"
-    " \001(\010\022\025\n\rerror_message\030\002 \001(\t\"!\n\016CommandRe"
-    "quest\022\017\n\007command\030\001 \001(\t\"9\n\017CommandRespons"
-    "e\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_message\030\002 \001("
-    "\t\"h\n\014ResetRequest\022\020\n\010map_name\030\001 \001(\t\022*\n\010o"
-    "bs_mode\030\002 \001(\0162\030.portal2_harness.ObsMode\022"
-    "\032\n\022copy_pixels_to_shm\030\003 \001(\010\"j\n\rResetResp"
-    "onse\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_message\030\002"
-    " \001(\t\0221\n\rinitial_state\030\003 \001(\0132\032.portal2_ha"
-    "rness.GameState\"=\n\020HandshakeRequest\022\026\n\016c"
-    "lient_version\030\001 \001(\t\022\021\n\tclient_id\030\002 \001(\t\"\272"
-    "\001\n\021HandshakeResponse\022\024\n\014game_version\030\001 \001"
-    "(\t\022\020\n\010map_name\030\002 \001(\t\022\021\n\tshm_width\030\003 \001(\005\022"
-    "\022\n\nshm_height\030\004 \001(\005\022\020\n\010shm_size\030\005 \001(\005\022\020\n"
-    "\010shm_name\030\006 \001(\t\0222\n\007physics\030\007 \001(\0132!.porta"
-    "l2_harness.PhysicsConstants\"l\n\rRolloutHe"
-    "ader\022\020\n\010map_name\030\001 \001(\t\022\021\n\tshm_width\030\002 \001("
-    "\005\022\022\n\nshm_height\030\003 \001(\005\022\020\n\010tickrate\030\004 \001(\002\022"
-    "\020\n\010shm_name\030\005 \001(\t\"|\n\013RolloutStep\022)\n\005stat"
-    "e\030\001 \001(\0132\032.portal2_harness.GameState\022.\n\006a"
-    "ction\030\002 \001(\0132\036.portal2_harness.ActionRequ"
-    "est\022\022\n\nimage_data\030\003 \001(\014\"S\n\021RenderDemoReq"
-    "uest\022\021\n\tdemo_path\030\001 \001(\t\022\023\n\013output_path\030\002"
-    " \001(\t\022\026\n\016capture_pixels\030\003 \001(\010\"\204\001\n\022RenderD"
-    "emoResponse\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_me"
-    "ssage\030\002 \001(\t\022\031\n\021final_output_path\030\003 \001(\t\022\026"
-    "\n\016recorded_ticks\030\004 \001(\005\022\023\n\013total_bytes\030\005 "
-    "\001(\003*#\n\013PortalColor\022\010\n\004BLUE\020\000\022\n\n\006ORANGE\020\001"
-    "*5\n\007MoveDir\022\013\n\007FORWARD\020\000\022\010\n\004BACK\020\001\022\010\n\004LE"
-    "FT\020\002\022\t\n\005RIGHT\020\003*-\n\007ObsMode\022\016\n\nOBS_GLOBAL"
-    "\020\000\022\022\n\016OBS_EGOCENTRIC\020\001*\360\002\n\nResultCode\022\006\n"
-    "\002OK\020\000\022\026\n\022REACHED_PROJECTION\020\001\022\014\n\010NO_ROUT"
-    "E\020\002\022\t\n\005STUCK\020\003\022\010\n\004WALL\020\004\022\010\n\004EDGE\020\005\022\014\n\010BA"
-    "D_MARK\020\006\022\016\n\nWRONG_KIND\020\007\022\020\n\014OUT_OF_REACH"
-    "\020\010\022\016\n\nHANDS_FULL\020\t\022\017\n\013NOT_HOLDING\020\n\022\017\n\013G"
-    "RAB_FAILED\020\013\022\016\n\nSTILL_HELD\020\014\022\016\n\nNOT_SEAT"
-    "ED\020\r\022\014\n\010NOT_FAIR\020\016\022\n\n\006NO_LOS\020\017\022\013\n\007FIZZLE"
-    "D\020\020\022\014\n\010CANT_FIT\020\021\022\013\n\007OVERLAP\020\022\022\022\n\016NOT_PO"
-    "RTALABLE\020\023\022\014\n\010UNLINKED\020\024\022\016\n\nNOT_GROUND\020\025"
-    "\022\020\n\014NOT_AT_MOUTH\020\026\022\r\n\tCANCELLED\020\027*\336\001\n\013Su"
-    "rfaceKind\022\023\n\017SURFACE_UNKNOWN\020\000\022\026\n\022SURFAC"
-    "E_PORTALABLE\020\001\022\024\n\020SURFACE_NOPORTAL\020\002\022\021\n\r"
-    "SURFACE_GLASS\020\003\022\023\n\017SURFACE_GRATING\020\004\022\017\n\013"
-    "SURFACE_GOO\020\005\022\023\n\017SURFACE_FIZZLER\020\006\022\022\n\016SU"
-    "RFACE_ENTITY\020\007\022\022\n\016SURFACE_BRIDGE\020\010\022\026\n\022SU"
-    "RFACE_PORTAL_GEL\020\t2\246\006\n\016Portal2Harness\022Y\n"
-    "\020InitialHandshake\022!.portal2_harness.Hand"
-    "shakeRequest\032\".portal2_harness.Handshake"
-    "Response\022F\n\007Observe\022\037.portal2_harness.Ob"
-    "serveRequest\032\032.portal2_harness.GameState"
-    "\022L\n\007Raycast\022\037.portal2_harness.RaycastReq"
-    "uest\032 .portal2_harness.RaycastResponse\022H"
-    "\n\tSaveState\022\034.portal2_harness.SaveReques"
-    "t\032\035.portal2_harness.SaveResponse\022H\n\tLoad"
-    "State\022\034.portal2_harness.LoadRequest\032\035.po"
-    "rtal2_harness.LoadResponse\022F\n\003Act\022\036.port"
-    "al2_harness.ActionRequest\032\037.portal2_harn"
-    "ess.ActionResponse\022S\n\016ExecuteCommand\022\037.p"
-    "ortal2_harness.CommandRequest\032 .portal2_"
-    "harness.CommandResponse\022F\n\005Reset\022\035.porta"
-    "l2_harness.ResetRequest\032\036.portal2_harnes"
-    "s.ResetResponse\022S\n\tAgentLoop\022\035.portal2_h"
-    "arness.AgentMessage\032#.portal2_harness.En"
-    "vironmentMessage(\0010\001\022U\n\nRenderDemo\022\".por"
-    "tal2_harness.RenderDemoRequest\032#.portal2"
-    "_harness.RenderDemoResponseb\006proto3"
+    "2\030.portal2_harness.Vector3\"\206\001\n\tSeenState"
+    "\022\031\n\021seen_entity_marks\030\001 \003(\005\022\026\n\016seen_pane"
+    "l_ids\030\002 \003(\005\022\032\n\022seen_beam_emitters\030\003 \003(\005\022"
+    "\024\n\014seen_funnels\030\004 \003(\005\022\024\n\014seen_bridges\030\005 "
+    "\003(\005\"\243\002\n\020HarnessSaveState\022\026\n\016format_versi"
+    "on\030\001 \001(\r\022\013\n\003tag\030\002 \001(\t\022\020\n\010map_name\030\003 \001(\t\022"
+    "\023\n\013server_tick\030\004 \001(\005\022\027\n\017created_unix_ms\030"
+    "\005 \001(\003\022\030\n\020source_sav_bytes\030\006 \001(\014\0223\n\nmark_"
+    "table\030\007 \001(\0132\037.portal2_harness.MarkTableS"
+    "tate\022.\n\nseen_state\030\010 \001(\0132\032.portal2_harne"
+    "ss.SeenState\022+\n\007summary\030\t \001(\0132\032.portal2_"
+    "harness.GameState\",\n\013SaveRequest\022\020\n\010save"
+    "_dir\030\001 \001(\t\022\013\n\003tag\030\002 \001(\t\"7\n\014SaveResponse\022"
+    "\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022\014\n\004path\030\003 \001(\t"
+    "\"H\n\013LoadRequest\022\020\n\010save_dir\030\001 \001(\t\022\013\n\003tag"
+    "\030\002 \001(\t\022\032\n\022copy_pixels_to_shm\030\003 \001(\010\"T\n\014Lo"
+    "adResponse\022\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022)\n"
+    "\005state\030\003 \001(\0132\032.portal2_harness.GameState"
+    "\"\272\001\n\013EntityField\022\014\n\004name\030\001 \001(\t\022\023\n\tfloat_"
+    "val\030\002 \001(\002H\000\022\021\n\007int_val\030\003 \001(\005H\000\022,\n\010vec3_v"
+    "al\030\004 \001(\0132\030.portal2_harness.Vector3H\000\022\022\n\010"
+    "bool_val\030\005 \001(\010H\000\022\024\n\nstring_val\030\006 \001(\tH\000\022\024"
+    "\n\nhandle_val\030\007 \001(\005H\000B\007\n\005value\"\251\003\n\013Entity"
+    "State\022\024\n\014entity_index\030\001 \001(\005\022\025\n\rserial_nu"
+    "mber\030\002 \001(\005\022\022\n\nclass_name\030\003 \001(\t\022\023\n\013target"
+    "_name\030\004 \001(\t\022*\n\010position\030\005 \001(\0132\030.portal2_"
+    "harness.Vector3\022(\n\006angles\030\006 \001(\0132\030.portal"
+    "2_harness.Vector3\022*\n\010velocity\030\007 \001(\0132\030.po"
+    "rtal2_harness.Vector3\022,\n\006fields\030\010 \003(\0132\034."
+    "portal2_harness.EntityField\022\017\n\007deleted\030\t"
+    " \001(\010\022\014\n\004mark\030\n \001(\005\022\017\n\007visible\030\013 \001(\010\022\014\n\004s"
+    "een\030\014 \001(\010\022*\n\010obb_mins\030\r \001(\0132\030.portal2_ha"
+    "rness.Vector3\022*\n\010obb_maxs\030\016 \001(\0132\030.portal"
+    "2_harness.Vector3\"h\n\016EntitySnapshot\022.\n\010e"
+    "ntities\030\001 \003(\0132\034.portal2_harness.EntitySt"
+    "ate\022\030\n\020is_full_snapshot\030\002 \001(\010\022\014\n\004tick\030\003 "
+    "\001(\005\"\245\002\n\013SurfaceMark\022\014\n\004mark\030\001 \001(\005\022.\n\014pla"
+    "ne_normal\030\002 \001(\0132\030.portal2_harness.Vector"
+    "3\022(\n\006center\030\003 \001(\0132\030.portal2_harness.Vect"
+    "or3\022&\n\004mins\030\004 \001(\0132\030.portal2_harness.Vect"
+    "or3\022&\n\004maxs\030\005 \001(\0132\030.portal2_harness.Vect"
+    "or3\022\024\n\014anchor_flags\030\006 \001(\005\022\017\n\007visible\030\007 \001"
+    "(\010\022\014\n\004seen\030\010 \001(\010\022)\n\007corners\030\t \003(\0132\030.port"
+    "al2_harness.Vector3\"\246\001\n\nPortalInfo\022\016\n\006ac"
+    "tive\030\001 \001(\010\022.\n\014mouth_center\030\002 \001(\0132\030.porta"
+    "l2_harness.Vector3\022.\n\014mouth_normal\030\003 \001(\013"
+    "2\030.portal2_harness.Vector3\022\016\n\006linked\030\004 \001"
+    "(\010\022\030\n\020matrix_to_linked\030\005 \003(\002\"\377\001\n\010BeamInf"
+    "o\022\024\n\014emitter_mark\030\001 \001(\005\022\017\n\007visible\030\002 \001(\010"
+    "\022\014\n\004seen\030\003 \001(\010\022(\n\006origin\030\004 \001(\0132\030.portal2"
+    "_harness.Vector3\022)\n\007forward\030\005 \001(\0132\030.port"
+    "al2_harness.Vector3\022*\n\010endpoint\030\006 \001(\0132\030."
+    "portal2_harness.Vector3\022\017\n\007segment\030\007 \001(\005"
+    "\022,\n\006source\030\010 \001(\0162\034.portal2_harness.Field"
+    "Source\"\345\001\n\nFunnelInfo\022\024\n\014emitter_mark\030\001 "
+    "\001(\005\022\017\n\007segment\030\002 \001(\005\022,\n\006source\030\003 \001(\0162\034.p"
+    "ortal2_harness.FieldSource\022\017\n\007visible\030\004 "
+    "\001(\010\022\014\n\004seen\030\005 \001(\010\022(\n\006origin\030\006 \001(\0132\030.port"
+    "al2_harness.Vector3\022*\n\010endpoint\030\007 \001(\0132\030."
+    "portal2_harness.Vector3\022\r\n\005speed\030\010 \001(\002\"\253"
+    "\001\n\nBridgeInfo\022\024\n\014emitter_mark\030\001 \001(\005\022\017\n\007s"
+    "egment\030\002 \001(\005\022,\n\006source\030\003 \001(\0162\034.portal2_h"
+    "arness.FieldSource\022\017\n\007visible\030\004 \001(\010\022\014\n\004s"
+    "een\030\005 \001(\010\022)\n\007corners\030\006 \003(\0132\030.portal2_har"
+    "ness.Vector3\"\250\005\n\tGameState\022*\n\010position\030\001"
+    " \001(\0132\030.portal2_harness.Vector3\022*\n\010veloci"
+    "ty\030\002 \001(\0132\030.portal2_harness.Vector3\022(\n\006ca"
+    "mera\030\003 \001(\0132\030.portal2_harness.Vector3\022\016\n\006"
+    "health\030\004 \001(\005\022\024\n\014is_crouching\030\005 \001(\010\022\023\n\013se"
+    "rver_tick\030\006 \001(\005\0228\n\017entity_snapshot\030\007 \001(\013"
+    "2\037.portal2_harness.EntitySnapshot\022\030\n\020cha"
+    "mber_complete\030\010 \001(\010\022\030\n\020exit_signal_mask\030"
+    "\t \001(\005\022\021\n\theld_mark\030\n \001(\005\0223\n\rsurface_mark"
+    "s\030\013 \003(\0132\034.portal2_harness.SurfaceMark\0220\n"
+    "\013blue_portal\030\014 \001(\0132\033.portal2_harness.Por"
+    "talInfo\0222\n\rorange_portal\030\r \001(\0132\033.portal2"
+    "_harness.PortalInfo\022)\n\007eye_pos\030\016 \001(\0132\030.p"
+    "ortal2_harness.Vector3\022(\n\005beams\030\017 \003(\0132\031."
+    "portal2_harness.BeamInfo\022,\n\007funnels\030\020 \003("
+    "\0132\033.portal2_harness.FunnelInfo\022,\n\007bridge"
+    "s\030\021 \003(\0132\033.portal2_harness.BridgeInfo\022\021\n\t"
+    "in_funnel\030\022 \001(\010\"\250\002\n\rActionRequest\022\021\n\tnum"
+    "_ticks\030\001 \001(\005\022\023\n\013key_forward\030\002 \001(\010\022\020\n\010key"
+    "_left\030\003 \001(\010\022\024\n\014key_backward\030\004 \001(\010\022\021\n\tkey"
+    "_right\030\005 \001(\010\022\017\n\007key_use\030\006 \001(\010\022\022\n\nkey_zoo"
+    "min\030\007 \001(\010\022\023\n\013key_zoomout\030\010 \001(\010\022\022\n\nkey_cr"
+    "ouch\030\t \001(\010\022\026\n\016portal_primary\030\n \001(\010\022\030\n\020po"
+    "rtal_secondary\030\013 \001(\010\022\020\n\010key_jump\030\014 \001(\010\022\020"
+    "\n\010mouse_dx\030\r \001(\002\022\020\n\010mouse_dy\030\016 \001(\002\"8\n\016Ac"
+    "tionResponse\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_m"
+    "essage\030\002 \001(\t\"!\n\016CommandRequest\022\017\n\007comman"
+    "d\030\001 \001(\t\"9\n\017CommandResponse\022\017\n\007success\030\001 "
+    "\001(\010\022\025\n\rerror_message\030\002 \001(\t\"h\n\014ResetReque"
+    "st\022\020\n\010map_name\030\001 \001(\t\022*\n\010obs_mode\030\002 \001(\0162\030"
+    ".portal2_harness.ObsMode\022\032\n\022copy_pixels_"
+    "to_shm\030\003 \001(\010\"j\n\rResetResponse\022\017\n\007success"
+    "\030\001 \001(\010\022\025\n\rerror_message\030\002 \001(\t\0221\n\rinitial"
+    "_state\030\003 \001(\0132\032.portal2_harness.GameState"
+    "\"=\n\020HandshakeRequest\022\026\n\016client_version\030\001"
+    " \001(\t\022\021\n\tclient_id\030\002 \001(\t\"\272\001\n\021HandshakeRes"
+    "ponse\022\024\n\014game_version\030\001 \001(\t\022\020\n\010map_name\030"
+    "\002 \001(\t\022\021\n\tshm_width\030\003 \001(\005\022\022\n\nshm_height\030\004"
+    " \001(\005\022\020\n\010shm_size\030\005 \001(\005\022\020\n\010shm_name\030\006 \001(\t"
+    "\0222\n\007physics\030\007 \001(\0132!.portal2_harness.Phys"
+    "icsConstants\"l\n\rRolloutHeader\022\020\n\010map_nam"
+    "e\030\001 \001(\t\022\021\n\tshm_width\030\002 \001(\005\022\022\n\nshm_height"
+    "\030\003 \001(\005\022\020\n\010tickrate\030\004 \001(\002\022\020\n\010shm_name\030\005 \001"
+    "(\t\"|\n\013RolloutStep\022)\n\005state\030\001 \001(\0132\032.porta"
+    "l2_harness.GameState\022.\n\006action\030\002 \001(\0132\036.p"
+    "ortal2_harness.ActionRequest\022\022\n\nimage_da"
+    "ta\030\003 \001(\014\"S\n\021RenderDemoRequest\022\021\n\tdemo_pa"
+    "th\030\001 \001(\t\022\023\n\013output_path\030\002 \001(\t\022\026\n\016capture"
+    "_pixels\030\003 \001(\010\"\204\001\n\022RenderDemoResponse\022\017\n\007"
+    "success\030\001 \001(\010\022\025\n\rerror_message\030\002 \001(\t\022\031\n\021"
+    "final_output_path\030\003 \001(\t\022\026\n\016recorded_tick"
+    "s\030\004 \001(\005\022\023\n\013total_bytes\030\005 \001(\003*#\n\013PortalCo"
+    "lor\022\010\n\004BLUE\020\000\022\n\n\006ORANGE\020\001*5\n\007MoveDir\022\013\n\007"
+    "FORWARD\020\000\022\010\n\004BACK\020\001\022\010\n\004LEFT\020\002\022\t\n\005RIGHT\020\003"
+    "*-\n\007ObsMode\022\016\n\nOBS_GLOBAL\020\000\022\022\n\016OBS_EGOCE"
+    "NTRIC\020\001*\360\002\n\nResultCode\022\006\n\002OK\020\000\022\026\n\022REACHE"
+    "D_PROJECTION\020\001\022\014\n\010NO_ROUTE\020\002\022\t\n\005STUCK\020\003\022"
+    "\010\n\004WALL\020\004\022\010\n\004EDGE\020\005\022\014\n\010BAD_MARK\020\006\022\016\n\nWRO"
+    "NG_KIND\020\007\022\020\n\014OUT_OF_REACH\020\010\022\016\n\nHANDS_FUL"
+    "L\020\t\022\017\n\013NOT_HOLDING\020\n\022\017\n\013GRAB_FAILED\020\013\022\016\n"
+    "\nSTILL_HELD\020\014\022\016\n\nNOT_SEATED\020\r\022\014\n\010NOT_FAI"
+    "R\020\016\022\n\n\006NO_LOS\020\017\022\013\n\007FIZZLED\020\020\022\014\n\010CANT_FIT"
+    "\020\021\022\013\n\007OVERLAP\020\022\022\022\n\016NOT_PORTALABLE\020\023\022\014\n\010U"
+    "NLINKED\020\024\022\016\n\nNOT_GROUND\020\025\022\020\n\014NOT_AT_MOUT"
+    "H\020\026\022\r\n\tCANCELLED\020\027*\336\001\n\013SurfaceKind\022\023\n\017SU"
+    "RFACE_UNKNOWN\020\000\022\026\n\022SURFACE_PORTALABLE\020\001\022"
+    "\024\n\020SURFACE_NOPORTAL\020\002\022\021\n\rSURFACE_GLASS\020\003"
+    "\022\023\n\017SURFACE_GRATING\020\004\022\017\n\013SURFACE_GOO\020\005\022\023"
+    "\n\017SURFACE_FIZZLER\020\006\022\022\n\016SURFACE_ENTITY\020\007\022"
+    "\022\n\016SURFACE_BRIDGE\020\010\022\026\n\022SURFACE_PORTAL_GE"
+    "L\020\t*d\n\013FieldSource\022\022\n\016SOURCE_EMITTER\020\000\022\026"
+    "\n\022SOURCE_PORTAL_BLUE\020\001\022\030\n\024SOURCE_PORTAL_"
+    "ORANGE\020\002\022\017\n\013SOURCE_CUBE\020\0032\246\006\n\016Portal2Har"
+    "ness\022Y\n\020InitialHandshake\022!.portal2_harne"
+    "ss.HandshakeRequest\032\".portal2_harness.Ha"
+    "ndshakeResponse\022F\n\007Observe\022\037.portal2_har"
+    "ness.ObserveRequest\032\032.portal2_harness.Ga"
+    "meState\022L\n\007Raycast\022\037.portal2_harness.Ray"
+    "castRequest\032 .portal2_harness.RaycastRes"
+    "ponse\022H\n\tSaveState\022\034.portal2_harness.Sav"
+    "eRequest\032\035.portal2_harness.SaveResponse\022"
+    "H\n\tLoadState\022\034.portal2_harness.LoadReque"
+    "st\032\035.portal2_harness.LoadResponse\022F\n\003Act"
+    "\022\036.portal2_harness.ActionRequest\032\037.porta"
+    "l2_harness.ActionResponse\022S\n\016ExecuteComm"
+    "and\022\037.portal2_harness.CommandRequest\032 .p"
+    "ortal2_harness.CommandResponse\022F\n\005Reset\022"
+    "\035.portal2_harness.ResetRequest\032\036.portal2"
+    "_harness.ResetResponse\022S\n\tAgentLoop\022\035.po"
+    "rtal2_harness.AgentMessage\032#.portal2_har"
+    "ness.EnvironmentMessage(\0010\001\022U\n\nRenderDem"
+    "o\022\".portal2_harness.RenderDemoRequest\032#."
+    "portal2_harness.RenderDemoResponseb\006prot"
+    "o3"
 };
 static ::absl::once_flag descriptor_table_harness_2eproto_once;
 PROTOBUF_CONSTINIT const ::_pbi::DescriptorTable descriptor_table_harness_2eproto = {
     false,
     false,
-    8235,
+    8962,
     descriptor_table_protodef_harness_2eproto,
     "harness.proto",
     &descriptor_table_harness_2eproto_once,
     nullptr,
     0,
-    47,
+    49,
     schemas,
     file_default_instances,
     TableStruct_harness_2eproto::offsets,
@@ -2349,6 +2489,12 @@ const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL SurfaceKind_descripto
 }
 PROTOBUF_CONSTINIT const uint32_t SurfaceKind_internal_data_[] = {
     655360u, 0u, };
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL FieldSource_descriptor() {
+  ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
+  return file_level_enum_descriptors_harness_2eproto[5];
+}
+PROTOBUF_CONSTINIT const uint32_t FieldSource_internal_data_[] = {
+    262144u, 0u, };
 // ===================================================================
 
 class Vector3::_Internal {
@@ -10178,6 +10324,10 @@ PROTOBUF_NDEBUG_INLINE SeenState::Impl_::Impl_(
         _seen_panel_ids_cached_byte_size_{0},
         seen_beam_emitters_{visibility, arena, from.seen_beam_emitters_},
         _seen_beam_emitters_cached_byte_size_{0},
+        seen_funnels_{visibility, arena, from.seen_funnels_},
+        _seen_funnels_cached_byte_size_{0},
+        seen_bridges_{visibility, arena, from.seen_bridges_},
+        _seen_bridges_cached_byte_size_{0},
         _cached_size_{0} {}
 
 SeenState::SeenState(
@@ -10205,6 +10355,10 @@ PROTOBUF_NDEBUG_INLINE SeenState::Impl_::Impl_(
         _seen_panel_ids_cached_byte_size_{0},
         seen_beam_emitters_{visibility, arena},
         _seen_beam_emitters_cached_byte_size_{0},
+        seen_funnels_{visibility, arena},
+        _seen_funnels_cached_byte_size_{0},
+        seen_bridges_{visibility, arena},
+        _seen_bridges_cached_byte_size_{0},
         _cached_size_{0} {}
 
 inline void SeenState::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
@@ -10238,6 +10392,14 @@ constexpr auto SeenState::InternalNewImpl_() {
                   ::google::protobuf::Message::internal_visibility()),
       PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_beam_emitters_) +
           decltype(SeenState::_impl_.seen_beam_emitters_)::
+              InternalGetArenaOffset(
+                  ::google::protobuf::Message::internal_visibility()),
+      PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_funnels_) +
+          decltype(SeenState::_impl_.seen_funnels_)::
+              InternalGetArenaOffset(
+                  ::google::protobuf::Message::internal_visibility()),
+      PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_bridges_) +
+          decltype(SeenState::_impl_.seen_bridges_)::
               InternalGetArenaOffset(
                   ::google::protobuf::Message::internal_visibility()),
   });
@@ -10284,16 +10446,16 @@ SeenState::GetClassData() const {
   return SeenState_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<2, 3, 0, 0, 2>
+const ::_pbi::TcParseTable<3, 5, 0, 0, 2>
 SeenState::_table_ = {
   {
     0,  // no _has_bits_
     0, // no _extensions_
-    3, 24,  // max_field_number, fast_idx_mask
+    5, 56,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294967288,  // skipmap
+    4294967264,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    3,  // num_field_entries
+    5,  // num_field_entries
     0,  // num_aux_entries
     offsetof(decltype(_table_), field_names),  // no aux_entries
     SeenState_class_data_.base(),
@@ -10313,6 +10475,14 @@ SeenState::_table_ = {
     // repeated int32 seen_beam_emitters = 3;
     {::_pbi::TcParser::FastV32P1,
      {26, 63, 0, PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_beam_emitters_)}},
+    // repeated int32 seen_funnels = 4;
+    {::_pbi::TcParser::FastV32P1,
+     {34, 63, 0, PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_funnels_)}},
+    // repeated int32 seen_bridges = 5;
+    {::_pbi::TcParser::FastV32P1,
+     {42, 63, 0, PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_bridges_)}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
   }}, {{
     65535, 65535
   }}, {{
@@ -10324,6 +10494,12 @@ SeenState::_table_ = {
     (0 | ::_fl::kFcRepeated | ::_fl::kPackedInt32)},
     // repeated int32 seen_beam_emitters = 3;
     {PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_beam_emitters_), 0, 0,
+    (0 | ::_fl::kFcRepeated | ::_fl::kPackedInt32)},
+    // repeated int32 seen_funnels = 4;
+    {PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_funnels_), 0, 0,
+    (0 | ::_fl::kFcRepeated | ::_fl::kPackedInt32)},
+    // repeated int32 seen_bridges = 5;
+    {PROTOBUF_FIELD_OFFSET(SeenState, _impl_.seen_bridges_), 0, 0,
     (0 | ::_fl::kFcRepeated | ::_fl::kPackedInt32)},
   }},
   // no aux_entries
@@ -10340,6 +10516,8 @@ PROTOBUF_NOINLINE void SeenState::Clear() {
   _impl_.seen_entity_marks_.Clear();
   _impl_.seen_panel_ids_.Clear();
   _impl_.seen_beam_emitters_.Clear();
+  _impl_.seen_funnels_.Clear();
+  _impl_.seen_bridges_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
 }
 
@@ -10382,6 +10560,24 @@ PROTOBUF_NOINLINE void SeenState::Clear() {
     if (byte_size > 0) {
       target = stream->WriteInt32Packed(
           3, this_._internal_seen_beam_emitters(), byte_size, target);
+    }
+  }
+
+  // repeated int32 seen_funnels = 4;
+  {
+    int byte_size = this_._impl_._seen_funnels_cached_byte_size_.Get();
+    if (byte_size > 0) {
+      target = stream->WriteInt32Packed(
+          4, this_._internal_seen_funnels(), byte_size, target);
+    }
+  }
+
+  // repeated int32 seen_bridges = 5;
+  {
+    int byte_size = this_._impl_._seen_bridges_cached_byte_size_.Get();
+    if (byte_size > 0) {
+      target = stream->WriteInt32Packed(
+          5, this_._internal_seen_bridges(), byte_size, target);
     }
   }
 
@@ -10431,6 +10627,20 @@ PROTOBUF_NOINLINE void SeenState::Clear() {
               this_._internal_seen_beam_emitters(), 1,
               this_._impl_._seen_beam_emitters_cached_byte_size_);
     }
+    // repeated int32 seen_funnels = 4;
+    {
+      total_size +=
+          ::_pbi::WireFormatLite::Int32SizeWithPackedTagSize(
+              this_._internal_seen_funnels(), 1,
+              this_._impl_._seen_funnels_cached_byte_size_);
+    }
+    // repeated int32 seen_bridges = 5;
+    {
+      total_size +=
+          ::_pbi::WireFormatLite::Int32SizeWithPackedTagSize(
+              this_._internal_seen_bridges(), 1,
+              this_._impl_._seen_bridges_cached_byte_size_);
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -10447,6 +10657,8 @@ void SeenState::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::googl
   _this->_internal_mutable_seen_entity_marks()->MergeFrom(from._internal_seen_entity_marks());
   _this->_internal_mutable_seen_panel_ids()->MergeFrom(from._internal_seen_panel_ids());
   _this->_internal_mutable_seen_beam_emitters()->MergeFrom(from._internal_seen_beam_emitters());
+  _this->_internal_mutable_seen_funnels()->MergeFrom(from._internal_seen_funnels());
+  _this->_internal_mutable_seen_bridges()->MergeFrom(from._internal_seen_bridges());
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
 }
 
@@ -10464,6 +10676,8 @@ void SeenState::InternalSwap(SeenState* PROTOBUF_RESTRICT PROTOBUF_NONNULL other
   _impl_.seen_entity_marks_.InternalSwap(&other->_impl_.seen_entity_marks_);
   _impl_.seen_panel_ids_.InternalSwap(&other->_impl_.seen_panel_ids_);
   _impl_.seen_beam_emitters_.InternalSwap(&other->_impl_.seen_beam_emitters_);
+  _impl_.seen_funnels_.InternalSwap(&other->_impl_.seen_funnels_);
+  _impl_.seen_bridges_.InternalSwap(&other->_impl_.seen_bridges_);
 }
 
 ::google::protobuf::Metadata SeenState::GetMetadata() const {
@@ -14946,9 +15160,9 @@ BeamInfo::BeamInfo(
                offsetof(Impl_, emitter_mark_),
            reinterpret_cast<const char *>(&from._impl_) +
                offsetof(Impl_, emitter_mark_),
-           offsetof(Impl_, seen_) -
+           offsetof(Impl_, source_) -
                offsetof(Impl_, emitter_mark_) +
-               sizeof(Impl_::seen_));
+               sizeof(Impl_::source_));
 
   // @@protoc_insertion_point(copy_constructor:portal2_harness.BeamInfo)
 }
@@ -14962,9 +15176,9 @@ inline void BeamInfo::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, origin_),
            0,
-           offsetof(Impl_, seen_) -
+           offsetof(Impl_, source_) -
                offsetof(Impl_, origin_) +
-               sizeof(Impl_::seen_));
+               sizeof(Impl_::source_));
 }
 BeamInfo::~BeamInfo() {
   // @@protoc_insertion_point(destructor:portal2_harness.BeamInfo)
@@ -15023,16 +15237,16 @@ BeamInfo::GetClassData() const {
   return BeamInfo_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<3, 6, 3, 0, 2>
+const ::_pbi::TcParseTable<3, 8, 3, 0, 2>
 BeamInfo::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_._has_bits_),
     0, // no _extensions_
-    6, 56,  // max_field_number, fast_idx_mask
+    8, 56,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294967232,  // skipmap
+    4294967040,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    6,  // num_field_entries
+    8,  // num_field_entries
     3,  // num_aux_entries
     offsetof(decltype(_table_), aux_entries),
     BeamInfo_class_data_.base(),
@@ -15042,7 +15256,9 @@ BeamInfo::_table_ = {
     ::_pbi::TcParser::GetTable<::portal2_harness::BeamInfo>(),  // to_prefetch
     #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
   }, {{
-    {::_pbi::TcParser::MiniParse, {}},
+    // .portal2_harness.FieldSource source = 8;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BeamInfo, _impl_.source_), 7>(),
+     {64, 7, 0, PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.source_)}},
     // int32 emitter_mark = 1;
     {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BeamInfo, _impl_.emitter_mark_), 3>(),
      {8, 3, 0, PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.emitter_mark_)}},
@@ -15061,7 +15277,9 @@ BeamInfo::_table_ = {
     // .portal2_harness.Vector3 endpoint = 6;
     {::_pbi::TcParser::FastMtS1,
      {50, 2, 2, PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.endpoint_)}},
-    {::_pbi::TcParser::MiniParse, {}},
+    // int32 segment = 7;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BeamInfo, _impl_.segment_), 6>(),
+     {56, 6, 0, PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.segment_)}},
   }}, {{
     65535, 65535
   }}, {{
@@ -15083,6 +15301,12 @@ BeamInfo::_table_ = {
     // .portal2_harness.Vector3 endpoint = 6;
     {PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.endpoint_), _Internal::kHasBitsOffset + 2, 2,
     (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
+    // int32 segment = 7;
+    {PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.segment_), _Internal::kHasBitsOffset + 6, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
+    // .portal2_harness.FieldSource source = 8;
+    {PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.source_), _Internal::kHasBitsOffset + 7, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
   }},
   {{
       {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
@@ -15114,10 +15338,10 @@ PROTOBUF_NOINLINE void BeamInfo::Clear() {
       _impl_.endpoint_->Clear();
     }
   }
-  if ((cached_has_bits & 0x00000038u) != 0) {
+  if ((cached_has_bits & 0x000000f8u) != 0) {
     ::memset(&_impl_.emitter_mark_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.seen_) -
-        reinterpret_cast<char*>(&_impl_.emitter_mark_)) + sizeof(_impl_.seen_));
+        reinterpret_cast<char*>(&_impl_.source_) -
+        reinterpret_cast<char*>(&_impl_.emitter_mark_)) + sizeof(_impl_.source_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -15187,6 +15411,24 @@ PROTOBUF_NOINLINE void BeamInfo::Clear() {
         stream);
   }
 
+  // int32 segment = 7;
+  if ((cached_has_bits & 0x00000040u) != 0) {
+    if (this_._internal_segment() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<7>(
+              stream, this_._internal_segment(), target);
+    }
+  }
+
+  // .portal2_harness.FieldSource source = 8;
+  if ((cached_has_bits & 0x00000080u) != 0) {
+    if (this_._internal_source() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          8, this_._internal_source(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -15212,7 +15454,7 @@ PROTOBUF_NOINLINE void BeamInfo::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000003fu) != 0) {
+  if ((cached_has_bits & 0x000000ffu) != 0) {
     // .portal2_harness.Vector3 origin = 4;
     if ((cached_has_bits & 0x00000001u) != 0) {
       total_size += 1 +
@@ -15247,6 +15489,20 @@ PROTOBUF_NOINLINE void BeamInfo::Clear() {
         total_size += 2;
       }
     }
+    // int32 segment = 7;
+    if ((cached_has_bits & 0x00000040u) != 0) {
+      if (this_._internal_segment() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
+            this_._internal_segment());
+      }
+    }
+    // .portal2_harness.FieldSource source = 8;
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (this_._internal_source() != 0) {
+        total_size += 1 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_source());
+      }
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -15262,7 +15518,7 @@ void BeamInfo::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google
   (void) cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000003fu) != 0) {
+  if ((cached_has_bits & 0x000000ffu) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
       ABSL_DCHECK(from._impl_.origin_ != nullptr);
       if (_this->_impl_.origin_ == nullptr) {
@@ -15302,6 +15558,16 @@ void BeamInfo::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google
         _this->_impl_.seen_ = from._impl_.seen_;
       }
     }
+    if ((cached_has_bits & 0x00000040u) != 0) {
+      if (from._internal_segment() != 0) {
+        _this->_impl_.segment_ = from._impl_.segment_;
+      }
+    }
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (from._internal_source() != 0) {
+        _this->_impl_.source_ = from._impl_.source_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
@@ -15320,14 +15586,920 @@ void BeamInfo::InternalSwap(BeamInfo* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) 
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.seen_)
-      + sizeof(BeamInfo::_impl_.seen_)
+      PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.source_)
+      + sizeof(BeamInfo::_impl_.source_)
       - PROTOBUF_FIELD_OFFSET(BeamInfo, _impl_.origin_)>(
           reinterpret_cast<char*>(&_impl_.origin_),
           reinterpret_cast<char*>(&other->_impl_.origin_));
 }
 
 ::google::protobuf::Metadata BeamInfo::GetMetadata() const {
+  return ::google::protobuf::Message::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+class FunnelInfo::_Internal {
+ public:
+  using HasBits =
+      decltype(::std::declval<FunnelInfo>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_._has_bits_);
+};
+
+FunnelInfo::FunnelInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(arena, FunnelInfo_class_data_.base()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:portal2_harness.FunnelInfo)
+}
+PROTOBUF_NDEBUG_INLINE FunnelInfo::Impl_::Impl_(
+    ::google::protobuf::internal::InternalVisibility visibility,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    const ::portal2_harness::FunnelInfo& from_msg)
+      : _has_bits_{from._has_bits_},
+        _cached_size_{0} {}
+
+FunnelInfo::FunnelInfo(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const FunnelInfo& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(arena, FunnelInfo_class_data_.base()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  FunnelInfo* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  ::uint32_t cached_has_bits = _impl_._has_bits_[0];
+  _impl_.origin_ = ((cached_has_bits & 0x00000001u) != 0)
+                ? ::google::protobuf::Message::CopyConstruct(arena, *from._impl_.origin_)
+                : nullptr;
+  _impl_.endpoint_ = ((cached_has_bits & 0x00000002u) != 0)
+                ? ::google::protobuf::Message::CopyConstruct(arena, *from._impl_.endpoint_)
+                : nullptr;
+  ::memcpy(reinterpret_cast<char *>(&_impl_) +
+               offsetof(Impl_, emitter_mark_),
+           reinterpret_cast<const char *>(&from._impl_) +
+               offsetof(Impl_, emitter_mark_),
+           offsetof(Impl_, speed_) -
+               offsetof(Impl_, emitter_mark_) +
+               sizeof(Impl_::speed_));
+
+  // @@protoc_insertion_point(copy_constructor:portal2_harness.FunnelInfo)
+}
+PROTOBUF_NDEBUG_INLINE FunnelInfo::Impl_::Impl_(
+    ::google::protobuf::internal::InternalVisibility visibility,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : _cached_size_{0} {}
+
+inline void FunnelInfo::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char *>(&_impl_) +
+               offsetof(Impl_, origin_),
+           0,
+           offsetof(Impl_, speed_) -
+               offsetof(Impl_, origin_) +
+               sizeof(Impl_::speed_));
+}
+FunnelInfo::~FunnelInfo() {
+  // @@protoc_insertion_point(destructor:portal2_harness.FunnelInfo)
+  SharedDtor(*this);
+}
+inline void FunnelInfo::SharedDtor(MessageLite& self) {
+  FunnelInfo& this_ = static_cast<FunnelInfo&>(self);
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  delete this_._impl_.origin_;
+  delete this_._impl_.endpoint_;
+  this_._impl_.~Impl_();
+}
+
+inline void* PROTOBUF_NONNULL FunnelInfo::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) FunnelInfo(arena);
+}
+constexpr auto FunnelInfo::InternalNewImpl_() {
+  return ::google::protobuf::internal::MessageCreator::ZeroInit(sizeof(FunnelInfo),
+                                            alignof(FunnelInfo));
+}
+constexpr auto FunnelInfo::InternalGenerateClassData_() {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &_FunnelInfo_default_instance_._instance,
+          &_table_.header,
+          nullptr,  // OnDemandRegisterArenaDtor
+          nullptr,  // IsInitialized
+          &FunnelInfo::MergeImpl,
+          ::google::protobuf::Message::GetNewImpl<FunnelInfo>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &FunnelInfo::SharedDtor,
+          ::google::protobuf::Message::GetClearImpl<FunnelInfo>(), &FunnelInfo::ByteSizeLong,
+              &FunnelInfo::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_._cached_size_),
+          false,
+      },
+      &FunnelInfo::kDescriptorMethods,
+      &descriptor_table_harness_2eproto,
+      nullptr,  // tracker
+  };
+}
+
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull FunnelInfo_class_data_ =
+        FunnelInfo::InternalGenerateClassData_();
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+FunnelInfo::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&FunnelInfo_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(FunnelInfo_class_data_.tc_table);
+  return FunnelInfo_class_data_.base();
+}
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
+const ::_pbi::TcParseTable<3, 8, 2, 0, 2>
+FunnelInfo::_table_ = {
+  {
+    PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_._has_bits_),
+    0, // no _extensions_
+    8, 56,  // max_field_number, fast_idx_mask
+    offsetof(decltype(_table_), field_lookup_table),
+    4294967040,  // skipmap
+    offsetof(decltype(_table_), field_entries),
+    8,  // num_field_entries
+    2,  // num_aux_entries
+    offsetof(decltype(_table_), aux_entries),
+    FunnelInfo_class_data_.base(),
+    nullptr,  // post_loop_handler
+    ::_pbi::TcParser::GenericFallback,  // fallback
+    #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+    ::_pbi::TcParser::GetTable<::portal2_harness::FunnelInfo>(),  // to_prefetch
+    #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+  }, {{
+    // float speed = 8;
+    {::_pbi::TcParser::FastF32S1,
+     {69, 7, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.speed_)}},
+    // int32 emitter_mark = 1;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(FunnelInfo, _impl_.emitter_mark_), 2>(),
+     {8, 2, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.emitter_mark_)}},
+    // int32 segment = 2;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(FunnelInfo, _impl_.segment_), 3>(),
+     {16, 3, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.segment_)}},
+    // .portal2_harness.FieldSource source = 3;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(FunnelInfo, _impl_.source_), 4>(),
+     {24, 4, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.source_)}},
+    // bool visible = 4;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(FunnelInfo, _impl_.visible_), 5>(),
+     {32, 5, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.visible_)}},
+    // bool seen = 5;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(FunnelInfo, _impl_.seen_), 6>(),
+     {40, 6, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.seen_)}},
+    // .portal2_harness.Vector3 origin = 6;
+    {::_pbi::TcParser::FastMtS1,
+     {50, 0, 0, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.origin_)}},
+    // .portal2_harness.Vector3 endpoint = 7;
+    {::_pbi::TcParser::FastMtS1,
+     {58, 1, 1, PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.endpoint_)}},
+  }}, {{
+    65535, 65535
+  }}, {{
+    // int32 emitter_mark = 1;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.emitter_mark_), _Internal::kHasBitsOffset + 2, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
+    // int32 segment = 2;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.segment_), _Internal::kHasBitsOffset + 3, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
+    // .portal2_harness.FieldSource source = 3;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.source_), _Internal::kHasBitsOffset + 4, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
+    // bool visible = 4;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.visible_), _Internal::kHasBitsOffset + 5, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // bool seen = 5;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.seen_), _Internal::kHasBitsOffset + 6, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // .portal2_harness.Vector3 origin = 6;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.origin_), _Internal::kHasBitsOffset + 0, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
+    // .portal2_harness.Vector3 endpoint = 7;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.endpoint_), _Internal::kHasBitsOffset + 1, 1,
+    (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
+    // float speed = 8;
+    {PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.speed_), _Internal::kHasBitsOffset + 7, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kFloat)},
+  }},
+  {{
+      {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
+      {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
+  }},
+  {{
+  }},
+};
+PROTOBUF_NOINLINE void FunnelInfo::Clear() {
+// @@protoc_insertion_point(message_clear_start:portal2_harness.FunnelInfo)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  cached_has_bits = _impl_._has_bits_[0];
+  if ((cached_has_bits & 0x00000003u) != 0) {
+    if ((cached_has_bits & 0x00000001u) != 0) {
+      ABSL_DCHECK(_impl_.origin_ != nullptr);
+      _impl_.origin_->Clear();
+    }
+    if ((cached_has_bits & 0x00000002u) != 0) {
+      ABSL_DCHECK(_impl_.endpoint_ != nullptr);
+      _impl_.endpoint_->Clear();
+    }
+  }
+  if ((cached_has_bits & 0x000000fcu) != 0) {
+    ::memset(&_impl_.emitter_mark_, 0, static_cast<::size_t>(
+        reinterpret_cast<char*>(&_impl_.speed_) -
+        reinterpret_cast<char*>(&_impl_.emitter_mark_)) + sizeof(_impl_.speed_));
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL FunnelInfo::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const FunnelInfo& this_ = static_cast<const FunnelInfo&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL FunnelInfo::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const FunnelInfo& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(serialize_to_array_start:portal2_harness.FunnelInfo)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  // int32 emitter_mark = 1;
+  if ((this_._impl_._has_bits_[0] & 0x00000004u) != 0) {
+    if (this_._internal_emitter_mark() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<1>(
+              stream, this_._internal_emitter_mark(), target);
+    }
+  }
+
+  // int32 segment = 2;
+  if ((this_._impl_._has_bits_[0] & 0x00000008u) != 0) {
+    if (this_._internal_segment() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<2>(
+              stream, this_._internal_segment(), target);
+    }
+  }
+
+  // .portal2_harness.FieldSource source = 3;
+  if ((this_._impl_._has_bits_[0] & 0x00000010u) != 0) {
+    if (this_._internal_source() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          3, this_._internal_source(), target);
+    }
+  }
+
+  // bool visible = 4;
+  if ((this_._impl_._has_bits_[0] & 0x00000020u) != 0) {
+    if (this_._internal_visible() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          4, this_._internal_visible(), target);
+    }
+  }
+
+  // bool seen = 5;
+  if ((this_._impl_._has_bits_[0] & 0x00000040u) != 0) {
+    if (this_._internal_seen() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          5, this_._internal_seen(), target);
+    }
+  }
+
+  cached_has_bits = this_._impl_._has_bits_[0];
+  // .portal2_harness.Vector3 origin = 6;
+  if ((cached_has_bits & 0x00000001u) != 0) {
+    target = ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+        6, *this_._impl_.origin_, this_._impl_.origin_->GetCachedSize(), target,
+        stream);
+  }
+
+  // .portal2_harness.Vector3 endpoint = 7;
+  if ((cached_has_bits & 0x00000002u) != 0) {
+    target = ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+        7, *this_._impl_.endpoint_, this_._impl_.endpoint_->GetCachedSize(), target,
+        stream);
+  }
+
+  // float speed = 8;
+  if ((cached_has_bits & 0x00000080u) != 0) {
+    if (::absl::bit_cast<::uint32_t>(this_._internal_speed()) != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteFloatToArray(
+          8, this_._internal_speed(), target);
+    }
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:portal2_harness.FunnelInfo)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t FunnelInfo::ByteSizeLong(const MessageLite& base) {
+  const FunnelInfo& this_ = static_cast<const FunnelInfo&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t FunnelInfo::ByteSizeLong() const {
+  const FunnelInfo& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:portal2_harness.FunnelInfo)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void)cached_has_bits;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if ((cached_has_bits & 0x000000ffu) != 0) {
+    // .portal2_harness.Vector3 origin = 6;
+    if ((cached_has_bits & 0x00000001u) != 0) {
+      total_size += 1 +
+                    ::google::protobuf::internal::WireFormatLite::MessageSize(*this_._impl_.origin_);
+    }
+    // .portal2_harness.Vector3 endpoint = 7;
+    if ((cached_has_bits & 0x00000002u) != 0) {
+      total_size += 1 +
+                    ::google::protobuf::internal::WireFormatLite::MessageSize(*this_._impl_.endpoint_);
+    }
+    // int32 emitter_mark = 1;
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (this_._internal_emitter_mark() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
+            this_._internal_emitter_mark());
+      }
+    }
+    // int32 segment = 2;
+    if ((cached_has_bits & 0x00000008u) != 0) {
+      if (this_._internal_segment() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
+            this_._internal_segment());
+      }
+    }
+    // .portal2_harness.FieldSource source = 3;
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (this_._internal_source() != 0) {
+        total_size += 1 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_source());
+      }
+    }
+    // bool visible = 4;
+    if ((cached_has_bits & 0x00000020u) != 0) {
+      if (this_._internal_visible() != 0) {
+        total_size += 2;
+      }
+    }
+    // bool seen = 5;
+    if ((cached_has_bits & 0x00000040u) != 0) {
+      if (this_._internal_seen() != 0) {
+        total_size += 2;
+      }
+    }
+    // float speed = 8;
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (::absl::bit_cast<::uint32_t>(this_._internal_speed()) != 0) {
+        total_size += 5;
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void FunnelInfo::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google::protobuf::MessageLite& from_msg) {
+  auto* const _this = static_cast<FunnelInfo*>(&to_msg);
+  auto& from = static_cast<const FunnelInfo&>(from_msg);
+  ::google::protobuf::Arena* arena = _this->GetArena();
+  // @@protoc_insertion_point(class_specific_merge_from_start:portal2_harness.FunnelInfo)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  cached_has_bits = from._impl_._has_bits_[0];
+  if ((cached_has_bits & 0x000000ffu) != 0) {
+    if ((cached_has_bits & 0x00000001u) != 0) {
+      ABSL_DCHECK(from._impl_.origin_ != nullptr);
+      if (_this->_impl_.origin_ == nullptr) {
+        _this->_impl_.origin_ = ::google::protobuf::Message::CopyConstruct(arena, *from._impl_.origin_);
+      } else {
+        _this->_impl_.origin_->MergeFrom(*from._impl_.origin_);
+      }
+    }
+    if ((cached_has_bits & 0x00000002u) != 0) {
+      ABSL_DCHECK(from._impl_.endpoint_ != nullptr);
+      if (_this->_impl_.endpoint_ == nullptr) {
+        _this->_impl_.endpoint_ = ::google::protobuf::Message::CopyConstruct(arena, *from._impl_.endpoint_);
+      } else {
+        _this->_impl_.endpoint_->MergeFrom(*from._impl_.endpoint_);
+      }
+    }
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (from._internal_emitter_mark() != 0) {
+        _this->_impl_.emitter_mark_ = from._impl_.emitter_mark_;
+      }
+    }
+    if ((cached_has_bits & 0x00000008u) != 0) {
+      if (from._internal_segment() != 0) {
+        _this->_impl_.segment_ = from._impl_.segment_;
+      }
+    }
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (from._internal_source() != 0) {
+        _this->_impl_.source_ = from._impl_.source_;
+      }
+    }
+    if ((cached_has_bits & 0x00000020u) != 0) {
+      if (from._internal_visible() != 0) {
+        _this->_impl_.visible_ = from._impl_.visible_;
+      }
+    }
+    if ((cached_has_bits & 0x00000040u) != 0) {
+      if (from._internal_seen() != 0) {
+        _this->_impl_.seen_ = from._impl_.seen_;
+      }
+    }
+    if ((cached_has_bits & 0x00000080u) != 0) {
+      if (::absl::bit_cast<::uint32_t>(from._internal_speed()) != 0) {
+        _this->_impl_.speed_ = from._impl_.speed_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void FunnelInfo::CopyFrom(const FunnelInfo& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:portal2_harness.FunnelInfo)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void FunnelInfo::InternalSwap(FunnelInfo* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.speed_)
+      + sizeof(FunnelInfo::_impl_.speed_)
+      - PROTOBUF_FIELD_OFFSET(FunnelInfo, _impl_.origin_)>(
+          reinterpret_cast<char*>(&_impl_.origin_),
+          reinterpret_cast<char*>(&other->_impl_.origin_));
+}
+
+::google::protobuf::Metadata FunnelInfo::GetMetadata() const {
+  return ::google::protobuf::Message::GetMetadataImpl(GetClassData()->full());
+}
+// ===================================================================
+
+class BridgeInfo::_Internal {
+ public:
+  using HasBits =
+      decltype(::std::declval<BridgeInfo>()._impl_._has_bits_);
+  static constexpr ::int32_t kHasBitsOffset =
+      8 * PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_._has_bits_);
+};
+
+BridgeInfo::BridgeInfo(::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(arena, BridgeInfo_class_data_.base()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  SharedCtor(arena);
+  // @@protoc_insertion_point(arena_constructor:portal2_harness.BridgeInfo)
+}
+PROTOBUF_NDEBUG_INLINE BridgeInfo::Impl_::Impl_(
+    ::google::protobuf::internal::InternalVisibility visibility,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena, const Impl_& from,
+    const ::portal2_harness::BridgeInfo& from_msg)
+      : _has_bits_{from._has_bits_},
+        _cached_size_{0},
+        corners_{visibility, arena, from.corners_} {}
+
+BridgeInfo::BridgeInfo(
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
+    const BridgeInfo& from)
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+    : ::google::protobuf::Message(arena, BridgeInfo_class_data_.base()) {
+#else   // PROTOBUF_CUSTOM_VTABLE
+    : ::google::protobuf::Message(arena) {
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  BridgeInfo* const _this = this;
+  (void)_this;
+  _internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(
+      from._internal_metadata_);
+  new (&_impl_) Impl_(internal_visibility(), arena, from._impl_, from);
+  ::memcpy(reinterpret_cast<char *>(&_impl_) +
+               offsetof(Impl_, emitter_mark_),
+           reinterpret_cast<const char *>(&from._impl_) +
+               offsetof(Impl_, emitter_mark_),
+           offsetof(Impl_, seen_) -
+               offsetof(Impl_, emitter_mark_) +
+               sizeof(Impl_::seen_));
+
+  // @@protoc_insertion_point(copy_constructor:portal2_harness.BridgeInfo)
+}
+PROTOBUF_NDEBUG_INLINE BridgeInfo::Impl_::Impl_(
+    ::google::protobuf::internal::InternalVisibility visibility,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
+      : _cached_size_{0},
+        corners_{visibility, arena} {}
+
+inline void BridgeInfo::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
+  new (&_impl_) Impl_(internal_visibility(), arena);
+  ::memset(reinterpret_cast<char *>(&_impl_) +
+               offsetof(Impl_, emitter_mark_),
+           0,
+           offsetof(Impl_, seen_) -
+               offsetof(Impl_, emitter_mark_) +
+               sizeof(Impl_::seen_));
+}
+BridgeInfo::~BridgeInfo() {
+  // @@protoc_insertion_point(destructor:portal2_harness.BridgeInfo)
+  SharedDtor(*this);
+}
+inline void BridgeInfo::SharedDtor(MessageLite& self) {
+  BridgeInfo& this_ = static_cast<BridgeInfo&>(self);
+  this_._internal_metadata_.Delete<::google::protobuf::UnknownFieldSet>();
+  ABSL_DCHECK(this_.GetArena() == nullptr);
+  this_._impl_.~Impl_();
+}
+
+inline void* PROTOBUF_NONNULL BridgeInfo::PlacementNew_(
+    const void* PROTOBUF_NONNULL, void* PROTOBUF_NONNULL mem,
+    ::google::protobuf::Arena* PROTOBUF_NULLABLE arena) {
+  return ::new (mem) BridgeInfo(arena);
+}
+constexpr auto BridgeInfo::InternalNewImpl_() {
+  constexpr auto arena_bits = ::google::protobuf::internal::EncodePlacementArenaOffsets({
+      PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.corners_) +
+          decltype(BridgeInfo::_impl_.corners_)::
+              InternalGetArenaOffset(
+                  ::google::protobuf::Message::internal_visibility()),
+  });
+  if (arena_bits.has_value()) {
+    return ::google::protobuf::internal::MessageCreator::ZeroInit(
+        sizeof(BridgeInfo), alignof(BridgeInfo), *arena_bits);
+  } else {
+    return ::google::protobuf::internal::MessageCreator(&BridgeInfo::PlacementNew_,
+                                 sizeof(BridgeInfo),
+                                 alignof(BridgeInfo));
+  }
+}
+constexpr auto BridgeInfo::InternalGenerateClassData_() {
+  return ::google::protobuf::internal::ClassDataFull{
+      ::google::protobuf::internal::ClassData{
+          &_BridgeInfo_default_instance_._instance,
+          &_table_.header,
+          nullptr,  // OnDemandRegisterArenaDtor
+          nullptr,  // IsInitialized
+          &BridgeInfo::MergeImpl,
+          ::google::protobuf::Message::GetNewImpl<BridgeInfo>(),
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+          &BridgeInfo::SharedDtor,
+          ::google::protobuf::Message::GetClearImpl<BridgeInfo>(), &BridgeInfo::ByteSizeLong,
+              &BridgeInfo::_InternalSerialize,
+#endif  // PROTOBUF_CUSTOM_VTABLE
+          PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_._cached_size_),
+          false,
+      },
+      &BridgeInfo::kDescriptorMethods,
+      &descriptor_table_harness_2eproto,
+      nullptr,  // tracker
+  };
+}
+
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 const
+    ::google::protobuf::internal::ClassDataFull BridgeInfo_class_data_ =
+        BridgeInfo::InternalGenerateClassData_();
+
+PROTOBUF_ATTRIBUTE_WEAK const ::google::protobuf::internal::ClassData* PROTOBUF_NONNULL
+BridgeInfo::GetClassData() const {
+  ::google::protobuf::internal::PrefetchToLocalCache(&BridgeInfo_class_data_);
+  ::google::protobuf::internal::PrefetchToLocalCache(BridgeInfo_class_data_.tc_table);
+  return BridgeInfo_class_data_.base();
+}
+PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
+const ::_pbi::TcParseTable<3, 6, 1, 0, 2>
+BridgeInfo::_table_ = {
+  {
+    PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_._has_bits_),
+    0, // no _extensions_
+    6, 56,  // max_field_number, fast_idx_mask
+    offsetof(decltype(_table_), field_lookup_table),
+    4294967232,  // skipmap
+    offsetof(decltype(_table_), field_entries),
+    6,  // num_field_entries
+    1,  // num_aux_entries
+    offsetof(decltype(_table_), aux_entries),
+    BridgeInfo_class_data_.base(),
+    nullptr,  // post_loop_handler
+    ::_pbi::TcParser::GenericFallback,  // fallback
+    #ifdef PROTOBUF_PREFETCH_PARSE_TABLE
+    ::_pbi::TcParser::GetTable<::portal2_harness::BridgeInfo>(),  // to_prefetch
+    #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
+  }, {{
+    {::_pbi::TcParser::MiniParse, {}},
+    // int32 emitter_mark = 1;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BridgeInfo, _impl_.emitter_mark_), 0>(),
+     {8, 0, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.emitter_mark_)}},
+    // int32 segment = 2;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BridgeInfo, _impl_.segment_), 1>(),
+     {16, 1, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.segment_)}},
+    // .portal2_harness.FieldSource source = 3;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(BridgeInfo, _impl_.source_), 2>(),
+     {24, 2, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.source_)}},
+    // bool visible = 4;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(BridgeInfo, _impl_.visible_), 3>(),
+     {32, 3, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.visible_)}},
+    // bool seen = 5;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(BridgeInfo, _impl_.seen_), 4>(),
+     {40, 4, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.seen_)}},
+    // repeated .portal2_harness.Vector3 corners = 6;
+    {::_pbi::TcParser::FastMtR1,
+     {50, 63, 0, PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.corners_)}},
+    {::_pbi::TcParser::MiniParse, {}},
+  }}, {{
+    65535, 65535
+  }}, {{
+    // int32 emitter_mark = 1;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.emitter_mark_), _Internal::kHasBitsOffset + 0, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
+    // int32 segment = 2;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.segment_), _Internal::kHasBitsOffset + 1, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
+    // .portal2_harness.FieldSource source = 3;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.source_), _Internal::kHasBitsOffset + 2, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
+    // bool visible = 4;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.visible_), _Internal::kHasBitsOffset + 3, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // bool seen = 5;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.seen_), _Internal::kHasBitsOffset + 4, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // repeated .portal2_harness.Vector3 corners = 6;
+    {PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.corners_), -1, 0,
+    (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+  }},
+  {{
+      {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
+  }},
+  {{
+  }},
+};
+PROTOBUF_NOINLINE void BridgeInfo::Clear() {
+// @@protoc_insertion_point(message_clear_start:portal2_harness.BridgeInfo)
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  ::uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void) cached_has_bits;
+
+  _impl_.corners_.Clear();
+  cached_has_bits = _impl_._has_bits_[0];
+  if ((cached_has_bits & 0x0000001fu) != 0) {
+    ::memset(&_impl_.emitter_mark_, 0, static_cast<::size_t>(
+        reinterpret_cast<char*>(&_impl_.seen_) -
+        reinterpret_cast<char*>(&_impl_.emitter_mark_)) + sizeof(_impl_.seen_));
+  }
+  _impl_._has_bits_.Clear();
+  _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::uint8_t* PROTOBUF_NONNULL BridgeInfo::_InternalSerialize(
+    const ::google::protobuf::MessageLite& base, ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) {
+  const BridgeInfo& this_ = static_cast<const BridgeInfo&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::uint8_t* PROTOBUF_NONNULL BridgeInfo::_InternalSerialize(
+    ::uint8_t* PROTOBUF_NONNULL target,
+    ::google::protobuf::io::EpsCopyOutputStream* PROTOBUF_NONNULL stream) const {
+  const BridgeInfo& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(serialize_to_array_start:portal2_harness.BridgeInfo)
+  ::uint32_t cached_has_bits = 0;
+  (void)cached_has_bits;
+
+  // int32 emitter_mark = 1;
+  if ((this_._impl_._has_bits_[0] & 0x00000001u) != 0) {
+    if (this_._internal_emitter_mark() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<1>(
+              stream, this_._internal_emitter_mark(), target);
+    }
+  }
+
+  // int32 segment = 2;
+  if ((this_._impl_._has_bits_[0] & 0x00000002u) != 0) {
+    if (this_._internal_segment() != 0) {
+      target =
+          ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<2>(
+              stream, this_._internal_segment(), target);
+    }
+  }
+
+  // .portal2_harness.FieldSource source = 3;
+  if ((this_._impl_._has_bits_[0] & 0x00000004u) != 0) {
+    if (this_._internal_source() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          3, this_._internal_source(), target);
+    }
+  }
+
+  // bool visible = 4;
+  if ((this_._impl_._has_bits_[0] & 0x00000008u) != 0) {
+    if (this_._internal_visible() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          4, this_._internal_visible(), target);
+    }
+  }
+
+  // bool seen = 5;
+  if ((this_._impl_._has_bits_[0] & 0x00000010u) != 0) {
+    if (this_._internal_seen() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          5, this_._internal_seen(), target);
+    }
+  }
+
+  // repeated .portal2_harness.Vector3 corners = 6;
+  for (unsigned i = 0, n = static_cast<unsigned>(
+                           this_._internal_corners_size());
+       i < n; i++) {
+    const auto& repfield = this_._internal_corners().Get(i);
+    target =
+        ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+            6, repfield, repfield.GetCachedSize(),
+            target, stream);
+  }
+
+  if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
+    target =
+        ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
+            this_._internal_metadata_.unknown_fields<::google::protobuf::UnknownFieldSet>(::google::protobuf::UnknownFieldSet::default_instance), target, stream);
+  }
+  // @@protoc_insertion_point(serialize_to_array_end:portal2_harness.BridgeInfo)
+  return target;
+}
+
+#if defined(PROTOBUF_CUSTOM_VTABLE)
+::size_t BridgeInfo::ByteSizeLong(const MessageLite& base) {
+  const BridgeInfo& this_ = static_cast<const BridgeInfo&>(base);
+#else   // PROTOBUF_CUSTOM_VTABLE
+::size_t BridgeInfo::ByteSizeLong() const {
+  const BridgeInfo& this_ = *this;
+#endif  // PROTOBUF_CUSTOM_VTABLE
+  // @@protoc_insertion_point(message_byte_size_start:portal2_harness.BridgeInfo)
+  ::size_t total_size = 0;
+
+  ::uint32_t cached_has_bits = 0;
+  // Prevent compiler warnings about cached_has_bits being unused
+  (void)cached_has_bits;
+
+  ::_pbi::Prefetch5LinesFrom7Lines(&this_);
+   {
+    // repeated .portal2_harness.Vector3 corners = 6;
+    {
+      total_size += 1UL * this_._internal_corners_size();
+      for (const auto& msg : this_._internal_corners()) {
+        total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
+      }
+    }
+  }
+  cached_has_bits = this_._impl_._has_bits_[0];
+  if ((cached_has_bits & 0x0000001fu) != 0) {
+    // int32 emitter_mark = 1;
+    if ((cached_has_bits & 0x00000001u) != 0) {
+      if (this_._internal_emitter_mark() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
+            this_._internal_emitter_mark());
+      }
+    }
+    // int32 segment = 2;
+    if ((cached_has_bits & 0x00000002u) != 0) {
+      if (this_._internal_segment() != 0) {
+        total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
+            this_._internal_segment());
+      }
+    }
+    // .portal2_harness.FieldSource source = 3;
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (this_._internal_source() != 0) {
+        total_size += 1 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_source());
+      }
+    }
+    // bool visible = 4;
+    if ((cached_has_bits & 0x00000008u) != 0) {
+      if (this_._internal_visible() != 0) {
+        total_size += 2;
+      }
+    }
+    // bool seen = 5;
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (this_._internal_seen() != 0) {
+        total_size += 2;
+      }
+    }
+  }
+  return this_.MaybeComputeUnknownFieldsSize(total_size,
+                                             &this_._impl_._cached_size_);
+}
+
+void BridgeInfo::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google::protobuf::MessageLite& from_msg) {
+  auto* const _this = static_cast<BridgeInfo*>(&to_msg);
+  auto& from = static_cast<const BridgeInfo&>(from_msg);
+  // @@protoc_insertion_point(class_specific_merge_from_start:portal2_harness.BridgeInfo)
+  ABSL_DCHECK_NE(&from, _this);
+  ::uint32_t cached_has_bits = 0;
+  (void) cached_has_bits;
+
+  _this->_internal_mutable_corners()->MergeFrom(
+      from._internal_corners());
+  cached_has_bits = from._impl_._has_bits_[0];
+  if ((cached_has_bits & 0x0000001fu) != 0) {
+    if ((cached_has_bits & 0x00000001u) != 0) {
+      if (from._internal_emitter_mark() != 0) {
+        _this->_impl_.emitter_mark_ = from._impl_.emitter_mark_;
+      }
+    }
+    if ((cached_has_bits & 0x00000002u) != 0) {
+      if (from._internal_segment() != 0) {
+        _this->_impl_.segment_ = from._impl_.segment_;
+      }
+    }
+    if ((cached_has_bits & 0x00000004u) != 0) {
+      if (from._internal_source() != 0) {
+        _this->_impl_.source_ = from._impl_.source_;
+      }
+    }
+    if ((cached_has_bits & 0x00000008u) != 0) {
+      if (from._internal_visible() != 0) {
+        _this->_impl_.visible_ = from._impl_.visible_;
+      }
+    }
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (from._internal_seen() != 0) {
+        _this->_impl_.seen_ = from._impl_.seen_;
+      }
+    }
+  }
+  _this->_impl_._has_bits_[0] |= cached_has_bits;
+  _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
+}
+
+void BridgeInfo::CopyFrom(const BridgeInfo& from) {
+// @@protoc_insertion_point(class_specific_copy_from_start:portal2_harness.BridgeInfo)
+  if (&from == this) return;
+  Clear();
+  MergeFrom(from);
+}
+
+
+void BridgeInfo::InternalSwap(BridgeInfo* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
+  using ::std::swap;
+  _internal_metadata_.InternalSwap(&other->_internal_metadata_);
+  swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
+  _impl_.corners_.InternalSwap(&other->_impl_.corners_);
+  ::google::protobuf::internal::memswap<
+      PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.seen_)
+      + sizeof(BridgeInfo::_impl_.seen_)
+      - PROTOBUF_FIELD_OFFSET(BridgeInfo, _impl_.emitter_mark_)>(
+          reinterpret_cast<char*>(&_impl_.emitter_mark_),
+          reinterpret_cast<char*>(&other->_impl_.emitter_mark_));
+}
+
+::google::protobuf::Metadata BridgeInfo::GetMetadata() const {
   return ::google::protobuf::Message::GetMetadataImpl(GetClassData()->full());
 }
 // ===================================================================
@@ -15356,7 +16528,9 @@ PROTOBUF_NDEBUG_INLINE GameState::Impl_::Impl_(
       : _has_bits_{from._has_bits_},
         _cached_size_{0},
         surface_marks_{visibility, arena, from.surface_marks_},
-        beams_{visibility, arena, from.beams_} {}
+        beams_{visibility, arena, from.beams_},
+        funnels_{visibility, arena, from.funnels_},
+        bridges_{visibility, arena, from.bridges_} {}
 
 GameState::GameState(
     ::google::protobuf::Arena* PROTOBUF_NULLABLE arena,
@@ -15397,9 +16571,9 @@ GameState::GameState(
                offsetof(Impl_, health_),
            reinterpret_cast<const char *>(&from._impl_) +
                offsetof(Impl_, health_),
-           offsetof(Impl_, held_mark_) -
+           offsetof(Impl_, in_funnel_) -
                offsetof(Impl_, health_) +
-               sizeof(Impl_::held_mark_));
+               sizeof(Impl_::in_funnel_));
 
   // @@protoc_insertion_point(copy_constructor:portal2_harness.GameState)
 }
@@ -15408,16 +16582,18 @@ PROTOBUF_NDEBUG_INLINE GameState::Impl_::Impl_(
     ::google::protobuf::Arena* PROTOBUF_NULLABLE arena)
       : _cached_size_{0},
         surface_marks_{visibility, arena},
-        beams_{visibility, arena} {}
+        beams_{visibility, arena},
+        funnels_{visibility, arena},
+        bridges_{visibility, arena} {}
 
 inline void GameState::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   new (&_impl_) Impl_(internal_visibility(), arena);
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, position_),
            0,
-           offsetof(Impl_, held_mark_) -
+           offsetof(Impl_, in_funnel_) -
                offsetof(Impl_, position_) +
-               sizeof(Impl_::held_mark_));
+               sizeof(Impl_::in_funnel_));
 }
 GameState::~GameState() {
   // @@protoc_insertion_point(destructor:portal2_harness.GameState)
@@ -15450,6 +16626,14 @@ constexpr auto GameState::InternalNewImpl_() {
                   ::google::protobuf::Message::internal_visibility()),
       PROTOBUF_FIELD_OFFSET(GameState, _impl_.beams_) +
           decltype(GameState::_impl_.beams_)::
+              InternalGetArenaOffset(
+                  ::google::protobuf::Message::internal_visibility()),
+      PROTOBUF_FIELD_OFFSET(GameState, _impl_.funnels_) +
+          decltype(GameState::_impl_.funnels_)::
+              InternalGetArenaOffset(
+                  ::google::protobuf::Message::internal_visibility()),
+      PROTOBUF_FIELD_OFFSET(GameState, _impl_.bridges_) +
+          decltype(GameState::_impl_.bridges_)::
               InternalGetArenaOffset(
                   ::google::protobuf::Message::internal_visibility()),
   });
@@ -15496,17 +16680,17 @@ GameState::GetClassData() const {
   return GameState_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<4, 15, 9, 0, 2>
+const ::_pbi::TcParseTable<5, 18, 11, 0, 2>
 GameState::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(GameState, _impl_._has_bits_),
     0, // no _extensions_
-    15, 120,  // max_field_number, fast_idx_mask
+    18, 248,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294934528,  // skipmap
+    4294705152,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    15,  // num_field_entries
-    9,  // num_aux_entries
+    18,  // num_field_entries
+    11,  // num_aux_entries
     offsetof(decltype(_table_), aux_entries),
     GameState_class_data_.base(),
     nullptr,  // post_loop_handler
@@ -15529,8 +16713,8 @@ GameState::_table_ = {
     {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.health_), 7>(),
      {32, 7, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.health_)}},
     // bool is_crouching = 5;
-    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(GameState, _impl_.is_crouching_), 9>(),
-     {40, 9, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.is_crouching_)}},
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(GameState, _impl_.is_crouching_), 11>(),
+     {40, 11, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.is_crouching_)}},
     // int32 server_tick = 6;
     {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.server_tick_), 8>(),
      {48, 8, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.server_tick_)}},
@@ -15538,14 +16722,14 @@ GameState::_table_ = {
     {::_pbi::TcParser::FastMtS1,
      {58, 3, 3, PROTOBUF_FIELD_OFFSET(GameState, _impl_.entity_snapshot_)}},
     // bool chamber_complete = 8;
-    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(GameState, _impl_.chamber_complete_), 10>(),
-     {64, 10, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.chamber_complete_)}},
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(GameState, _impl_.chamber_complete_), 12>(),
+     {64, 12, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.chamber_complete_)}},
     // int32 exit_signal_mask = 9;
-    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.exit_signal_mask_), 11>(),
-     {72, 11, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.exit_signal_mask_)}},
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.exit_signal_mask_), 9>(),
+     {72, 9, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.exit_signal_mask_)}},
     // int32 held_mark = 10;
-    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.held_mark_), 12>(),
-     {80, 12, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.held_mark_)}},
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(GameState, _impl_.held_mark_), 10>(),
+     {80, 10, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.held_mark_)}},
     // repeated .portal2_harness.SurfaceMark surface_marks = 11;
     {::_pbi::TcParser::FastMtR1,
      {90, 63, 4, PROTOBUF_FIELD_OFFSET(GameState, _impl_.surface_marks_)}},
@@ -15561,6 +16745,28 @@ GameState::_table_ = {
     // repeated .portal2_harness.BeamInfo beams = 15;
     {::_pbi::TcParser::FastMtR1,
      {122, 63, 8, PROTOBUF_FIELD_OFFSET(GameState, _impl_.beams_)}},
+    // repeated .portal2_harness.FunnelInfo funnels = 16;
+    {::_pbi::TcParser::FastMtR2,
+     {386, 63, 9, PROTOBUF_FIELD_OFFSET(GameState, _impl_.funnels_)}},
+    // repeated .portal2_harness.BridgeInfo bridges = 17;
+    {::_pbi::TcParser::FastMtR2,
+     {394, 63, 10, PROTOBUF_FIELD_OFFSET(GameState, _impl_.bridges_)}},
+    // bool in_funnel = 18;
+    {::_pbi::TcParser::FastV8S2,
+     {400, 13, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_)}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
   }}, {{
     65535, 65535
   }}, {{
@@ -15577,7 +16783,7 @@ GameState::_table_ = {
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.health_), _Internal::kHasBitsOffset + 7, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
     // bool is_crouching = 5;
-    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.is_crouching_), _Internal::kHasBitsOffset + 9, 0,
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.is_crouching_), _Internal::kHasBitsOffset + 11, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kBool)},
     // int32 server_tick = 6;
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.server_tick_), _Internal::kHasBitsOffset + 8, 0,
@@ -15586,13 +16792,13 @@ GameState::_table_ = {
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.entity_snapshot_), _Internal::kHasBitsOffset + 3, 3,
     (0 | ::_fl::kFcOptional | ::_fl::kMessage | ::_fl::kTvTable)},
     // bool chamber_complete = 8;
-    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.chamber_complete_), _Internal::kHasBitsOffset + 10, 0,
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.chamber_complete_), _Internal::kHasBitsOffset + 12, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kBool)},
     // int32 exit_signal_mask = 9;
-    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.exit_signal_mask_), _Internal::kHasBitsOffset + 11, 0,
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.exit_signal_mask_), _Internal::kHasBitsOffset + 9, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
     // int32 held_mark = 10;
-    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.held_mark_), _Internal::kHasBitsOffset + 12, 0,
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.held_mark_), _Internal::kHasBitsOffset + 10, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kInt32)},
     // repeated .portal2_harness.SurfaceMark surface_marks = 11;
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.surface_marks_), -1, 4,
@@ -15609,6 +16815,15 @@ GameState::_table_ = {
     // repeated .portal2_harness.BeamInfo beams = 15;
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.beams_), -1, 8,
     (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+    // repeated .portal2_harness.FunnelInfo funnels = 16;
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.funnels_), -1, 9,
+    (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+    // repeated .portal2_harness.BridgeInfo bridges = 17;
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.bridges_), -1, 10,
+    (0 | ::_fl::kFcRepeated | ::_fl::kMessage | ::_fl::kTvTable)},
+    // bool in_funnel = 18;
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_), _Internal::kHasBitsOffset + 13, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
   }},
   {{
       {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
@@ -15620,6 +16835,8 @@ GameState::_table_ = {
       {::_pbi::TcParser::GetTable<::portal2_harness::PortalInfo>()},
       {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
       {::_pbi::TcParser::GetTable<::portal2_harness::BeamInfo>()},
+      {::_pbi::TcParser::GetTable<::portal2_harness::FunnelInfo>()},
+      {::_pbi::TcParser::GetTable<::portal2_harness::BridgeInfo>()},
   }},
   {{
   }},
@@ -15633,6 +16850,8 @@ PROTOBUF_NOINLINE void GameState::Clear() {
 
   _impl_.surface_marks_.Clear();
   _impl_.beams_.Clear();
+  _impl_.funnels_.Clear();
+  _impl_.bridges_.Clear();
   cached_has_bits = _impl_._has_bits_[0];
   if ((cached_has_bits & 0x0000007fu) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
@@ -15665,10 +16884,10 @@ PROTOBUF_NOINLINE void GameState::Clear() {
     }
   }
   _impl_.health_ = 0;
-  if ((cached_has_bits & 0x00001f00u) != 0) {
+  if ((cached_has_bits & 0x00003f00u) != 0) {
     ::memset(&_impl_.server_tick_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.held_mark_) -
-        reinterpret_cast<char*>(&_impl_.server_tick_)) + sizeof(_impl_.held_mark_));
+        reinterpret_cast<char*>(&_impl_.in_funnel_) -
+        reinterpret_cast<char*>(&_impl_.server_tick_)) + sizeof(_impl_.in_funnel_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -15721,7 +16940,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
   }
 
   // bool is_crouching = 5;
-  if ((cached_has_bits & 0x00000200u) != 0) {
+  if ((cached_has_bits & 0x00000800u) != 0) {
     if (this_._internal_is_crouching() != 0) {
       target = stream->EnsureSpace(target);
       target = ::_pbi::WireFormatLite::WriteBoolToArray(
@@ -15746,7 +16965,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
   }
 
   // bool chamber_complete = 8;
-  if ((cached_has_bits & 0x00000400u) != 0) {
+  if ((cached_has_bits & 0x00001000u) != 0) {
     if (this_._internal_chamber_complete() != 0) {
       target = stream->EnsureSpace(target);
       target = ::_pbi::WireFormatLite::WriteBoolToArray(
@@ -15755,7 +16974,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
   }
 
   // int32 exit_signal_mask = 9;
-  if ((cached_has_bits & 0x00000800u) != 0) {
+  if ((cached_has_bits & 0x00000200u) != 0) {
     if (this_._internal_exit_signal_mask() != 0) {
       target =
           ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<9>(
@@ -15764,7 +16983,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
   }
 
   // int32 held_mark = 10;
-  if ((cached_has_bits & 0x00001000u) != 0) {
+  if ((cached_has_bits & 0x00000400u) != 0) {
     if (this_._internal_held_mark() != 0) {
       target =
           ::google::protobuf::internal::WireFormatLite::WriteInt32ToArrayWithField<10>(
@@ -15815,6 +17034,37 @@ PROTOBUF_NOINLINE void GameState::Clear() {
             target, stream);
   }
 
+  // repeated .portal2_harness.FunnelInfo funnels = 16;
+  for (unsigned i = 0, n = static_cast<unsigned>(
+                           this_._internal_funnels_size());
+       i < n; i++) {
+    const auto& repfield = this_._internal_funnels().Get(i);
+    target =
+        ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+            16, repfield, repfield.GetCachedSize(),
+            target, stream);
+  }
+
+  // repeated .portal2_harness.BridgeInfo bridges = 17;
+  for (unsigned i = 0, n = static_cast<unsigned>(
+                           this_._internal_bridges_size());
+       i < n; i++) {
+    const auto& repfield = this_._internal_bridges().Get(i);
+    target =
+        ::google::protobuf::internal::WireFormatLite::InternalWriteMessage(
+            17, repfield, repfield.GetCachedSize(),
+            target, stream);
+  }
+
+  // bool in_funnel = 18;
+  if ((cached_has_bits & 0x00002000u) != 0) {
+    if (this_._internal_in_funnel() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          18, this_._internal_in_funnel(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -15851,6 +17101,20 @@ PROTOBUF_NOINLINE void GameState::Clear() {
     {
       total_size += 1UL * this_._internal_beams_size();
       for (const auto& msg : this_._internal_beams()) {
+        total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
+      }
+    }
+    // repeated .portal2_harness.FunnelInfo funnels = 16;
+    {
+      total_size += 2UL * this_._internal_funnels_size();
+      for (const auto& msg : this_._internal_funnels()) {
+        total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
+      }
+    }
+    // repeated .portal2_harness.BridgeInfo bridges = 17;
+    {
+      total_size += 2UL * this_._internal_bridges_size();
+      for (const auto& msg : this_._internal_bridges()) {
         total_size += ::google::protobuf::internal::WireFormatLite::MessageSize(msg);
       }
     }
@@ -15900,7 +17164,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
       }
     }
   }
-  if ((cached_has_bits & 0x00001f00u) != 0) {
+  if ((cached_has_bits & 0x00003f00u) != 0) {
     // int32 server_tick = 6;
     if ((cached_has_bits & 0x00000100u) != 0) {
       if (this_._internal_server_tick() != 0) {
@@ -15908,30 +17172,36 @@ PROTOBUF_NOINLINE void GameState::Clear() {
             this_._internal_server_tick());
       }
     }
-    // bool is_crouching = 5;
-    if ((cached_has_bits & 0x00000200u) != 0) {
-      if (this_._internal_is_crouching() != 0) {
-        total_size += 2;
-      }
-    }
-    // bool chamber_complete = 8;
-    if ((cached_has_bits & 0x00000400u) != 0) {
-      if (this_._internal_chamber_complete() != 0) {
-        total_size += 2;
-      }
-    }
     // int32 exit_signal_mask = 9;
-    if ((cached_has_bits & 0x00000800u) != 0) {
+    if ((cached_has_bits & 0x00000200u) != 0) {
       if (this_._internal_exit_signal_mask() != 0) {
         total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
             this_._internal_exit_signal_mask());
       }
     }
     // int32 held_mark = 10;
-    if ((cached_has_bits & 0x00001000u) != 0) {
+    if ((cached_has_bits & 0x00000400u) != 0) {
       if (this_._internal_held_mark() != 0) {
         total_size += ::_pbi::WireFormatLite::Int32SizePlusOne(
             this_._internal_held_mark());
+      }
+    }
+    // bool is_crouching = 5;
+    if ((cached_has_bits & 0x00000800u) != 0) {
+      if (this_._internal_is_crouching() != 0) {
+        total_size += 2;
+      }
+    }
+    // bool chamber_complete = 8;
+    if ((cached_has_bits & 0x00001000u) != 0) {
+      if (this_._internal_chamber_complete() != 0) {
+        total_size += 2;
+      }
+    }
+    // bool in_funnel = 18;
+    if ((cached_has_bits & 0x00002000u) != 0) {
+      if (this_._internal_in_funnel() != 0) {
+        total_size += 3;
       }
     }
   }
@@ -15952,6 +17222,10 @@ void GameState::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::googl
       from._internal_surface_marks());
   _this->_internal_mutable_beams()->MergeFrom(
       from._internal_beams());
+  _this->_internal_mutable_funnels()->MergeFrom(
+      from._internal_funnels());
+  _this->_internal_mutable_bridges()->MergeFrom(
+      from._internal_bridges());
   cached_has_bits = from._impl_._has_bits_[0];
   if ((cached_has_bits & 0x000000ffu) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
@@ -16016,30 +17290,35 @@ void GameState::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::googl
       }
     }
   }
-  if ((cached_has_bits & 0x00001f00u) != 0) {
+  if ((cached_has_bits & 0x00003f00u) != 0) {
     if ((cached_has_bits & 0x00000100u) != 0) {
       if (from._internal_server_tick() != 0) {
         _this->_impl_.server_tick_ = from._impl_.server_tick_;
       }
     }
     if ((cached_has_bits & 0x00000200u) != 0) {
-      if (from._internal_is_crouching() != 0) {
-        _this->_impl_.is_crouching_ = from._impl_.is_crouching_;
-      }
-    }
-    if ((cached_has_bits & 0x00000400u) != 0) {
-      if (from._internal_chamber_complete() != 0) {
-        _this->_impl_.chamber_complete_ = from._impl_.chamber_complete_;
-      }
-    }
-    if ((cached_has_bits & 0x00000800u) != 0) {
       if (from._internal_exit_signal_mask() != 0) {
         _this->_impl_.exit_signal_mask_ = from._impl_.exit_signal_mask_;
       }
     }
-    if ((cached_has_bits & 0x00001000u) != 0) {
+    if ((cached_has_bits & 0x00000400u) != 0) {
       if (from._internal_held_mark() != 0) {
         _this->_impl_.held_mark_ = from._impl_.held_mark_;
+      }
+    }
+    if ((cached_has_bits & 0x00000800u) != 0) {
+      if (from._internal_is_crouching() != 0) {
+        _this->_impl_.is_crouching_ = from._impl_.is_crouching_;
+      }
+    }
+    if ((cached_has_bits & 0x00001000u) != 0) {
+      if (from._internal_chamber_complete() != 0) {
+        _this->_impl_.chamber_complete_ = from._impl_.chamber_complete_;
+      }
+    }
+    if ((cached_has_bits & 0x00002000u) != 0) {
+      if (from._internal_in_funnel() != 0) {
+        _this->_impl_.in_funnel_ = from._impl_.in_funnel_;
       }
     }
   }
@@ -16061,9 +17340,11 @@ void GameState::InternalSwap(GameState* PROTOBUF_RESTRICT PROTOBUF_NONNULL other
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   _impl_.surface_marks_.InternalSwap(&other->_impl_.surface_marks_);
   _impl_.beams_.InternalSwap(&other->_impl_.beams_);
+  _impl_.funnels_.InternalSwap(&other->_impl_.funnels_);
+  _impl_.bridges_.InternalSwap(&other->_impl_.bridges_);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(GameState, _impl_.held_mark_)
-      + sizeof(GameState::_impl_.held_mark_)
+      PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_)
+      + sizeof(GameState::_impl_.in_funnel_)
       - PROTOBUF_FIELD_OFFSET(GameState, _impl_.position_)>(
           reinterpret_cast<char*>(&_impl_.position_),
           reinterpret_cast<char*>(&other->_impl_.position_));

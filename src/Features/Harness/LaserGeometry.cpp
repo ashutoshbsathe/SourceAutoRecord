@@ -1,8 +1,12 @@
 #include "LaserGeometry.hpp"
 
+#include <cstring>
+
 #include "Entity.hpp"
+#include "Features/EntityList.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/Server.hpp"
+#include "Offsets.hpp"
 #include "Utils/Math.hpp"
 #include "Utils/SDK/Class.hpp"
 #include "Utils/SDK/Trace.hpp"
@@ -19,8 +23,27 @@ class SkipEntities : public CTraceFilterSimple {
   const void* a = nullptr;
   const void* b = nullptr;
   const void* c = nullptr;
+  bool skipBeamPassthrough = false;
   bool ShouldHitEntity(void* e, int) override {
-    return e != a && e != b && e != c;
+    if (e == a || e == b || e == c) return false;
+    if (skipBeamPassthrough && e && server && entityList) {
+      const CBaseHandle& h =
+          static_cast<const IHandleEntity*>(e)->GetRefEHandle();
+      if (h) {
+        int idx = h.GetEntryIndex();
+        if (idx >= 0 && idx < Offsets::NUM_ENT_ENTRIES) {
+          auto info = entityList->GetEntityInfoByIndex(idx);
+          if (info && info->m_pEntity == e) {
+            const char* cls = server->GetEntityClassName(e);
+            if (cls && (!std::strcmp(cls, "prop_laser_relay") ||
+                        !std::strcmp(cls, "projected_wall_entity"))) {
+              return false;
+            }
+          }
+        }
+      }
+    }
+    return true;
   }
 };
 
@@ -35,6 +58,7 @@ bool ComputeBeamSegment(void* emitter, Vector* E, Vector* fwd, Vector* hit,
   filter.a = emitter;
   filter.b = skipA;
   filter.c = skipB;
+  filter.skipBeamPassthrough = true;
   CGameTrace tr;
   if (!engine->Trace(*E, ea, kBeamMax, MASK_OPAQUE, filter, tr)) {
     *hit = *E + *fwd * kBeamMax;

@@ -29,6 +29,13 @@ _SURFACE_KINDS = {
     9: 'portal_gel',
 }
 
+_FIELD_SOURCES = {
+    0: 'emitter',
+    1: 'blue',
+    2: 'orange',
+    3: 'cube',
+}
+
 _OFF_MAP_DOOR_KEYWORDS = ('airlock', 'elevator')
 _DEFAULT_OFF_MAP_DIST = 2500.0
 _OFF_MAP_DOOR_DIST = 1500.0
@@ -78,6 +85,15 @@ def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {'open': bool(fields.get('m_bIsOpen', False))}
     if 'door' in class_name:
         return {}
+    if class_name == 'prop_tractor_beam':
+        speed = float(fields.get('m_flLinearForce', 0.0))
+        return {
+            'active': bool(fields.get('m_bEnabled', False)),
+            'reversed': speed < 0.0,
+            'speed': speed,
+        }
+    if class_name == 'prop_wall_projector':
+        return {'active': bool(fields.get('m_bEnabled', False))}
     if class_name == 'env_portal_laser' and 'm_bLaserOn' in fields:
         return {'on': bool(fields['m_bLaserOn'])}
     return {}
@@ -110,15 +126,72 @@ def _plane_axes(normal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return u, v
 
 
+def _quad_center(corners: np.ndarray) -> np.ndarray:
+    """Return read-only float32 centroid of a (4, 3) quad."""
+    c = corners.mean(axis=0).astype(np.float32)
+    c.setflags(write=False)
+    return c
+
+
+def _quad_normal(corners: np.ndarray) -> np.ndarray:
+    """Return read-only float32 unit normal of a (4, 3) quad from its diagonals."""
+    c0, c1, c2, c3 = corners.astype(np.float64)
+    n = np.cross(c2 - c0, c3 - c1)
+    norm = float(np.linalg.norm(n))
+    arr = (n / norm if norm > 1e-6 else np.array((0.0, 0.0, 1.0))).astype(np.float32)
+    arr.setflags(write=False)
+    return arr
+
+
+def _quad_uv(corners: np.ndarray, u: float, v: float) -> np.ndarray:
+    """Return the 3D world point on a (4, 3) quad at bilinear coordinates (u, v)."""
+    c0, c1, c2, c3 = corners
+    bot = c0 + np.float32(u) * (c1 - c0)
+    top = c3 + np.float32(u) * (c2 - c3)
+    return (bot + np.float32(v) * (top - bot)).astype(np.float32)
+
+
+def _quad_world_to_uv(
+    corners: np.ndarray, pt: np.ndarray | Sequence[float]
+) -> tuple[float, float]:
+    """Project a 3D world point onto a (4, 3) quad's (u, v) coordinates."""
+    p = np.asarray(pt, dtype=np.float64)
+    c0, c1, c2, c3 = corners.astype(np.float64)
+    du = c1 - c0
+    dv = c3 - c0
+    if np.linalg.norm(du) < 1e-6 or np.linalg.norm(dv) < 1e-6:
+        return (0.5, 0.5)
+
+    basis = np.column_stack((du, dv))
+    uv_sol, *_ = np.linalg.lstsq(basis, p - c0, rcond=None)
+    u, v = float(uv_sol[0]), float(uv_sol[1])
+
+    twist = c0 - c1 + c2 - c3
+    if np.linalg.norm(twist) > 1e-4:
+        for _ in range(4):
+            q = (1.0 - v) * ((1.0 - u) * c0 + u * c1) + v * ((1.0 - u) * c3 + u * c2)
+            dq_du = (1.0 - v) * (c1 - c0) + v * (c2 - c3)
+            dq_dv = (1.0 - u) * (c3 - c0) + u * (c2 - c1)
+            jac = np.column_stack((dq_du, dq_dv))
+            delta, *_ = np.linalg.lstsq(jac, p - q, rcond=None)
+            u += float(delta[0])
+            v += float(delta[1])
+            if float(np.linalg.norm(delta)) < 1e-7:
+                break
+    return (u, v)
+
+
+def _corners_array(pts: Sequence[harness_pb2.Vector3]) -> np.ndarray:
+    """Convert 4 protobuf Vector3 corners into a read-only (4, 3) float32 array."""
+    arr = np.array([(c.x, c.y, c.z) for c in pts], dtype=np.float32)
+    arr.setflags(write=False)
+    return arr
+
+
 def _panel_corners(sm: harness_pb2.SurfaceMark, normal: np.ndarray) -> np.ndarray:
     """Build read-only (4, 3) float32 corners from a SurfaceMark."""
     if len(sm.corners) == 4:
-        arr = np.array(
-            [(c.x, c.y, c.z) for c in sm.corners],
-            dtype=np.float32,
-        )
-        arr.setflags(write=False)
-        return arr
+        return _corners_array(sm.corners)
 
     # Fallback for snapshots without explicit corners: project AABB onto plane.
     u, v = _plane_axes(normal)
@@ -197,6 +270,7 @@ class PlayerView:
     health: int
     crouching: bool
     held_mark: int | None
+    in_funnel: bool = False
 
 
 @dataclass(frozen=True)
@@ -230,40 +304,11 @@ class Panel:
 
     def uv(self, u: float, v: float) -> np.ndarray:
         """Return the 3D world point on the quad at bilinear coordinates (u, v)."""
-        c0, c1, c2, c3 = self.corners
-        bot = c0 + np.float32(u) * (c1 - c0)
-        top = c3 + np.float32(u) * (c2 - c3)
-        return (bot + np.float32(v) * (top - bot)).astype(np.float32)
+        return _quad_uv(self.corners, u, v)
 
     def world_to_uv(self, pt: np.ndarray | Sequence[float]) -> tuple[float, float]:
         """Project a 3D world point onto this quad's (u, v) coordinates."""
-        p = np.asarray(pt, dtype=np.float64)
-        c0, c1, c2, c3 = self.corners.astype(np.float64)
-        du = c1 - c0
-        dv = c3 - c0
-        if np.linalg.norm(du) < 1e-6 or np.linalg.norm(dv) < 1e-6:
-            return (0.5, 0.5)
-
-        basis = np.column_stack((du, dv))
-        uv_sol, *_ = np.linalg.lstsq(basis, p - c0, rcond=None)
-        u, v = float(uv_sol[0]), float(uv_sol[1])
-
-        # Refine for non-parallelogram quads via Gauss-Newton on the bilinear map.
-        twist = c0 - c1 + c2 - c3
-        if np.linalg.norm(twist) > 1e-4:
-            for _ in range(4):
-                q = (1.0 - v) * ((1.0 - u) * c0 + u * c1) + v * (
-                    (1.0 - u) * c3 + u * c2
-                )
-                dq_du = (1.0 - v) * (c1 - c0) + v * (c2 - c3)
-                dq_dv = (1.0 - u) * (c3 - c0) + u * (c2 - c1)
-                jac = np.column_stack((dq_du, dq_dv))
-                delta, *_ = np.linalg.lstsq(jac, p - q, rcond=None)
-                u += float(delta[0])
-                v += float(delta[1])
-                if float(np.linalg.norm(delta)) < 1e-7:
-                    break
-        return (u, v)
+        return _quad_world_to_uv(self.corners, pt)
 
 
 @dataclass(frozen=True)
@@ -304,6 +349,8 @@ class Beam:
     endpoint: np.ndarray
     visible: bool
     seen: bool
+    segment: int = 0
+    source: str = 'emitter'
 
     @property
     def length(self) -> float:
@@ -315,6 +362,88 @@ class Beam:
         return (self.origin + np.float32(t) * (self.endpoint - self.origin)).astype(
             np.float32
         )
+
+
+@dataclass(frozen=True)
+class Funnel:
+    """Snapshot of one active excursion funnel segment."""
+
+    emitter_mark: int
+    segment: int
+    source: str
+    origin: np.ndarray
+    endpoint: np.ndarray
+    speed: float
+    visible: bool
+    seen: bool
+
+    @property
+    def length(self) -> float:
+        """Return Euclidean length of the funnel segment in world units."""
+        return float(np.linalg.norm(self.endpoint - self.origin))
+
+    @property
+    def axis(self) -> np.ndarray:
+        """Return read-only float32 unit vector from origin to endpoint."""
+        d = (self.endpoint - self.origin).astype(np.float64)
+        norm = float(np.linalg.norm(d))
+        arr = (d / norm if norm > 1e-6 else np.zeros(3)).astype(np.float32)
+        arr.setflags(write=False)
+        return arr
+
+    @property
+    def reversed(self) -> bool:
+        """True when funnel pulls toward origin (negative speed)."""
+        return self.speed < 0.0
+
+    @property
+    def flow_dir(self) -> np.ndarray:
+        """Return read-only float32 unit travel direction along funnel polarity."""
+        arr = (-self.axis if self.reversed else self.axis).astype(np.float32)
+        arr.setflags(write=False)
+        return arr
+
+    def at(self, t: float) -> np.ndarray:
+        """Return parametric point origin + t * (endpoint - origin) for t in [0, 1]."""
+        return (self.origin + np.float32(t) * (self.endpoint - self.origin)).astype(
+            np.float32
+        )
+
+
+@dataclass(frozen=True)
+class Bridge:
+    """Snapshot of one active hard light bridge quad."""
+
+    emitter_mark: int
+    segment: int
+    source: str
+    corners: np.ndarray
+    visible: bool
+    seen: bool
+
+    @property
+    def center(self) -> np.ndarray:
+        """Return read-only float32 centroid of the bridge quad."""
+        return _quad_center(self.corners)
+
+    @property
+    def normal(self) -> np.ndarray:
+        """Return read-only float32 unit surface normal of the bridge quad."""
+        return _quad_normal(self.corners)
+
+    @property
+    def kind(self) -> str:
+        """Classify bridge orientation into floor, wall, or angled."""
+        k = _panel_kind(self.normal)
+        return 'floor' if k == 'ceiling' else k
+
+    def uv(self, u: float, v: float) -> np.ndarray:
+        """Return the 3D world point on the bridge quad at (u, v)."""
+        return _quad_uv(self.corners, u, v)
+
+    def world_to_uv(self, pt: np.ndarray | Sequence[float]) -> tuple[float, float]:
+        """Project a 3D world point onto this bridge quad's (u, v) coordinates."""
+        return _quad_world_to_uv(self.corners, pt)
 
 
 @dataclass(frozen=True)
@@ -510,6 +639,8 @@ class WorldSnapshot:
     beams: tuple[Beam, ...]
     solved: bool
     exit_signal_mask: int
+    funnels: tuple[Funnel, ...] = ()
+    bridges: tuple[Bridge, ...] = ()
 
 
 def _portal_from_proto(pinfo: harness_pb2.PortalInfo) -> Portal:
@@ -568,6 +699,23 @@ def _fmt_xyz(vec: np.ndarray) -> str:
     return f'({vec[0]:.0f},{vec[1]:.0f},{vec[2]:.0f})'
 
 
+def _field_key(
+    emitter_mark: int, segment: int, anchor: np.ndarray
+) -> tuple[int, int, int, int, int]:
+    """Return a collision-free diff key for a projected field segment."""
+    if emitter_mark > 0:
+        return (emitter_mark, segment, 0, 0, 0)
+    qx, qy, qz = (int(round(float(v) / 8.0)) for v in anchor)
+    return (0, segment, qx, qy, qz)
+
+
+def _field_label(emitter_mark: int, segment: int, source: str) -> str:
+    """Format compact mark/segment/source label for field diff entries."""
+    if segment == 0 and source == 'emitter':
+        return str(emitter_mark)
+    return f'{emitter_mark}.{segment}({source})'
+
+
 def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
     """Produce a compact human-readable diff between two WorldSnapshots."""
     if before is None:
@@ -587,6 +735,8 @@ def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
         lines.append(f'held: {before.me.held_mark} -> {after.me.held_mark}')
     if before.me.health != after.me.health:
         lines.append(f'health: {before.me.health} -> {after.me.health}')
+    if before.me.in_funnel != after.me.in_funnel:
+        lines.append(f'in_funnel: {before.me.in_funnel} -> {after.me.in_funnel}')
 
     before_marks = {e.mark: e for e in before.entities}
     after_marks = {e.mark: e for e in after.entities}
@@ -639,19 +789,74 @@ def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
                 f'portal.{color} moved {_fmt_xyz(bp.center)} -> {_fmt_xyz(ap.center)}'
             )
 
-    b_beams = {b.emitter_mark: b for b in before.beams}
-    a_beams = {b.emitter_mark: b for b in after.beams}
-    for em in sorted(a_beams.keys() - b_beams.keys()):
-        b = a_beams[em]
-        lines.append(f'+ beam[{em}] -> {_fmt_xyz(b.endpoint)} ({b.length:.0f}u)')
-    for em in sorted(b_beams.keys() - a_beams.keys()):
-        lines.append(f'- beam[{em}]')
-    for em in sorted(b_beams.keys() & a_beams.keys()):
-        bb, ab = b_beams[em], a_beams[em]
+    b_beams = {_field_key(b.emitter_mark, b.segment, b.origin): b for b in before.beams}
+    a_beams = {_field_key(b.emitter_mark, b.segment, b.origin): b for b in after.beams}
+    for key in sorted(a_beams.keys() - b_beams.keys()):
+        b = a_beams[key]
+        lbl = _field_label(b.emitter_mark, b.segment, b.source)
+        lines.append(f'+ beam[{lbl}] -> {_fmt_xyz(b.endpoint)} ({b.length:.0f}u)')
+    for key in sorted(b_beams.keys() - a_beams.keys()):
+        b = b_beams[key]
+        lbl = _field_label(b.emitter_mark, b.segment, b.source)
+        lines.append(f'- beam[{lbl}]')
+    for key in sorted(b_beams.keys() & a_beams.keys()):
+        bb, ab = b_beams[key], a_beams[key]
         if float(np.linalg.norm(ab.endpoint - bb.endpoint)) > 8.0:
+            lbl = _field_label(ab.emitter_mark, ab.segment, ab.source)
             lines.append(
-                f'~ beam[{em}] endpoint {_fmt_xyz(bb.endpoint)} -> '
+                f'~ beam[{lbl}] endpoint {_fmt_xyz(bb.endpoint)} -> '
                 f'{_fmt_xyz(ab.endpoint)}'
+            )
+
+    b_funnels = {
+        _field_key(f.emitter_mark, f.segment, f.origin): f for f in before.funnels
+    }
+    a_funnels = {
+        _field_key(f.emitter_mark, f.segment, f.origin): f for f in after.funnels
+    }
+    for key in sorted(a_funnels.keys() - b_funnels.keys()):
+        f = a_funnels[key]
+        lbl = _field_label(f.emitter_mark, f.segment, f.source)
+        lines.append(
+            f'+ funnel[{lbl}] speed={f.speed:.0f} -> '
+            f'{_fmt_xyz(f.endpoint)} ({f.length:.0f}u)'
+        )
+    for key in sorted(b_funnels.keys() - a_funnels.keys()):
+        f = b_funnels[key]
+        lbl = _field_label(f.emitter_mark, f.segment, f.source)
+        lines.append(f'- funnel[{lbl}]')
+    for key in sorted(b_funnels.keys() & a_funnels.keys()):
+        bf, af = b_funnels[key], a_funnels[key]
+        lbl = _field_label(af.emitter_mark, af.segment, af.source)
+        if bf.reversed != af.reversed or abs(af.speed - bf.speed) > 1.0:
+            lines.append(f'~ funnel[{lbl}] speed {bf.speed:.0f} -> {af.speed:.0f}')
+        if float(np.linalg.norm(af.endpoint - bf.endpoint)) > 8.0:
+            lines.append(
+                f'~ funnel[{lbl}] endpoint {_fmt_xyz(bf.endpoint)} -> '
+                f'{_fmt_xyz(af.endpoint)}'
+            )
+
+    b_bridges = {
+        _field_key(br.emitter_mark, br.segment, br.center): br for br in before.bridges
+    }
+    a_bridges = {
+        _field_key(br.emitter_mark, br.segment, br.center): br for br in after.bridges
+    }
+    for key in sorted(a_bridges.keys() - b_bridges.keys()):
+        br = a_bridges[key]
+        lbl = _field_label(br.emitter_mark, br.segment, br.source)
+        lines.append(f'+ bridge[{lbl}] {br.kind} @{_fmt_xyz(br.center)}')
+    for key in sorted(b_bridges.keys() - a_bridges.keys()):
+        br = b_bridges[key]
+        lbl = _field_label(br.emitter_mark, br.segment, br.source)
+        lines.append(f'- bridge[{lbl}]')
+    for key in sorted(b_bridges.keys() & a_bridges.keys()):
+        bbr, abr = b_bridges[key], a_bridges[key]
+        if float(np.linalg.norm(abr.center - bbr.center)) > 8.0:
+            lbl = _field_label(abr.emitter_mark, abr.segment, abr.source)
+            lines.append(
+                f'~ bridge[{lbl}] center {_fmt_xyz(bbr.center)} -> '
+                f'{_fmt_xyz(abr.center)}'
             )
 
     if not before.solved and after.solved:
@@ -737,6 +942,7 @@ class WorldView:
             health=int(state.health),
             crouching=bool(state.is_crouching),
             held_mark=held_mark,
+            in_funnel=bool(getattr(state, 'in_funnel', False)),
         )
 
         panels: list[Panel] = []
@@ -794,8 +1000,37 @@ class WorldView:
                 endpoint=_vec3(b.endpoint),
                 visible=bool(b.visible),
                 seen=bool(b.seen),
+                segment=int(getattr(b, 'segment', 0)),
+                source=_FIELD_SOURCES.get(int(getattr(b, 'source', 0)), 'emitter'),
             )
             for b in state.beams
+        )
+
+        funnels = tuple(
+            Funnel(
+                emitter_mark=int(f.emitter_mark),
+                segment=int(f.segment),
+                source=_FIELD_SOURCES.get(int(f.source), 'emitter'),
+                origin=_vec3(f.origin),
+                endpoint=_vec3(f.endpoint),
+                speed=float(f.speed),
+                visible=bool(f.visible),
+                seen=bool(f.seen),
+            )
+            for f in getattr(state, 'funnels', ())
+        )
+
+        bridges = tuple(
+            Bridge(
+                emitter_mark=int(br.emitter_mark),
+                segment=int(br.segment),
+                source=_FIELD_SOURCES.get(int(br.source), 'emitter'),
+                corners=_corners_array(br.corners),
+                visible=bool(br.visible),
+                seen=bool(br.seen),
+            )
+            for br in getattr(state, 'bridges', ())
+            if len(br.corners) == 4
         )
 
         world_snap = WorldSnapshot(
@@ -807,6 +1042,8 @@ class WorldView:
             beams=beams,
             solved=bool(state.chamber_complete),
             exit_signal_mask=int(state.exit_signal_mask),
+            funnels=funnels,
+            bridges=bridges,
         )
         self._snapshot = world_snap
         return world_snap

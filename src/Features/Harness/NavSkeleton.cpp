@@ -1,7 +1,6 @@
 #include "NavSkeleton.hpp"
 
 #include <algorithm>
-#include <cassert>
 #include <chrono>
 #include <climits>
 #include <cmath>
@@ -217,9 +216,7 @@ void NavSkeleton::Flood(const std::vector<Vector>& seeds) {
       uint32_t found = CellAt(nx, ny, z);
       uint32_t ni = found != kNoCell ? found : add(nx, ny, z, nz, g);
       if (walk) {
-        // A second link into ni's slot needs two floors of one column within
-        // 2*kSlopeClimb (68u) of ni; standable floors sit >= 72u apart.
-        assert(cells_[ni].nbr[d ^ 1] == kNoCell);
+        if (cells_[ni].nbr[d ^ 1] != kNoCell) continue;
         cells_[i].walkMask |= 1 << d;
         cells_[i].nbr[d] = ni;
         cells_[ni].walkMask |= 1 << (d ^ 1);

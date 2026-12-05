@@ -1,6 +1,6 @@
 """End-to-end live-game smoke suite for the TestChamber (bendy) harness.
 
-Exercises Gates G1-G5 against a live Portal 2 SAR Harness instance:
+Exercises Gates G1-G6 against a live Portal 2 SAR Harness instance:
   - g1: Handshake/PhysicsConstants, visible/seen, corners[4], OBBs, beams,
         portal matrix_to_linked M, camera-FOV-gated raycast, frame-sync,
         and OBS_GLOBAL vs OBS_EGOCENTRIC.
@@ -11,6 +11,8 @@ Exercises Gates G1-G5 against a live Portal 2 SAR Harness instance:
   - g4: Exploration + obs_ckpt + dual-role laser NumPy solve + Azorae M @ p.
   - g5: Fizzler dedup, airlock/scaffolding suppression, door open state,
         enriched Raycast SurfaceKind & ignore_transparent, egocentric + .p2sav.
+  - g6: Excursion funnels, hard light bridges, unified portal provenance,
+        in_funnel NOT_GROUND guard, bridge walk/place/raycast, egocentric + .p2sav.
 
 Usage:
     PYTHONPATH=py uv run python -m testchamber.smoke
@@ -50,6 +52,9 @@ DEFAULT_DUAL_ROLE_MAP = 'workshop/17093866141393312246/1782237070'
 DEFAULT_G5_FIZZLER_MAP = 'workshop/1008186498344588142/1587302363'
 DEFAULT_G5_DOOR_MAP = 'workshop/773991568444874262/1579996332'
 DEFAULT_G5_SURFACE_MAP = 'workshop/797611191256573720/1553906433'
+DEFAULT_G6_BRIDGE_MAP = 'workshop/925933608038984203/1528060246'
+DEFAULT_G6_BRIDGE_PLACE_MAP = 'workshop/796321048332079361/1397670623'
+DEFAULT_G6_FUNNEL_MAP = 'workshop/650003524254855359/1447706644'
 
 _SCAFFOLD_FIZZLER_SUFFIXES = ('-fizz_invis', '-dn_fizz', '-lift_fizzler')
 
@@ -120,7 +125,7 @@ def _find_temp_sav_leftovers(save_dir: Path | None) -> list[str]:
 
 @dataclass
 class SmokeConfig:
-    """Configuration shared across Gate G1-G5 runners."""
+    """Configuration shared across Gate G1-G6 runners."""
 
     primary_map: str = DEFAULT_AZORAE_MAP
     dual_role_map: str = DEFAULT_DUAL_ROLE_MAP
@@ -128,6 +133,9 @@ class SmokeConfig:
     g5_fizzler_map: str = DEFAULT_G5_FIZZLER_MAP
     g5_door_map: str = DEFAULT_G5_DOOR_MAP
     g5_surface_map: str = DEFAULT_G5_SURFACE_MAP
+    g6_bridge_map: str = DEFAULT_G6_BRIDGE_MAP
+    g6_bridge_place_map: str = DEFAULT_G6_BRIDGE_PLACE_MAP
+    g6_funnel_map: str = DEFAULT_G6_FUNNEL_MAP
     out_dir: Path | None = None
     save_dir: Path | None = None
     corridor_ticks: int = 0
@@ -879,6 +887,27 @@ def run_gate_g4(ctx: SmokeContext) -> str:
     return '; '.join(parts)
 
 
+def _step_onto_floor_button(bendy: Bendy, btn: Entity) -> None:
+    """Walk onto a floor button plunger and settle until pressed."""
+    bendy.goto(btn.pos)
+    for _ in range(4):
+        if bendy.entities[btn.mark].state.get('pressed'):
+            break
+        dist = float(np.linalg.norm(btn.pos[:2] - bendy.me.pos[:2]))
+        if dist < 8.0:
+            bendy.wait(10)
+            continue
+        aim_btn = np.array(
+            [btn.pos[0], btn.pos[1], bendy.me.eye_pos[2]], dtype=np.float32
+        )
+        bendy.look_at(aim_btn)
+        try:
+            bendy.move('forward', max(6, min(24, int(dist / 3.5))))
+        except ActionError:
+            pass
+        bendy.wait(10)
+
+
 def _assert_foundation_hygiene(bendy: Bendy) -> None:
     """Verify airlock doors and scaffolding cleansers are suppressed."""
     for ent in bendy.entities:
@@ -1020,23 +1049,7 @@ def _run_g5_door_and_egocentric(ctx: SmokeContext) -> str:
         f'failed to cross chdr85-door: me.pos={me_pos_str}',
     )
     bendy.goto([2944.0, 1088.0, 256.0])
-    bendy.goto(bt38.pos)
-    for _ in range(4):
-        if bendy.entities[bt38.mark].state.get('pressed'):
-            break
-        dist = float(np.linalg.norm(bt38.pos[:2] - bendy.me.pos[:2]))
-        if dist < 8.0:
-            bendy.wait(10)
-            continue
-        aim_btn = np.array(
-            [bt38.pos[0], bt38.pos[1], bendy.me.eye_pos[2]], dtype=np.float32
-        )
-        bendy.look_at(aim_btn)
-        try:
-            bendy.move('forward', max(6, min(24, int(dist / 3.5))))
-        except ActionError:
-            pass
-        bendy.wait(10)
+    _step_onto_floor_button(bendy, bt38)
     bendy.wait(60)
     bt38_dist = float(np.linalg.norm(bt38.pos[:2] - bendy.me.pos[:2]))
     me_pos_str = tuple(round(float(v), 1) for v in bendy.me.pos)
@@ -1215,12 +1228,378 @@ def run_gate_g5(ctx: SmokeContext) -> str:
     return '; '.join(parts)
 
 
+def _run_g6_bridges_portal_and_ego(ctx: SmokeContext) -> str:
+    """Verify bridge sensing, raycast, portal clone, walk over goo, ego + .p2sav."""
+    map_name = ctx.config.g6_bridge_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G6 bridge map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy(max_rollbacks=5)
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    proj = bendy.entities.first(cls='prop_wall_projector')
+    require(proj is not None, 'no prop_wall_projector on 1528060246')
+    require(
+        proj.state.get('active') is True,
+        f'bridge projector not active: {proj.state}',
+    )
+    primaries = [b for b in bendy.bridges if b.source == 'emitter' and b.segment == 0]
+    require(bool(primaries), f'no primary bridge in bendy.bridges: {bendy.bridges}')
+    b0 = primaries[0]
+    require(b0.kind == 'floor', f'expected floor bridge, got {b0.kind!r}')
+    require(b0.corners.shape == (4, 3), f'bad bridge corners shape {b0.corners.shape}')
+    require(
+        b0.emitter_mark == proj.mark,
+        f'bridge emitter_mark {b0.emitter_mark} != projector {proj.mark}',
+    )
+    require(
+        float(np.linalg.norm(b0.uv(0.5, 0.5) - b0.center)) < 1e-2,
+        'bridge uv(0.5, 0.5) != center',
+    )
+    u_rt, v_rt = b0.world_to_uv(b0.uv(0.25, 0.75))
+    require(
+        abs(u_rt - 0.25) < 1e-2 and abs(v_rt - 0.75) < 1e-2,
+        f'bridge world_to_uv round-trip failed: ({u_rt:.3f}, {v_rt:.3f})',
+    )
+
+    _g5_goto(bendy, [448.0, 192.0, 384.0], '1528060246 bridge-vantage')
+    bendy.look_at(b0.center)
+    hit_br = bendy.raycast(bendy.me.yaw, bendy.me.pitch)
+    require(hit_br.hit and not hit_br.out_of_fov, f'bridge raycast failed: {hit_br}')
+    require(
+        hit_br.surface == 'bridge',
+        f'expected surface=bridge, got {hit_br.surface!r}',
+    )
+    require(not hit_br.portalable, 'bridge reported portalable=True')
+
+    hit_thru = bendy.raycast(bendy.me.yaw, bendy.me.pitch, ignore_transparent=True)
+    require(
+        hit_thru.hit and not hit_thru.out_of_fov,
+        f'ignore_transparent bridge raycast failed: {hit_thru}',
+    )
+    require(
+        hit_thru.surface != 'bridge',
+        'ignore_transparent=True stopped on light bridge',
+    )
+    require(
+        hit_thru.dist > hit_br.dist + 32.0,
+        f'ignore_transparent dist {hit_thru.dist:.1f}u <= bridge {hit_br.dist:.1f}u',
+    )
+
+    bendy.shoot('blue', [896.0, 576.0, 576.0])
+    bendy.shoot('orange', [256.0, 0.0, 440.0])
+    bendy.wait(15)
+    require(bendy.portals.blue.linked, 'bridge portals did not link')
+    clones = [
+        b
+        for b in bendy.bridges
+        if b.segment >= 1 and b.source in ('blue', 'orange') and b.kind == 'floor'
+    ]
+    require(bool(clones), f'no portal-projected bridge clone: {bendy.bridges}')
+    b1 = clones[0]
+    require(
+        b1.source == 'orange',
+        f'expected orange bridge clone, got {b1.source!r}',
+    )
+
+    mount_pt = np.array([b1.center[0], 256.0, b1.center[2]], dtype=np.float32)
+    _g5_goto(bendy, mount_pt, '1528060246 mount-clone-bridge')
+    mid_pt = b1.uv(0.5, 0.5)
+    _g5_goto(bendy, mid_pt, '1528060246 walk-bridge-over-goo')
+    walk_y = float(bendy.me.pos[1])
+    require(
+        walk_y > 500.0 and abs(float(bendy.me.pos[2]) - float(b1.center[2])) < 16.0,
+        f'did not reach bridge midpoint over goo: me.pos={bendy.me.pos}, '
+        f'target={mid_pt}',
+    )
+
+    bendy.start_episode(map_name, obs_mode='egocentric', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    require(
+        all(b.seen for b in bendy.bridges),
+        'egocentric mode leaked unseen bridge',
+    )
+    bendy.look_at([448.0, 576.0, 528.0])
+    require(
+        bool(bendy.bridges) and all(b.seen for b in bendy.bridges),
+        f'bridge not seen in egocentric mode: {bendy.bridges}',
+    )
+    bendy.look(yaw=_norm_deg(bendy.me.yaw + 180.0), pitch=0.0)
+    require(
+        not any(b.visible for b in bendy.bridges)
+        and all(b.seen for b in bendy.bridges),
+        f'bridge still visible or unseen after 180 deg turn: {bendy.bridges}',
+    )
+    saved_bridges = {(b.emitter_mark, b.segment) for b in bendy.bridges if b.seen}
+    load_ms = _verify_p2sav_roundtrip(
+        ctx,
+        bendy,
+        'g6_ego_bridge',
+        expect_portals=False,
+        expect_held=False,
+    )
+    restored_bridges = {(b.emitter_mark, b.segment) for b in bendy.bridges if b.seen}
+    require(
+        not any(b.visible for b in bendy.bridges)
+        and all(b.seen for b in bendy.bridges)
+        and saved_bridges <= restored_bridges,
+        f'seen_bridges lost across .p2sav: {saved_bridges} -> {restored_bridges}',
+    )
+    return (
+        f'bridges ok (raycast bridge@{hit_br.dist:.0f}u->{hit_thru.surface}, '
+        f'clone={b1.source} walk_y={walk_y:.0f}, ego+.p2sav {load_ms:.0f}ms)'
+    )
+
+
+def _run_g6_bridge_place(ctx: SmokeContext) -> str:
+    """Verify grabbing a cube and placing it cleanly on a light bridge over goo."""
+    map_name = ctx.config.g6_bridge_place_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G6 bridge-place map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    b0 = next(
+        (b for b in bendy.bridges if b.source == 'emitter' and b.kind == 'floor'),
+        None,
+    )
+    require(b0 is not None, f'no floor bridge on 1397670623: {bendy.bridges}')
+    cube: Entity | None = None
+    for _ in range(6):
+        cube = bendy.entities.first(cls='prop_weighted_cube')
+        if (
+            cube is not None
+            and float(cube.pos[2]) < 300.0
+            and float(np.linalg.norm(cube.vel)) < 5.0
+        ):
+            break
+        bendy.wait(20)
+    require(cube is not None, 'no prop_weighted_cube on 1397670623')
+    cube = bendy.entities[cube.mark]
+    require(
+        float(cube.pos[2]) < 300.0,
+        f'1397670623 cube did not settle on floor: pos={cube.pos}',
+    )
+
+    _g5_goto(bendy, [192.0, 768.0, 256.0], '1397670623 approach-cube')
+    _g5_goto(bendy, bendy.entities[cube.mark].pos, '1397670623 goto-cube')
+    bendy.grab(cube)
+    require(bendy.me.held_mark == cube.mark, 'failed to grab cube on 1397670623')
+
+    bz = float(b0.center[2])
+    bx = float(b0.center[0])
+    _g5_goto(bendy, [448.0, 960.0, 256.0], '1397670623 approach-bridge')
+    _g5_goto(bendy, [bx, 960.0, bz], '1397670623 mount-bridge')
+    _g5_goto(bendy, [bx, 1120.0, bz], '1397670623 bridge-over-goo')
+    require(
+        1024.0 < float(bendy.me.pos[1]) < 1408.0
+        and abs(float(bendy.me.pos[2]) - bz) < 16.0,
+        f'not standing on bridge over goo: me.pos={bendy.me.pos}, bz={bz:.1f}',
+    )
+
+    place_pt = np.array([bx, 1184.0, bz], dtype=np.float32)
+    bendy.place(place_pt)
+    require(bendy.me.held_mark is None, 'held_mark not cleared after bridge place()')
+    placed = bendy.entities[cube.mark]
+    require(
+        abs(float(placed.pos[2]) - bz) < 36.0,
+        f'placed cube z={placed.pos[2]:.1f} drifted from bridge z={bz:.1f}',
+    )
+    return (
+        f'bridge place ok (cube={cube.mark} '
+        f'at y={placed.pos[1]:.0f}, z={placed.pos[2]:.0f})'
+    )
+
+
+def _run_g6_funnels_and_ego(ctx: SmokeContext) -> str:
+    """Verify funnels, polarity flip, portal clone, in_funnel/NOT_GROUND, ego+.p2sav."""
+    map_name = ctx.config.g6_funnel_map
+    if not ctx.is_map_available(map_name):
+        raise SkipGate(f'G6 funnel map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy(max_rollbacks=5)
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    tbeam = bendy.entities.by_name('tbeam23-tbeam')
+    btn24 = bendy.entities.by_name('button24-button')
+    require(tbeam is not None, 'tbeam23-tbeam not found')
+    require(btn24 is not None, 'button24-button not found')
+    require(
+        tbeam.state.get('active') is True and tbeam.state.get('reversed') is False,
+        f'unexpected initial tbeam state: {tbeam.state}',
+    )
+    f0 = next(
+        (f for f in bendy.funnels if f.emitter_mark == tbeam.mark and f.segment == 0),
+        None,
+    )
+    require(f0 is not None, f'no primary funnel for tbeam23: {bendy.funnels}')
+    require(
+        f0.source == 'emitter' and not f0.reversed and f0.speed > 0.0,
+        f'unexpected primary funnel: {f0}',
+    )
+    require(
+        f0.length > 200.0 and float(f0.flow_dir[2]) > 0.9,
+        f'unexpected primary funnel geometry: len={f0.length:.1f}, flow={f0.flow_dir}',
+    )
+
+    _g5_goto(bendy, [704.0, 960.0, 128.0], '1447706644 down-stairs')
+    _step_onto_floor_button(bendy, btn24)
+    bendy.wait(20)
+    require(
+        bendy.entities[btn24.mark].state.get('pressed') is True,
+        f'button24 not pressed: {bendy.entities[btn24.mark].state}',
+    )
+    require(
+        bendy.entities[tbeam.mark].state.get('reversed') is True
+        and float(bendy.entities[tbeam.mark].state.get('speed', 0.0)) < 0.0,
+        f'tbeam did not reverse on button24: {bendy.entities[tbeam.mark].state}',
+    )
+    f_rev = next(
+        (f for f in bendy.funnels if f.emitter_mark == tbeam.mark and f.segment == 0),
+        None,
+    )
+    require(
+        f_rev is not None and f_rev.reversed and float(f_rev.flow_dir[2]) < -0.9,
+        f'funnel segment did not reflect polarity flip: {f_rev}',
+    )
+
+    _g5_goto(bendy, [704.0, 800.0, 128.0], '1447706644 step-off-btn24')
+    bendy.wait(25)
+    require(
+        bendy.entities[tbeam.mark].state.get('reversed') is False,
+        f'tbeam did not un-reverse: {bendy.entities[tbeam.mark].state}',
+    )
+
+    bendy.shoot('blue', [448.0, 704.0, 640.0])
+    bendy.shoot('orange', [1024.0, 576.0, 192.0])
+    bendy.wait(15)
+    require(bendy.portals.blue.linked, 'funnel portals did not link')
+    f_portal = next(
+        (
+            f
+            for f in bendy.funnels
+            if f.segment >= 1 and f.source == 'orange' and f.length > 100.0
+        ),
+        None,
+    )
+    require(
+        f_portal is not None,
+        f'no orange portal-projected funnel segment: {bendy.funnels}',
+    )
+
+    _g5_goto(bendy, [448.0, 792.0, 128.0], '1447706644 funnel-entry')
+    for _ in range(3):
+        if bendy.me.in_funnel and float(bendy.me.pos[2]) > 142.0:
+            break
+        bendy.look_at([448.0, 704.0, float(bendy.me.eye_pos[2])])
+        try:
+            bendy.move('forward', 25, jump=True)
+        except ActionError:
+            pass
+        bendy.wait(10)
+    require(
+        bendy.me.in_funnel and float(bendy.me.pos[2]) > 142.0,
+        f'player not lifted in funnel '
+        f'(in_funnel={bendy.me.in_funnel}, me.pos={bendy.me.pos})',
+    )
+
+    got_not_ground = False
+    try:
+        bendy.goto([704.0, 800.0, 128.0])
+    except ActionError as exc:
+        require(
+            exc.code == 'NOT_GROUND',
+            f'expected NOT_GROUND in funnel goto, got {exc.code}: {exc.detail}',
+        )
+        got_not_ground = True
+    require(got_not_ground, 'goto() while in_funnel did not fail fast with NOT_GROUND')
+
+    z0 = float(bendy.me.pos[2])
+    bendy.wait(30)
+    z1 = float(bendy.me.pos[2])
+    require(
+        z1 > z0 + 30.0, f'funnel wait(30) did not lift player: z {z0:.1f}->{z1:.1f}'
+    )
+
+    bendy.look(yaw=0.0, pitch=0.0)
+    bendy.move('forward', 35)
+    require(
+        float(bendy.me.pos[0]) > 495.0,
+        f'funnel move exit failed: me.pos={bendy.me.pos}',
+    )
+
+    bendy.start_episode(map_name, obs_mode='egocentric', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    require(
+        all(f.seen for f in bendy.funnels),
+        'egocentric mode leaked unseen funnel',
+    )
+    _g5_goto(bendy, [704.0, 960.0, 128.0], '1447706644 ego-down-stairs')
+    bendy.look_at([448.0, 704.0, 256.0])
+    require(
+        bool(bendy.funnels) and all(f.seen for f in bendy.funnels),
+        f'funnel not seen in egocentric mode: {bendy.funnels}',
+    )
+    bendy.look(yaw=_norm_deg(bendy.me.yaw + 180.0), pitch=0.0)
+    require(
+        not any(f.visible for f in bendy.funnels)
+        and all(f.seen for f in bendy.funnels),
+        f'funnel still visible or unseen after 180 deg turn: {bendy.funnels}',
+    )
+    saved_funnels = {(f.emitter_mark, f.segment) for f in bendy.funnels if f.seen}
+    load_ms = _verify_p2sav_roundtrip(
+        ctx,
+        bendy,
+        'g6_ego_funnel',
+        expect_portals=False,
+        expect_held=False,
+    )
+    restored_funnels = {(f.emitter_mark, f.segment) for f in bendy.funnels if f.seen}
+    require(
+        not any(f.visible for f in bendy.funnels)
+        and all(f.seen for f in bendy.funnels)
+        and saved_funnels <= restored_funnels,
+        f'seen_funnels lost across .p2sav: {saved_funnels} -> {restored_funnels}',
+    )
+    return (
+        f'funnels ok (rev flip, portal={f_portal.source}, '
+        f'in_funnel+NOT_GROUND dz={z1 - z0:.0f}u, ego+.p2sav {load_ms:.0f}ms)'
+    )
+
+
+def run_gate_g6(ctx: SmokeContext) -> str:
+    """Run G6 continuous-field verification: bridges, funnels, provenance, ego."""
+    parts: list[str] = []
+    skipped: list[str] = []
+
+    for fn in (
+        _run_g6_bridges_portal_and_ego,
+        _run_g6_bridge_place,
+        _run_g6_funnels_and_ego,
+    ):
+        try:
+            parts.append(fn(ctx))
+        except SkipGate as exc:
+            skipped.append(str(exc))
+
+    if not parts and skipped:
+        raise SkipGate('; '.join(skipped))
+    if skipped:
+        parts.extend(f'SKIP({s})' for s in skipped)
+    return '; '.join(parts)
+
+
 GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g1': run_gate_g1,
     'g2': run_gate_g2,
     'g3': run_gate_g3,
     'g4': run_gate_g4,
     'g5': run_gate_g5,
+    'g6': run_gate_g6,
 }
 
 
@@ -1283,7 +1662,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--gate',
-        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'all'),
+        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'all'),
         default='all',
         help='which verification gate to run (default: all)',
     )
@@ -1351,7 +1730,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_gate_names(gate_arg: str) -> list[str]:
     """Expand --gate into an ordered list of gate identifiers."""
     if gate_arg == 'all':
-        return ['g1', 'g2', 'g3', 'g4', 'g5']
+        return ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']
     return [gate_arg]
 
 
