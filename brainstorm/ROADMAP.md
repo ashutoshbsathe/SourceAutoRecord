@@ -18,6 +18,28 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-13) — TESTCHAMBER (`bendy`) PHASE 2 SHIPPED & VERIFIED IN-GAME (8/8 GATES PASS)
+
+Full stock PeTI + BEEmod puzzle-element coverage from **[testchamber_phase2_elements_design.md](testchamber_phase2_elements_design.md)** + **[gate0_phase2_recon.md](gate0_phase2_recon.md)** is shipped across Gate 0 + CL1–CL4 on branch `yeeh` (preserving the locked **8 typed `MacroRequest` primitives**, zero hardcoded offsets, and full `obs_mode=egocentric` + `.p2sav` hygiene) and **verified end-to-end in live Portal 2**:
+
+- **Gate 0 (`6cf27a83`):** Live in-game recon (`G0.1`–`G0.6`) across canonical Workshop + story maps locking every field name and branch verdict, plus 2 `EntitySnapshotter` fixes (1-byte SendTable bool bleed, lazy multi-map schema rebuild).
+- **CL1 (`74760d3d`) — Foundation & Enriched `Raycast` + G5:** `SurfaceKind` 0..9 + `RaycastRequest.ignore_transparent` (`SURFACE_BRIDGE`, `SURFACE_PORTAL_GEL`, active fizzler OBB intersection, grating `CONTENTS_PLAYERCLIP` guard), `prop_testchamber_door.m_bIsOpen` + `airlock_door` suppression, 3 floor button variants (`cube`/`ball`/`under_floor`) + `prop_monster_box`, cube-only `MarkTable` birth suppression, split fizzler dedup + unioned AABB/visibility, dogleg PeTI airlock entry fix, and live **G5**.
+- **CL2 (`0ada9598`) — Continuous Fields & Momentum Fixes + G6:** Unified `FieldSource` provenance across `BeamInfo`/`FunnelInfo`/`BridgeInfo`, `GameState.{funnels, bridges, in_funnel}`, `SeenState.{seen_funnels, seen_bridges}`, analytic `CameraFrustum` replacing stale pre-load `PointToScreen`, laser `prop_laser_relay`/`projected_wall_entity` skips, `NavSkeleton` assert->guard, momentum & funnel motor fixes (`NOT_GROUND`, airborne/launch no-zero/no-settle, high-speed reach, `HandleUse` airborne settle), and live **G6**.
+- **CL3 (`957521e0`) — Faith Plates, Turrets & Movers + G7:** `trigger_catapult` noise filter + resolved `launch_target_pos` (incl. unnamed Hammer plates), `npc_portal_turret_floor` curated status + physical `up_z < 0.5` tipped check, strict PeTI+BEEmod `func_movelinear` leaf allowlist + `m_hMoveParent` parent-chain world bounds, moving-goal `standSupportKey` + moving-support `PlaceHeldProp`, and live **G7**.
+- **CL4 (`3bc27058`) — Gels, Proprioception & `MoveStop` Reflex + G8:** `info_paint_sprayer` dedup + `@pre_paint_sprayer` suppression, `prop_weighted_cube.m_nCurrentPaintedType`, `Offsets::GetPaintPower` + `m_cachedPaintPowerChoiceResults` `GameState.{paint_power, on_ground}`, `MoveCmd.stop_on` (`MoveStop` reflex: `airborne`/`edge_jump`/`landed` with player-hull `groundTr`/`probeTr` + `MASK_WATER` lip probe), `SKILL.md` updates, and live **G8**.
+- **Verification (2026-12-13):** `make proto && ./install.sh` clean (**0 warnings** in `src/Features/Harness/`), `ruff check` & `ruff format --check` clean (13 files), offline `pytest -v py/tests` **41/41 passed**, live Portal 2 **`py/testchamber/smoke.py --gate all` 8/8 gates PASS (0 skipped)**:
+  - **G1 (25.1s):** `PhysicsConstants` (`tickrate=60`), `M` (`center_err=0.00u`, `normal_err=0.000`), FOV raycast, frame-sync, `OBS_EGOCENTRIC` (`6->6/9`).
+  - **G2 (36.1s):** all 8 typed commands + `ActionError` fail-fast.
+  - **G3 (29.3s):** 2× `.p2sav` round-trip (`max 1093ms`), `held_mark=10` + portals restored, Valve `SAVE/` clean.
+  - **G4 (29.2s):** dual-role laser solve (`btn=3`, `recv=8`, `lat=0.0u`, `yaw=0.0`) + Azorae `M @ p` (`0.00u` err).
+  - **G5 (69.1s):** `fiz21` dedup (`z=386u`, `fizzler@183u->noportal@1149u`), `chdr37` open `False->True` + ego `.p2sav` (`1032ms`), `glass@80u->portalable@467u`, `grating@773u->noportal@850u`, `goo@544u`.
+  - **G6 (92.5s):** light bridge raycast/portal clone/walk/place + ego `.p2sav` (`979ms`), excursion funnel polarity flip + portal clone + `in_funnel`/`NOT_GROUND` + ego `.p2sav` (`1125ms`).
+  - **G7 (106.3s):** `fp17` launch (`914 u/s`), `pl89` parent-chained piston (`384u`), `bt15` cube button, `raillift59` ride/place + ego `.p2sav` (`1069ms`), `above_01` unnamed plates + `under_btn`, turret grab+tip (`alive=False`), `ball_btn=True`.
+  - **G8 (61.9s):** `1522174181` sprayers 6→3 + painted cube (`speed`) + `paint_power='speed'` + blue-gel `bounce_jump` (`12t`) + ego `.p2sav` (`1072ms`), `1437124440` PeTI 27.9° stairs grounded (`z=134`) vs retracted sheer-ledge `edge_jump` (`10t->land=32t`), `sp_a3_end` white gel (`portal_gel@140u` → blue active).
+- **NEXT:** Live VLM eval runs across Phase-2 PeTI elements (funnels, bridges, faith plates, turrets, movers, gels, `obs_mode=egocentric`) + tiered Workshop benchmark suite and batch eval runner.
+
+---
+
 ## Top of mind (2026-11-29) — TESTCHAMBER (`bendy`) CL1–CL8 SHIPPED & VERIFIED IN-GAME (4/4 GATES PASS)
 
 **The 29-CL `PointExpr` protobuf AST (`verb_grammar_genie_design.md`) is retired.** Replaced by
