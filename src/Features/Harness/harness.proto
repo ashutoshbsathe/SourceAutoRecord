@@ -139,11 +139,19 @@ message GoToCmd {
   bool reaim_on_stop = 2;
 }
 
+enum MoveStop {
+  MOVE_STOP_NONE = 0;
+  MOVE_STOP_AIRBORNE = 1;
+  MOVE_STOP_EDGE_JUMP = 2;
+  MOVE_STOP_LANDED = 3;
+}
+
 message MoveCmd {
   MoveDir dir = 1;
   int32 ticks = 2;
   bool jump = 3;
   bool crouch = 4;
+  MoveStop stop_on = 5;
 }
 
 message LookCmd {
@@ -396,6 +404,13 @@ message BridgeInfo {
   repeated Vector3 corners = 6;
 }
 
+enum PaintPower {
+  PAINT_NONE = 0;
+  PAINT_BOUNCE = 1;
+  PAINT_SPEED = 2;
+  PAINT_PORTAL = 3;
+}
+
 message GameState {
   Vector3 position = 1;
   Vector3 velocity = 2;
@@ -415,6 +430,8 @@ message GameState {
   repeated FunnelInfo funnels = 16;
   repeated BridgeInfo bridges = 17;
   bool in_funnel = 18;
+  PaintPower paint_power = 19;
+  bool on_ground = 20;
 }
 
 // --- Action Messages ---

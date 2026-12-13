@@ -156,6 +156,7 @@ struct CuratedStatusField {
 const CuratedStatusField kCuratedStatusFields[] = {
     {"prop_weighted_cube", "m_nCubeType", HDEM_INT32},
     {"prop_weighted_cube", "m_bActivated", HDEM_BOOL},
+    {"prop_weighted_cube", "m_nCurrentPaintedType", HDEM_INT32},
     {"point_laser_target", "m_bPowered", HDEM_BOOL},
     {"trigger_catapult", "m_bDisabled", HDEM_BOOL},
     {"trigger_catapult", "m_flPlayerVelocity", HDEM_FLOAT},
@@ -183,6 +184,8 @@ const CuratedStatusField kCuratedStatusFields[] = {
     {"func_movelinear", "m_vecFinalDest", HDEM_VEC3},
     {"func_movelinear", "m_flSpeed", HDEM_FLOAT},
     {"func_movelinear", "m_movementType", HDEM_INT32},
+    {"info_paint_sprayer", "m_bActive", HDEM_BOOL},
+    {"info_paint_sprayer", "m_PaintPowerType", HDEM_INT32},
 };
 }  // namespace
 

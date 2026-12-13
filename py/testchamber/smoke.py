@@ -1,6 +1,6 @@
 """End-to-end live-game smoke suite for the TestChamber (bendy) harness.
 
-Exercises Gates G1-G7 against a live Portal 2 SAR Harness instance:
+Exercises Gates G1-G8 against a live Portal 2 SAR Harness instance:
   - g1: Handshake/PhysicsConstants, visible/seen, corners[4], OBBs, beams,
         portal matrix_to_linked M, camera-FOV-gated raycast, frame-sync,
         and OBS_GLOBAL vs OBS_EGOCENTRIC.
@@ -14,6 +14,9 @@ Exercises Gates G1-G7 against a live Portal 2 SAR Harness instance:
   - g6: Excursion funnels, hard light bridges, unified portal provenance,
         in_funnel NOT_GROUND guard, bridge walk/place/raycast, egocentric + .p2sav.
   - g7: Faith plates, turrets, moving platforms/pistons, floor button variants,
+        and egocentric + .p2sav round-trip.
+  - g8: Gels, paint sprayers, painted cubes, paint_power/on_ground proprioception,
+        MoveStop reflex (airborne/edge_jump/landed + stairs), white-gel portal,
         and egocentric + .p2sav round-trip.
 
 Usage:
@@ -62,6 +65,9 @@ DEFAULT_G7_MOVER_MAP = 'workshop/2020475078799287825/1686428355'
 DEFAULT_G7_HAMMER_MAP = 'workshop/40859876106313880/above_01'
 DEFAULT_G7_TURRET_MAP = 'workshop/595859641594197894/cubejump_practice_1'
 DEFAULT_G7_BALL_BTN_MAP = 'workshop/928173417862098216/1462057267'
+DEFAULT_G8_GEL_MAP = 'workshop/922549774202969884/1522174181'
+DEFAULT_G8_STAIRS_MAP = 'workshop/433820153439287144/1437124440'
+DEFAULT_G8_WHITE_GEL_MAP = 'sp_a3_end'
 
 _SCAFFOLD_FIZZLER_SUFFIXES = ('-fizz_invis', '-dn_fizz', '-lift_fizzler')
 
@@ -132,7 +138,7 @@ def _find_temp_sav_leftovers(save_dir: Path | None) -> list[str]:
 
 @dataclass
 class SmokeConfig:
-    """Configuration shared across Gate G1-G6 runners."""
+    """Configuration shared across Gate G1-G8 runners."""
 
     primary_map: str = DEFAULT_AZORAE_MAP
     dual_role_map: str = DEFAULT_DUAL_ROLE_MAP
@@ -2038,6 +2044,265 @@ def run_gate_g7(ctx: SmokeContext) -> str:
     return '; '.join(parts)
 
 
+def _run_g8_gels_proprioception_and_ego(ctx: SmokeContext) -> str:
+    """Verify sprayer dedup, painted cube, gel proprioception, MoveStop, and ego."""
+    map_name = DEFAULT_G8_GEL_MAP
+    if ctx.config.check_local_maps and not map_is_installed(map_name):
+        raise SkipGate(f'G8 gel map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    sprayers = bendy.entities.where('info_paint_sprayer')
+    require(
+        len(sprayers) == 3,
+        f'expected 3 deduped info_paint_sprayer marks, got {len(sprayers)}: '
+        f'{[s.name for s in sprayers]}',
+    )
+    require(
+        all(s.name != '@pre_paint_sprayer' for s in sprayers),
+        f'scaffolding @pre_paint_sprayer not suppressed: {[s.name for s in sprayers]}',
+    )
+    pd15 = bendy.entities.by_name('pd15-sprayer')
+    pd23 = bendy.entities.by_name('pd23-sprayer')
+    pd41 = bendy.entities.by_name('pd41-sprayer')
+    require(
+        pd15 is not None
+        and pd15.state == {'active': True, 'paint_type': 'bounce'}
+        and pd23 is not None
+        and pd23.state == {'active': False, 'paint_type': 'speed'}
+        and pd41 is not None
+        and pd41.state == {'active': False, 'paint_type': 'speed'},
+        f'unexpected sprayer states: {[(s.name, s.state) for s in sprayers]}',
+    )
+    assert pd23 is not None
+
+    _exec_setup(ctx, bendy, 'ent_fire pd23-sprayer Start', wait_ticks=150)
+    require(
+        bendy.entities[pd23.mark].state.get('active') is True,
+        f'pd23-sprayer did not activate: {bendy.entities[pd23.mark].state}',
+    )
+
+    _exec_setup(ctx, bendy, 'setpos_exact 192 704 132', wait_ticks=10)
+    require(
+        bendy.me.on_ground and bendy.me.paint_power == 'speed',
+        f'expected grounded speed gel at (192,704,128), got '
+        f'on_ground={bendy.me.on_ground} paint_power={bendy.me.paint_power!r}',
+    )
+
+    _exec_setup(ctx, bendy, 'setpos_exact 144 704 132', wait_ticks=5)
+    bendy.look_at([192.0, 704.0, 128.0])
+    _exec_setup(ctx, bendy, 'ent_create_portal_weighted_cube', wait_ticks=90)
+    painted = bendy.entities.where('prop_weighted_cube', paint_type='speed')
+    require(
+        bool(painted),
+        f'no orange-painted cube under pd23-sprayer: '
+        f'{[(c.mark, c.state) for c in bendy.entities.where("prop_weighted_cube")]}',
+    )
+
+    _exec_setup(ctx, bendy, 'setpos_exact 1728 192 132', wait_ticks=15)
+    bendy.look(yaw=180.0, pitch=0.0)
+    res_b = bendy.move('forward', 120, stop_on='edge_jump')
+    require(
+        res_b.ticks_elapsed < 120
+        and not bendy.me.on_ground
+        and float(bendy.me.vel[2]) > 150.0,
+        f'blue gel edge_jump did not exit mid-flight: '
+        f'ticks={res_b.ticks_elapsed} on_ground={bendy.me.on_ground} '
+        f'vel={bendy.me.vel} detail={res_b.detail!r}',
+    )
+    res_bl = bendy.move('forward', 150, stop_on='landed')
+    require(
+        res_bl.ticks_elapsed < 150 and bendy.me.on_ground,
+        f'blue gel landed did not ground: ticks={res_bl.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground} detail={res_bl.detail!r}',
+    )
+
+    res_air = bendy.move('forward', 30, jump=True, stop_on='airborne')
+    require(
+        res_air.ticks_elapsed < 15 and not bendy.me.on_ground,
+        f'stop_on=airborne failed: ticks={res_air.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground}',
+    )
+    res_al = bendy.move('forward', 60, stop_on='landed')
+    require(
+        res_al.ticks_elapsed < 60 and bendy.me.on_ground,
+        f'stop_on=landed after jump failed: ticks={res_al.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground}',
+    )
+
+    bendy.start_episode(map_name, obs_mode='egocentric', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    require(
+        all(e.seen for e in bendy.entities),
+        'egocentric mode leaked unseen entities on 1522174181',
+    )
+    _exec_setup(ctx, bendy, 'setpos_exact 1408 192 132', wait_ticks=40)
+    bendy.look_at([1600.0, 192.0, 568.0])
+    ego_pd15 = bendy.entities.by_name('pd15-sprayer')
+    require(
+        ego_pd15 is not None and ego_pd15.visible and ego_pd15.seen,
+        f'pd15-sprayer not visible/seen in ego mode: {ego_pd15}',
+    )
+    assert ego_pd15 is not None
+    bendy.look(yaw=180.0, pitch=45.0)
+    bendy.wait(5)
+    ego_pd15_away = bendy.entities[ego_pd15.mark]
+    require(
+        not ego_pd15_away.visible and ego_pd15_away.seen,
+        f'pd15-sprayer stayed visible after 180 turn: {ego_pd15_away}',
+    )
+    load_ms = _verify_p2sav_roundtrip(
+        ctx, bendy, 'g8_ego_gel', expect_portals=False, expect_held=False
+    )
+    ego_pd15_rt = bendy.entities.get(ego_pd15.mark)
+    require(
+        ego_pd15_rt is not None
+        and not ego_pd15_rt.visible
+        and ego_pd15_rt.seen
+        and all(e.seen for e in bendy.entities),
+        f'egocentric .p2sav lost seen sprayer or leaked unseen: {ego_pd15_rt}',
+    )
+    return (
+        f'gels ok (sprayers=3, cube=speed, paint=speed, '
+        f'bounce_jump={res_b.ticks_elapsed}t, ego+.p2sav {load_ms:.0f}ms)'
+    )
+
+
+def _run_g8_stairs_and_ledge(ctx: SmokeContext) -> str:
+    """Verify edge_jump stays grounded on PeTI 27.9 deg stairs and fires on lip."""
+    map_name = DEFAULT_G8_STAIRS_MAP
+    if ctx.config.check_local_maps and not map_is_installed(map_name):
+        raise SkipGate(f'G8 stairs map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    _exec_setup(ctx, bendy, 'setpos_exact 1180 2240 260', wait_ticks=15)
+    bendy.look(yaw=180.0, pitch=0.0)
+    res_stairs = bendy.move('forward', 55, stop_on='edge_jump')
+    z_stairs = float(bendy.me.pos[2])
+    require(
+        bendy.me.on_ground and float(bendy.me.pos[0]) < 1040.0 and z_stairs < 240.0,
+        f'false edge_jump on PeTI stairs: ticks={res_stairs.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground} pos={bendy.me.pos} '
+        f'detail={res_stairs.detail!r}',
+    )
+
+    _exec_setup(
+        ctx,
+        bendy,
+        'ent_fire stairs67-ramp_down_relay Trigger; setpos_exact 1216 2240 260',
+        wait_ticks=90,
+    )
+    bendy.look(yaw=180.0, pitch=0.0)
+    res_edge = bendy.move('forward', 60, stop_on='edge_jump')
+    require(
+        res_edge.ticks_elapsed < 60
+        and not bendy.me.on_ground
+        and float(bendy.me.vel[2]) > 100.0
+        and 'edge_jump' in res_edge.detail,
+        f'sheer ledge edge_jump failed: ticks={res_edge.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground} vel={bendy.me.vel} '
+        f'detail={res_edge.detail!r}',
+    )
+    res_land = bendy.move('forward', 120, stop_on='landed')
+    require(
+        res_land.ticks_elapsed < 120
+        and bendy.me.on_ground
+        and float(bendy.me.pos[2]) < 160.0,
+        f'sheer ledge landed failed: ticks={res_land.ticks_elapsed} '
+        f'on_ground={bendy.me.on_ground} pos={bendy.me.pos}',
+    )
+    return (
+        f'stairs_grounded(z={z_stairs:.0f}), '
+        f'ledge_edge_jump({res_edge.ticks_elapsed}t->land={res_land.ticks_elapsed}t)'
+    )
+
+
+def _run_g8_white_gel_portal(ctx: SmokeContext) -> str:
+    """Verify Raycast portal_gel classification and shoot() on painted black wall."""
+    bendy = ctx.make_bendy()
+    bendy.start_episode(
+        DEFAULT_G8_WHITE_GEL_MAP,
+        obs_mode='global',
+        auto_save_start=False,
+        skip_airlock=False,
+    )
+    _exec_setup(
+        ctx,
+        bendy,
+        'give_portalgun; upgrade_portalgun; noclip; '
+        'setpos_exact -872 188 -1064; '
+        'ent_fire paint_duct_2 AddOutput "blob_spread_angle 5"; '
+        'ent_fire paint_duct_2 AddOutput "max_blob_count 40"; '
+        'ent_fire paint_duct_2 Start',
+        wait_ticks=150,
+    )
+    try:
+        bendy.look_at([-872.0, 48.0, -1000.0])
+        base_yaw = bendy.me.yaw
+        base_pitch = bendy.me.pitch
+        gel_hit = None
+        last_hit = None
+        for dyaw, dpitch in (
+            (0.0, 0.0),
+            (0.0, -6.0),
+            (0.0, 6.0),
+            (-8.0, 0.0),
+            (8.0, 0.0),
+            (0.0, -12.0),
+            (0.0, 12.0),
+        ):
+            cand = bendy.raycast(base_yaw + dyaw, base_pitch + dpitch)
+            last_hit = cand
+            if (
+                cand.hit
+                and not cand.out_of_fov
+                and cand.portalable
+                and cand.surface == 'portal_gel'
+            ):
+                gel_hit = cand
+                break
+        require(
+            gel_hit is not None,
+            f'white-gel raycast sweep found no portal_gel (last={last_hit})',
+        )
+        assert gel_hit is not None
+        bendy.shoot('blue', gel_hit.pos)
+        require(
+            bendy.portals.blue.active,
+            'shoot(blue) on white gel did not open portal',
+        )
+        return f'white_gel ok (portal_gel@{gel_hit.dist:.0f}u -> blue active)'
+    finally:
+        ctx.transport.execute_command('noclip')
+
+
+def run_gate_g8(ctx: SmokeContext) -> str:
+    """Run G8 gel, proprioception, MoveStop reflex, and white-gel portal checks."""
+    parts: list[str] = []
+    skipped: list[str] = []
+
+    for fn in (
+        _run_g8_gels_proprioception_and_ego,
+        _run_g8_stairs_and_ledge,
+        _run_g8_white_gel_portal,
+    ):
+        try:
+            parts.append(fn(ctx))
+        except SkipGate as exc:
+            skipped.append(str(exc))
+
+    if not parts and skipped:
+        raise SkipGate('; '.join(skipped))
+    if skipped:
+        parts.extend(f'SKIP({s})' for s in skipped)
+    return '; '.join(parts)
+
+
 GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g1': run_gate_g1,
     'g2': run_gate_g2,
@@ -2046,6 +2311,7 @@ GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g5': run_gate_g5,
     'g6': run_gate_g6,
     'g7': run_gate_g7,
+    'g8': run_gate_g8,
 }
 
 
@@ -2108,7 +2374,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--gate',
-        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'all'),
+        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'all'),
         default='all',
         help='which verification gate to run (default: all)',
     )
@@ -2176,7 +2442,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_gate_names(gate_arg: str) -> list[str]:
     """Expand --gate into an ordered list of gate identifiers."""
     if gate_arg == 'all':
-        return ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7']
+        return ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8']
     return [gate_arg]
 
 

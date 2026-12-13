@@ -66,6 +66,7 @@ static const std::unordered_map<std::string, Color> kClassColors = {
     {"prop_tractor_beam", {180, 255, 60}},        // funnel - lime
     {"prop_wall_projector", {0, 220, 255}},       // light bridge - cyan
     {"func_movelinear", {255, 165, 0}},           // moving platform - orange
+    {"info_paint_sprayer", {80, 200, 255}},       // gel sprayer - sky blue
 };
 
 // Whether this class is annotated/marked; MarkTable consults this too so the
@@ -128,9 +129,10 @@ static void ExpandBounds(Vector& bmin, Vector& bmax, const Vector& p) {
   bmax.z = std::max(bmax.z, p.z);
 }
 
-static CEntInfo* FindLowerSiblingFizzler(void* ent, const char* name,
-                                         int* outIdx = nullptr) {
-  if (!ent || !name || !*name || !server || !entityList) return nullptr;
+static CEntInfo* FindLowerSibling(void* ent, const char* className,
+                                  const char* name, int* outIdx = nullptr) {
+  if (!ent || !className || !name || !*name || !server || !entityList)
+    return nullptr;
   const CBaseHandle& h =
       static_cast<const IHandleEntity*>(ent)->GetRefEHandle();
   if (!h) return nullptr;
@@ -139,7 +141,7 @@ static CEntInfo* FindLowerSiblingFizzler(void* ent, const char* name,
     auto info = entityList->GetEntityInfoByIndex(j);
     if (!info || !info->m_pEntity) continue;
     const char* oc = server->GetEntityClassName(info->m_pEntity);
-    if (!oc || std::strcmp(oc, "trigger_portal_cleanser") != 0) continue;
+    if (!oc || std::strcmp(oc, className) != 0) continue;
     const char* on = server->GetEntityName(info->m_pEntity);
     if (on && !std::strcmp(on, name)) {
       if (outIdx) *outIdx = j;
@@ -226,8 +228,8 @@ int ResolveCanonicalFizzlerMark(void* ent) {
                                static_cast<uint16_t>(h.GetSerialNumber()));
   if (mark > 0) return mark;
   int lowerIdx = -1;
-  auto* info =
-      FindLowerSiblingFizzler(ent, server->GetEntityName(ent), &lowerIdx);
+  auto* info = FindLowerSibling(ent, "trigger_portal_cleanser",
+                                server->GetEntityName(ent), &lowerIdx);
   return info ? markTable.GetMark(lowerIdx,
                                   static_cast<uint16_t>(info->m_SerialNumber))
               : 0;
@@ -247,7 +249,14 @@ bool IsHarnessMarkedEntity(void* ent, const char* className) {
   if (!std::strcmp(className, "trigger_portal_cleanser")) {
     const char* name = server ? server->GetEntityName(ent) : nullptr;
     if (IsScaffoldingFizzler(name)) return false;
-    if (FindLowerSiblingFizzler(ent, name) != nullptr) return false;
+    if (FindLowerSibling(ent, "trigger_portal_cleanser", name) != nullptr)
+      return false;
+  }
+  if (!std::strcmp(className, "info_paint_sprayer")) {
+    const char* name = server ? server->GetEntityName(ent) : nullptr;
+    if (name && std::strstr(name, "pre_paint_sprayer")) return false;
+    if (FindLowerSibling(ent, "info_paint_sprayer", name) != nullptr)
+      return false;
   }
   if (!std::strcmp(className, "prop_tractor_beam")) {
     auto se = SE(ent);

@@ -719,6 +719,25 @@ static void PopulateEntityStateProto(
   }
 }
 
+static portal2_harness::PaintPower ReadActivePaintPower(ServerEnt* pl) {
+  if (!pl) return portal2_harness::PAINT_NONE;
+  const auto& cached =
+      server->GetPortalLocal(pl).m_cachedPaintPowerChoiceResults;
+  using _GetPaintPower =
+      const PaintPowerInfo_t&(__rescall*)(void* thisptr, unsigned paintId);
+  _GetPaintPower getPaint =
+      Offsets::GetPaintPower > 0
+          ? Memory::VMT<_GetPaintPower>(pl, Offsets::GetPaintPower)
+          : nullptr;
+  auto active = [&](PaintPowerType pt) {
+    return cached[pt].wasValid || (getPaint && getPaint(pl, pt).m_State == 1);
+  };
+  if (active(BOUNCE_POWER)) return portal2_harness::PAINT_BOUNCE;
+  if (active(SPEED_POWER)) return portal2_harness::PAINT_SPEED;
+  if (active(PORTAL_POWER)) return portal2_harness::PAINT_PORTAL;
+  return portal2_harness::PAINT_NONE;
+}
+
 bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   if (!IsMainThread() && g_mainThreadRecorded.load(std::memory_order_acquire)) {
     bool ok = false;
@@ -894,6 +913,8 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
                        static_cast<uint32_t>(Offsets::INVALID_EHANDLE_INDEX)) ||
                   pLocal.m_nTractorBeamCount > 0;
   response->set_in_funnel(inFunnel);
+  response->set_paint_power(ReadActivePaintPower(pl));
+  response->set_on_ground(static_cast<bool>(pl->ground_entity()));
 
   if (entityList) {
     struct BeamRec {

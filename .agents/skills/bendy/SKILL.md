@@ -16,11 +16,12 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 ## Live World State (Read-Only `np.float32`)
 
-- `bendy.me` -> `PlayerView(pos, eye_pos, vel, yaw, pitch, health, crouching, held_mark, in_funnel)`
+- `bendy.me` -> `PlayerView(pos, eye_pos, vel, yaw, pitch, health, crouching, held_mark, in_funnel, paint_power, on_ground)` (`paint_power` in `'bounce' | 'speed' | 'portal' | None`)
 - `bendy.entities` -> `[mark]`, `.first(cls=..., **state)`, `.where(cls=..., visible=..., seen=..., **state)`, `.by_name(name)`
   - `Entity(mark, cls, name, pos, angles, vel, obb_mins, obb_maxs, visible, seen, state)`
   - Decoded `.state` keys:
-    - `prop_weighted_cube`: `cube_type` (`standard` | `companion` | `reflective` | `sphere` | `antique`), `on_button`
+    - `prop_weighted_cube`: `cube_type` (`standard` | `companion` | `reflective` | `sphere` | `antique`), `on_button`, plus optional `paint_type` (`'bounce' | 'speed' | 'portal'`, present only when painted)
+    - `info_paint_sprayer`: `active`, `paint_type` (`'bounce' | 'speed' | 'portal' | 'cleanse'`)
     - `prop_monster_box`: `cube_type` (`frankenturret`), `on_button`, `is_box` (upright Frankenturrets hop when not on a button)
     - `prop_floor_button` / `prop_floor_cube_button` / `prop_floor_ball_button` / `prop_under_floor_button`: `pressed` (cube buttons reject spheres; ball buttons require spheres)
     - `prop_button` (pedestal): `pressed`
@@ -44,7 +45,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 ## Imperative API
 
-- **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)` (pass `target.pos` directly — e.g. `bendy.goto(cube.pos)` — do not add manual standoff, since the 32u nav lattice already stops beside solids and extra offset can push you past the `96u` grab range), `move(dir, ticks, *, jump=False, crouch=False)` (`dir` in `'forward'|'back'|'left'|'right'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
+- **Nav & Camera:** `goto(pos, *, reaim_on_stop=False)` (pass `target.pos` directly — e.g. `bendy.goto(cube.pos)` — do not add manual standoff, since the 32u nav lattice already stops beside solids and extra offset can push you past the `96u` grab range), `move(dir, ticks, *, jump=False, crouch=False, stop_on=None)` (`dir` in `'forward'|'back'|'left'|'right'`; `stop_on` in `None|'airborne'|'edge_jump'|'landed'`), `look(yaw, pitch=0.0, *, relative=False)`, `look_at(pos_or_obj)`, `wait(ticks)`
 - **Manipulation (reach `<= 96u`):** `use()`, `press(target)`, `grab(target)`, `place(pos, *, yaw=None)`, `orient(cube, yaw)`
 - **Portals:** `shoot(color, pos)` (`color` in `'blue'|'orange'`, works on any portalable surface including white gel), `traverse(color, *, jump=False, drop=None)`
 - **Sensing & Control:** `obs_ckpt(thing=None, *, frame=None, label='')`, `raycast(yaw, pitch, *, ignore_transparent=False)`, `save(tag)`, `load(tag)`, `step_raw(...)`, `give_up(reason='')`
@@ -69,6 +70,8 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Faith plates (`trigger_catapult`):** `goto(plate.pos)` halts immediately on launch preserving momentum — follow with `wait()` to coast to landing or `move()` for air steering.
 - **Turrets (`npc_portal_turret_floor`):** `place()` stands held turrets back upright — disable a grabbed turret by dropping via `use()` (while moving or looking down), `traverse(color, drop=turret)`, or `place(..., yaw=wall_yaw)` facing a wall. Held cubes shield turret fire.
 - **Moving platforms & pistons (`func_movelinear`):** ride with `wait()`; `goto()` and `place()` track moving supports natively.
+- **Gels & blobby white gel:** `Panel.uv()` is only a helper for rectangular white panels; `shoot(color, pos)` takes any 3D point. On irregular white-gel blobs, inspect RGB, call 0-tick `hit = bendy.raycast(yaw, pitch)` to confirm `hit.portalable` (`hit.surface == 'portal_gel'`), and call `bendy.shoot(color, hit.pos)`.
+- **Orange/Blue gel & ledge reflex:** run along orange gel and launch cleanly at a blue pad or ramp/ledge lip with `bendy.move('forward', 120, stop_on='edge_jump')` (returns mid-flight preserving momentum; follow with `wait()` or `move(..., stop_on='landed')`). Hold `crouch=True` on blue gel to suppress bounce.
 - **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Use `give_up()` only when genuinely unsolvable.
 
 ## 3-Line NumPy Spatial Recipes

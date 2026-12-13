@@ -43,6 +43,13 @@ _MOVE_DIR_MAP = {
     'right': harness_pb2.RIGHT,
 }
 
+_MOVE_STOP_MAP: dict[str | None, int] = {
+    None: harness_pb2.MOVE_STOP_NONE,
+    'airborne': harness_pb2.MOVE_STOP_AIRBORNE,
+    'edge_jump': harness_pb2.MOVE_STOP_EDGE_JUMP,
+    'landed': harness_pb2.MOVE_STOP_LANDED,
+}
+
 _PORTAL_COLOR_MAP = {
     'blue': harness_pb2.BLUE,
     'orange': harness_pb2.ORANGE,
@@ -168,6 +175,28 @@ def _move_dir(direction: str | int) -> int:
         ):
             return direction
     raise ValueError(f'invalid move dir {direction!r}')
+
+
+def _move_stop(stop_on: str | int | None) -> int:
+    """Normalize move stop_on mode string or enum to harness_pb2.MoveStop."""
+    if stop_on is None:
+        return harness_pb2.MOVE_STOP_NONE
+    if isinstance(stop_on, str):
+        key = stop_on.strip().lower()
+        if key in _MOVE_STOP_MAP:
+            return _MOVE_STOP_MAP[key]
+        raise ValueError(
+            f'invalid stop_on {stop_on!r}; expected None|airborne|edge_jump|landed'
+        )
+    if isinstance(stop_on, int) and not isinstance(stop_on, bool):
+        if stop_on in (
+            harness_pb2.MOVE_STOP_NONE,
+            harness_pb2.MOVE_STOP_AIRBORNE,
+            harness_pb2.MOVE_STOP_EDGE_JUMP,
+            harness_pb2.MOVE_STOP_LANDED,
+        ):
+            return stop_on
+    raise ValueError(f'invalid stop_on {stop_on!r}')
 
 
 def _obs_mode(mode: str | int) -> int:
@@ -707,13 +736,19 @@ class Bendy:
         *,
         jump: bool = False,
         crouch: bool = False,
+        stop_on: str | int | None = None,
     ) -> harness_pb2.MacroResult:
-        """Hold a movement direction for a fixed number of ticks."""
+        """Hold a movement direction for a fixed number of ticks or until stop_on."""
         dir_val = _move_dir(dir)
+        stop_val = _move_stop(stop_on)
         n_ticks = int(ticks)
         req = harness_pb2.MacroRequest(
             move=harness_pb2.MoveCmd(
-                dir=dir_val, ticks=n_ticks, jump=bool(jump), crouch=bool(crouch)
+                dir=dir_val,
+                ticks=n_ticks,
+                jump=bool(jump),
+                crouch=bool(crouch),
+                stop_on=stop_val,
             )
         )
         flags = ''
@@ -721,6 +756,8 @@ class Bendy:
             flags += ', jump=True'
         if crouch:
             flags += ', crouch=True'
+        if stop_on is not None:
+            flags += f', stop_on={stop_on!r}'
         return self._run_macro('move', f'{dir!r}, {n_ticks}{flags}', req)
 
     def look(
@@ -1118,11 +1155,17 @@ class Bendy:
         """Build a compact scene summary for obs_ckpt(None) and episode init."""
         snap = self.world
         me = snap.me
-        funnel_s = ' in_funnel=True' if me.in_funnel else ''
+        extra = ''
+        if me.in_funnel:
+            extra += ' in_funnel=True'
+        if me.paint_power is not None:
+            extra += f' paint={me.paint_power}'
+        if not me.on_ground:
+            extra += ' on_ground=False'
         lines = [
             f'tick={snap.tick} pos={_fmt_vec(me.pos)} eye={_fmt_vec(me.eye_pos)} '
             f'yaw={me.yaw:.1f} pitch={me.pitch:.1f} health={me.health} '
-            f'held={me.held_mark}{funnel_s}',
+            f'held={me.held_mark}{extra}',
         ]
         if snap.entities:
             lines.append('entities:')

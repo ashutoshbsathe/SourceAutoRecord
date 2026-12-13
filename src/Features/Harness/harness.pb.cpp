@@ -440,7 +440,8 @@ inline constexpr MoveCmd::Impl_::Impl_(
         dir_{static_cast< ::portal2_harness::MoveDir >(0)},
         ticks_{0},
         jump_{false},
-        crouch_{false} {}
+        crouch_{false},
+        stop_on_{static_cast< ::portal2_harness::MoveStop >(0)} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR MoveCmd::MoveCmd(::_pbi::ConstantInitialized)
@@ -1323,7 +1324,9 @@ inline constexpr GameState::Impl_::Impl_(
         held_mark_{0},
         is_crouching_{false},
         chamber_complete_{false},
-        in_funnel_{false} {}
+        in_funnel_{false},
+        on_ground_{false},
+        paint_power_{static_cast< ::portal2_harness::PaintPower >(0)} {}
 
 template <typename>
 PROTOBUF_CONSTEXPR GameState::GameState(::_pbi::ConstantInitialized)
@@ -1502,7 +1505,7 @@ PROTOBUF_ATTRIBUTE_NO_DESTROY PROTOBUF_CONSTINIT
     PROTOBUF_ATTRIBUTE_INIT_PRIORITY1 EnvironmentMessageDefaultTypeInternal _EnvironmentMessage_default_instance_;
 }  // namespace portal2_harness
 static const ::_pb::EnumDescriptor* PROTOBUF_NONNULL
-    file_level_enum_descriptors_harness_2eproto[6];
+    file_level_enum_descriptors_harness_2eproto[8];
 static constexpr const ::_pb::ServiceDescriptor *PROTOBUF_NONNULL *PROTOBUF_NULLABLE
     file_level_service_descriptors_harness_2eproto = nullptr;
 const ::uint32_t
@@ -1572,15 +1575,17 @@ const ::uint32_t
         1,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_._has_bits_),
-        7, // hasbit index offset
+        8, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_.dir_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_.ticks_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_.jump_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_.crouch_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::MoveCmd, _impl_.stop_on_),
         0,
         1,
         2,
         3,
+        4,
         0x004, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::LookCmd, _impl_._oneof_case_[0]),
         ::_pbi::kInvalidFieldOffsetTag,
@@ -1935,7 +1940,7 @@ const ::uint32_t
         ~0u,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_._has_bits_),
-        21, // hasbit index offset
+        23, // hasbit index offset
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.position_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.velocity_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.camera_),
@@ -1954,6 +1959,8 @@ const ::uint32_t
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.funnels_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.bridges_),
         PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.in_funnel_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.paint_power_),
+        PROTOBUF_FIELD_OFFSET(::portal2_harness::GameState, _impl_.on_ground_),
         0,
         1,
         2,
@@ -1972,6 +1979,8 @@ const ::uint32_t
         ~0u,
         ~0u,
         13,
+        15,
+        14,
         0x081, // bitmap
         PROTOBUF_FIELD_OFFSET(::portal2_harness::ActionRequest, _impl_._has_bits_),
         17, // hasbit index offset
@@ -2119,48 +2128,48 @@ static const ::_pbi::MigrationSchema
         {44, sizeof(::portal2_harness::MacroRequest)},
         {55, sizeof(::portal2_harness::GoToCmd)},
         {62, sizeof(::portal2_harness::MoveCmd)},
-        {73, sizeof(::portal2_harness::LookCmd)},
-        {78, sizeof(::portal2_harness::LookAngles)},
-        {87, sizeof(::portal2_harness::WaitCmd)},
-        {92, sizeof(::portal2_harness::UseCmd)},
-        {99, sizeof(::portal2_harness::PlaceCmd)},
-        {110, sizeof(::portal2_harness::ShootPortalCmd)},
-        {117, sizeof(::portal2_harness::TraverseCmd)},
-        {126, sizeof(::portal2_harness::MacroResult)},
-        {143, sizeof(::portal2_harness::ObserveRequest)},
-        {148, sizeof(::portal2_harness::RaycastRequest)},
-        {157, sizeof(::portal2_harness::RaycastResponse)},
-        {176, sizeof(::portal2_harness::MarkTableState_Entry)},
-        {189, sizeof(::portal2_harness::MarkTableState_NameEntry)},
-        {198, sizeof(::portal2_harness::MarkTableState_SuppressedEntry)},
-        {205, sizeof(::portal2_harness::MarkTableState)},
-        {218, sizeof(::portal2_harness::SeenState)},
-        {224, sizeof(::portal2_harness::HarnessSaveState)},
-        {245, sizeof(::portal2_harness::SaveRequest)},
-        {252, sizeof(::portal2_harness::SaveResponse)},
-        {261, sizeof(::portal2_harness::LoadRequest)},
-        {270, sizeof(::portal2_harness::LoadResponse)},
-        {279, sizeof(::portal2_harness::EntityField)},
-        {298, sizeof(::portal2_harness::EntityState)},
-        {329, sizeof(::portal2_harness::EntitySnapshot)},
-        {338, sizeof(::portal2_harness::SurfaceMark)},
-        {359, sizeof(::portal2_harness::PortalInfo)},
-        {372, sizeof(::portal2_harness::BeamInfo)},
-        {391, sizeof(::portal2_harness::FunnelInfo)},
-        {410, sizeof(::portal2_harness::BridgeInfo)},
-        {425, sizeof(::portal2_harness::GameState)},
-        {464, sizeof(::portal2_harness::ActionRequest)},
-        {495, sizeof(::portal2_harness::ActionResponse)},
-        {502, sizeof(::portal2_harness::CommandRequest)},
-        {507, sizeof(::portal2_harness::CommandResponse)},
-        {514, sizeof(::portal2_harness::ResetRequest)},
-        {523, sizeof(::portal2_harness::ResetResponse)},
-        {532, sizeof(::portal2_harness::HandshakeRequest)},
-        {539, sizeof(::portal2_harness::HandshakeResponse)},
-        {556, sizeof(::portal2_harness::RolloutHeader)},
-        {569, sizeof(::portal2_harness::RolloutStep)},
-        {578, sizeof(::portal2_harness::RenderDemoRequest)},
-        {587, sizeof(::portal2_harness::RenderDemoResponse)},
+        {75, sizeof(::portal2_harness::LookCmd)},
+        {80, sizeof(::portal2_harness::LookAngles)},
+        {89, sizeof(::portal2_harness::WaitCmd)},
+        {94, sizeof(::portal2_harness::UseCmd)},
+        {101, sizeof(::portal2_harness::PlaceCmd)},
+        {112, sizeof(::portal2_harness::ShootPortalCmd)},
+        {119, sizeof(::portal2_harness::TraverseCmd)},
+        {128, sizeof(::portal2_harness::MacroResult)},
+        {145, sizeof(::portal2_harness::ObserveRequest)},
+        {150, sizeof(::portal2_harness::RaycastRequest)},
+        {159, sizeof(::portal2_harness::RaycastResponse)},
+        {178, sizeof(::portal2_harness::MarkTableState_Entry)},
+        {191, sizeof(::portal2_harness::MarkTableState_NameEntry)},
+        {200, sizeof(::portal2_harness::MarkTableState_SuppressedEntry)},
+        {207, sizeof(::portal2_harness::MarkTableState)},
+        {220, sizeof(::portal2_harness::SeenState)},
+        {226, sizeof(::portal2_harness::HarnessSaveState)},
+        {247, sizeof(::portal2_harness::SaveRequest)},
+        {254, sizeof(::portal2_harness::SaveResponse)},
+        {263, sizeof(::portal2_harness::LoadRequest)},
+        {272, sizeof(::portal2_harness::LoadResponse)},
+        {281, sizeof(::portal2_harness::EntityField)},
+        {300, sizeof(::portal2_harness::EntityState)},
+        {331, sizeof(::portal2_harness::EntitySnapshot)},
+        {340, sizeof(::portal2_harness::SurfaceMark)},
+        {361, sizeof(::portal2_harness::PortalInfo)},
+        {374, sizeof(::portal2_harness::BeamInfo)},
+        {393, sizeof(::portal2_harness::FunnelInfo)},
+        {412, sizeof(::portal2_harness::BridgeInfo)},
+        {427, sizeof(::portal2_harness::GameState)},
+        {470, sizeof(::portal2_harness::ActionRequest)},
+        {501, sizeof(::portal2_harness::ActionResponse)},
+        {508, sizeof(::portal2_harness::CommandRequest)},
+        {513, sizeof(::portal2_harness::CommandResponse)},
+        {520, sizeof(::portal2_harness::ResetRequest)},
+        {529, sizeof(::portal2_harness::ResetResponse)},
+        {538, sizeof(::portal2_harness::HandshakeRequest)},
+        {545, sizeof(::portal2_harness::HandshakeResponse)},
+        {562, sizeof(::portal2_harness::RolloutHeader)},
+        {575, sizeof(::portal2_harness::RolloutStep)},
+        {584, sizeof(::portal2_harness::RenderDemoRequest)},
+        {593, sizeof(::portal2_harness::RenderDemoResponse)},
 };
 static const ::_pb::Message* PROTOBUF_NONNULL const file_default_instances[] = {
     &::portal2_harness::_Vector3_default_instance_._instance,
@@ -2239,213 +2248,220 @@ const char descriptor_table_protodef_harness_2eproto[] ABSL_ATTRIBUTE_SECTION_VA
     "se\030\010 \001(\0132\034.portal2_harness.TraverseCmdH\000"
     "B\005\n\003cmd\"J\n\007GoToCmd\022(\n\006target\030\001 \001(\0132\030.por"
     "tal2_harness.Vector3\022\025\n\rreaim_on_stop\030\002 "
-    "\001(\010\"]\n\007MoveCmd\022%\n\003dir\030\001 \001(\0162\030.portal2_ha"
-    "rness.MoveDir\022\r\n\005ticks\030\002 \001(\005\022\014\n\004jump\030\003 \001"
-    "(\010\022\016\n\006crouch\030\004 \001(\010\"k\n\007LookCmd\022)\n\005point\030\001"
-    " \001(\0132\030.portal2_harness.Vector3H\000\022-\n\006angl"
-    "es\030\002 \001(\0132\033.portal2_harness.LookAnglesH\000B"
-    "\006\n\004mode\":\n\nLookAngles\022\013\n\003yaw\030\001 \001(\002\022\r\n\005pi"
-    "tch\030\002 \001(\002\022\020\n\010relative\030\003 \001(\010\"\030\n\007WaitCmd\022\r"
-    "\n\005ticks\030\001 \001(\005\"2\n\006UseCmd\022\023\n\013target_mark\030\001"
-    " \001(\005\022\023\n\013expect_grab\030\002 \001(\010\"b\n\010PlaceCmd\022%\n"
-    "\003pos\030\001 \001(\0132\030.portal2_harness.Vector3\022\017\n\007"
-    "has_yaw\030\002 \001(\010\022\013\n\003yaw\030\003 \001(\002\022\021\n\tprop_mark\030"
-    "\004 \001(\005\"g\n\016ShootPortalCmd\022+\n\005color\030\001 \001(\0162\034"
-    ".portal2_harness.PortalColor\022(\n\006target\030\002"
-    " \001(\0132\030.portal2_harness.Vector3\"[\n\013Traver"
-    "seCmd\022+\n\005color\030\001 \001(\0162\034.portal2_harness.P"
-    "ortalColor\022\014\n\004jump\030\002 \001(\010\022\021\n\tdrop_mark\030\003 "
-    "\001(\005\"\303\001\n\013MacroResult\022\n\n\002ok\030\001 \001(\010\022)\n\004code\030"
-    "\002 \001(\0162\033.portal2_harness.ResultCode\022\016\n\006de"
-    "tail\030\003 \001(\t\0220\n\016resolved_point\030\004 \001(\0132\030.por"
-    "tal2_harness.Vector3\022\020\n\010residual\030\005 \001(\002\022\022"
-    "\n\nmoved_dist\030\006 \001(\002\022\025\n\rticks_elapsed\030\007 \001("
-    "\005\",\n\016ObserveRequest\022\032\n\022copy_pixels_to_sh"
-    "m\030\001 \001(\010\"H\n\016RaycastRequest\022\013\n\003yaw\030\001 \001(\002\022\r"
-    "\n\005pitch\030\002 \001(\002\022\032\n\022ignore_transparent\030\003 \001("
-    "\010\"\353\001\n\017RaycastResponse\022\013\n\003hit\030\001 \001(\010\022%\n\003po"
-    "s\030\002 \001(\0132\030.portal2_harness.Vector3\022(\n\006nor"
-    "mal\030\003 \001(\0132\030.portal2_harness.Vector3\022\014\n\004d"
-    "ist\030\004 \001(\002\022\022\n\nportalable\030\005 \001(\010\022\020\n\010hit_mar"
-    "k\030\006 \001(\005\022\022\n\nout_of_fov\030\007 \001(\010\0222\n\014surface_k"
-    "ind\030\010 \001(\0162\034.portal2_harness.SurfaceKind\""
-    "\240\004\n\016MarkTableState\022\021\n\tnext_mark\030\001 \001(\005\022\016\n"
-    "\006primed\030\002 \001(\010\0227\n\010assigned\030\003 \003(\0132%.portal"
-    "2_harness.MarkTableState.Entry\022=\n\nname_m"
-    "arks\030\004 \003(\0132).portal2_harness.MarkTableSt"
-    "ate.NameEntry\022C\n\nsuppressed\030\005 \003(\0132/.port"
-    "al2_harness.MarkTableState.SuppressedEnt"
-    "ry\032z\n\005Entry\022\022\n\nentity_key\030\001 \001(\r\022\014\n\004mark\030"
-    "\002 \001(\005\022\022\n\ntargetname\030\003 \001(\t\022\021\n\tclassname\030\004"
-    " \001(\t\022(\n\006origin\030\005 \001(\0132\030.portal2_harness.V"
-    "ector3\032a\n\tNameEntry\022\026\n\016canonical_name\030\001 "
-    "\001(\t\022\014\n\004mark\030\002 \001(\005\022.\n\014birth_origin\030\003 \001(\0132"
-    "\030.portal2_harness.Vector3\032O\n\017SuppressedE"
-    "ntry\022\022\n\nentity_key\030\001 \001(\r\022(\n\006origin\030\002 \001(\013"
-    "2\030.portal2_harness.Vector3\"\206\001\n\tSeenState"
-    "\022\031\n\021seen_entity_marks\030\001 \003(\005\022\026\n\016seen_pane"
-    "l_ids\030\002 \003(\005\022\032\n\022seen_beam_emitters\030\003 \003(\005\022"
-    "\024\n\014seen_funnels\030\004 \003(\005\022\024\n\014seen_bridges\030\005 "
-    "\003(\005\"\243\002\n\020HarnessSaveState\022\026\n\016format_versi"
-    "on\030\001 \001(\r\022\013\n\003tag\030\002 \001(\t\022\020\n\010map_name\030\003 \001(\t\022"
-    "\023\n\013server_tick\030\004 \001(\005\022\027\n\017created_unix_ms\030"
-    "\005 \001(\003\022\030\n\020source_sav_bytes\030\006 \001(\014\0223\n\nmark_"
-    "table\030\007 \001(\0132\037.portal2_harness.MarkTableS"
-    "tate\022.\n\nseen_state\030\010 \001(\0132\032.portal2_harne"
-    "ss.SeenState\022+\n\007summary\030\t \001(\0132\032.portal2_"
-    "harness.GameState\",\n\013SaveRequest\022\020\n\010save"
-    "_dir\030\001 \001(\t\022\013\n\003tag\030\002 \001(\t\"7\n\014SaveResponse\022"
-    "\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022\014\n\004path\030\003 \001(\t"
-    "\"H\n\013LoadRequest\022\020\n\010save_dir\030\001 \001(\t\022\013\n\003tag"
-    "\030\002 \001(\t\022\032\n\022copy_pixels_to_shm\030\003 \001(\010\"T\n\014Lo"
-    "adResponse\022\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022)\n"
-    "\005state\030\003 \001(\0132\032.portal2_harness.GameState"
-    "\"\272\001\n\013EntityField\022\014\n\004name\030\001 \001(\t\022\023\n\tfloat_"
-    "val\030\002 \001(\002H\000\022\021\n\007int_val\030\003 \001(\005H\000\022,\n\010vec3_v"
-    "al\030\004 \001(\0132\030.portal2_harness.Vector3H\000\022\022\n\010"
-    "bool_val\030\005 \001(\010H\000\022\024\n\nstring_val\030\006 \001(\tH\000\022\024"
-    "\n\nhandle_val\030\007 \001(\005H\000B\007\n\005value\"\251\003\n\013Entity"
-    "State\022\024\n\014entity_index\030\001 \001(\005\022\025\n\rserial_nu"
-    "mber\030\002 \001(\005\022\022\n\nclass_name\030\003 \001(\t\022\023\n\013target"
-    "_name\030\004 \001(\t\022*\n\010position\030\005 \001(\0132\030.portal2_"
-    "harness.Vector3\022(\n\006angles\030\006 \001(\0132\030.portal"
-    "2_harness.Vector3\022*\n\010velocity\030\007 \001(\0132\030.po"
-    "rtal2_harness.Vector3\022,\n\006fields\030\010 \003(\0132\034."
-    "portal2_harness.EntityField\022\017\n\007deleted\030\t"
-    " \001(\010\022\014\n\004mark\030\n \001(\005\022\017\n\007visible\030\013 \001(\010\022\014\n\004s"
-    "een\030\014 \001(\010\022*\n\010obb_mins\030\r \001(\0132\030.portal2_ha"
-    "rness.Vector3\022*\n\010obb_maxs\030\016 \001(\0132\030.portal"
-    "2_harness.Vector3\"h\n\016EntitySnapshot\022.\n\010e"
-    "ntities\030\001 \003(\0132\034.portal2_harness.EntitySt"
-    "ate\022\030\n\020is_full_snapshot\030\002 \001(\010\022\014\n\004tick\030\003 "
-    "\001(\005\"\245\002\n\013SurfaceMark\022\014\n\004mark\030\001 \001(\005\022.\n\014pla"
-    "ne_normal\030\002 \001(\0132\030.portal2_harness.Vector"
-    "3\022(\n\006center\030\003 \001(\0132\030.portal2_harness.Vect"
-    "or3\022&\n\004mins\030\004 \001(\0132\030.portal2_harness.Vect"
-    "or3\022&\n\004maxs\030\005 \001(\0132\030.portal2_harness.Vect"
-    "or3\022\024\n\014anchor_flags\030\006 \001(\005\022\017\n\007visible\030\007 \001"
-    "(\010\022\014\n\004seen\030\010 \001(\010\022)\n\007corners\030\t \003(\0132\030.port"
-    "al2_harness.Vector3\"\246\001\n\nPortalInfo\022\016\n\006ac"
-    "tive\030\001 \001(\010\022.\n\014mouth_center\030\002 \001(\0132\030.porta"
-    "l2_harness.Vector3\022.\n\014mouth_normal\030\003 \001(\013"
-    "2\030.portal2_harness.Vector3\022\016\n\006linked\030\004 \001"
-    "(\010\022\030\n\020matrix_to_linked\030\005 \003(\002\"\377\001\n\010BeamInf"
-    "o\022\024\n\014emitter_mark\030\001 \001(\005\022\017\n\007visible\030\002 \001(\010"
-    "\022\014\n\004seen\030\003 \001(\010\022(\n\006origin\030\004 \001(\0132\030.portal2"
-    "_harness.Vector3\022)\n\007forward\030\005 \001(\0132\030.port"
-    "al2_harness.Vector3\022*\n\010endpoint\030\006 \001(\0132\030."
-    "portal2_harness.Vector3\022\017\n\007segment\030\007 \001(\005"
-    "\022,\n\006source\030\010 \001(\0162\034.portal2_harness.Field"
-    "Source\"\345\001\n\nFunnelInfo\022\024\n\014emitter_mark\030\001 "
-    "\001(\005\022\017\n\007segment\030\002 \001(\005\022,\n\006source\030\003 \001(\0162\034.p"
-    "ortal2_harness.FieldSource\022\017\n\007visible\030\004 "
-    "\001(\010\022\014\n\004seen\030\005 \001(\010\022(\n\006origin\030\006 \001(\0132\030.port"
-    "al2_harness.Vector3\022*\n\010endpoint\030\007 \001(\0132\030."
-    "portal2_harness.Vector3\022\r\n\005speed\030\010 \001(\002\"\253"
-    "\001\n\nBridgeInfo\022\024\n\014emitter_mark\030\001 \001(\005\022\017\n\007s"
-    "egment\030\002 \001(\005\022,\n\006source\030\003 \001(\0162\034.portal2_h"
-    "arness.FieldSource\022\017\n\007visible\030\004 \001(\010\022\014\n\004s"
-    "een\030\005 \001(\010\022)\n\007corners\030\006 \003(\0132\030.portal2_har"
-    "ness.Vector3\"\250\005\n\tGameState\022*\n\010position\030\001"
-    " \001(\0132\030.portal2_harness.Vector3\022*\n\010veloci"
-    "ty\030\002 \001(\0132\030.portal2_harness.Vector3\022(\n\006ca"
-    "mera\030\003 \001(\0132\030.portal2_harness.Vector3\022\016\n\006"
-    "health\030\004 \001(\005\022\024\n\014is_crouching\030\005 \001(\010\022\023\n\013se"
-    "rver_tick\030\006 \001(\005\0228\n\017entity_snapshot\030\007 \001(\013"
-    "2\037.portal2_harness.EntitySnapshot\022\030\n\020cha"
-    "mber_complete\030\010 \001(\010\022\030\n\020exit_signal_mask\030"
-    "\t \001(\005\022\021\n\theld_mark\030\n \001(\005\0223\n\rsurface_mark"
-    "s\030\013 \003(\0132\034.portal2_harness.SurfaceMark\0220\n"
-    "\013blue_portal\030\014 \001(\0132\033.portal2_harness.Por"
-    "talInfo\0222\n\rorange_portal\030\r \001(\0132\033.portal2"
-    "_harness.PortalInfo\022)\n\007eye_pos\030\016 \001(\0132\030.p"
-    "ortal2_harness.Vector3\022(\n\005beams\030\017 \003(\0132\031."
-    "portal2_harness.BeamInfo\022,\n\007funnels\030\020 \003("
-    "\0132\033.portal2_harness.FunnelInfo\022,\n\007bridge"
-    "s\030\021 \003(\0132\033.portal2_harness.BridgeInfo\022\021\n\t"
-    "in_funnel\030\022 \001(\010\"\250\002\n\rActionRequest\022\021\n\tnum"
-    "_ticks\030\001 \001(\005\022\023\n\013key_forward\030\002 \001(\010\022\020\n\010key"
-    "_left\030\003 \001(\010\022\024\n\014key_backward\030\004 \001(\010\022\021\n\tkey"
-    "_right\030\005 \001(\010\022\017\n\007key_use\030\006 \001(\010\022\022\n\nkey_zoo"
-    "min\030\007 \001(\010\022\023\n\013key_zoomout\030\010 \001(\010\022\022\n\nkey_cr"
-    "ouch\030\t \001(\010\022\026\n\016portal_primary\030\n \001(\010\022\030\n\020po"
-    "rtal_secondary\030\013 \001(\010\022\020\n\010key_jump\030\014 \001(\010\022\020"
-    "\n\010mouse_dx\030\r \001(\002\022\020\n\010mouse_dy\030\016 \001(\002\"8\n\016Ac"
-    "tionResponse\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_m"
-    "essage\030\002 \001(\t\"!\n\016CommandRequest\022\017\n\007comman"
-    "d\030\001 \001(\t\"9\n\017CommandResponse\022\017\n\007success\030\001 "
-    "\001(\010\022\025\n\rerror_message\030\002 \001(\t\"h\n\014ResetReque"
-    "st\022\020\n\010map_name\030\001 \001(\t\022*\n\010obs_mode\030\002 \001(\0162\030"
-    ".portal2_harness.ObsMode\022\032\n\022copy_pixels_"
-    "to_shm\030\003 \001(\010\"j\n\rResetResponse\022\017\n\007success"
-    "\030\001 \001(\010\022\025\n\rerror_message\030\002 \001(\t\0221\n\rinitial"
-    "_state\030\003 \001(\0132\032.portal2_harness.GameState"
-    "\"=\n\020HandshakeRequest\022\026\n\016client_version\030\001"
-    " \001(\t\022\021\n\tclient_id\030\002 \001(\t\"\272\001\n\021HandshakeRes"
-    "ponse\022\024\n\014game_version\030\001 \001(\t\022\020\n\010map_name\030"
-    "\002 \001(\t\022\021\n\tshm_width\030\003 \001(\005\022\022\n\nshm_height\030\004"
-    " \001(\005\022\020\n\010shm_size\030\005 \001(\005\022\020\n\010shm_name\030\006 \001(\t"
-    "\0222\n\007physics\030\007 \001(\0132!.portal2_harness.Phys"
-    "icsConstants\"l\n\rRolloutHeader\022\020\n\010map_nam"
-    "e\030\001 \001(\t\022\021\n\tshm_width\030\002 \001(\005\022\022\n\nshm_height"
-    "\030\003 \001(\005\022\020\n\010tickrate\030\004 \001(\002\022\020\n\010shm_name\030\005 \001"
-    "(\t\"|\n\013RolloutStep\022)\n\005state\030\001 \001(\0132\032.porta"
-    "l2_harness.GameState\022.\n\006action\030\002 \001(\0132\036.p"
-    "ortal2_harness.ActionRequest\022\022\n\nimage_da"
-    "ta\030\003 \001(\014\"S\n\021RenderDemoRequest\022\021\n\tdemo_pa"
-    "th\030\001 \001(\t\022\023\n\013output_path\030\002 \001(\t\022\026\n\016capture"
-    "_pixels\030\003 \001(\010\"\204\001\n\022RenderDemoResponse\022\017\n\007"
-    "success\030\001 \001(\010\022\025\n\rerror_message\030\002 \001(\t\022\031\n\021"
-    "final_output_path\030\003 \001(\t\022\026\n\016recorded_tick"
-    "s\030\004 \001(\005\022\023\n\013total_bytes\030\005 \001(\003*#\n\013PortalCo"
-    "lor\022\010\n\004BLUE\020\000\022\n\n\006ORANGE\020\001*5\n\007MoveDir\022\013\n\007"
-    "FORWARD\020\000\022\010\n\004BACK\020\001\022\010\n\004LEFT\020\002\022\t\n\005RIGHT\020\003"
-    "*-\n\007ObsMode\022\016\n\nOBS_GLOBAL\020\000\022\022\n\016OBS_EGOCE"
-    "NTRIC\020\001*\360\002\n\nResultCode\022\006\n\002OK\020\000\022\026\n\022REACHE"
-    "D_PROJECTION\020\001\022\014\n\010NO_ROUTE\020\002\022\t\n\005STUCK\020\003\022"
-    "\010\n\004WALL\020\004\022\010\n\004EDGE\020\005\022\014\n\010BAD_MARK\020\006\022\016\n\nWRO"
-    "NG_KIND\020\007\022\020\n\014OUT_OF_REACH\020\010\022\016\n\nHANDS_FUL"
-    "L\020\t\022\017\n\013NOT_HOLDING\020\n\022\017\n\013GRAB_FAILED\020\013\022\016\n"
-    "\nSTILL_HELD\020\014\022\016\n\nNOT_SEATED\020\r\022\014\n\010NOT_FAI"
-    "R\020\016\022\n\n\006NO_LOS\020\017\022\013\n\007FIZZLED\020\020\022\014\n\010CANT_FIT"
-    "\020\021\022\013\n\007OVERLAP\020\022\022\022\n\016NOT_PORTALABLE\020\023\022\014\n\010U"
-    "NLINKED\020\024\022\016\n\nNOT_GROUND\020\025\022\020\n\014NOT_AT_MOUT"
-    "H\020\026\022\r\n\tCANCELLED\020\027*\336\001\n\013SurfaceKind\022\023\n\017SU"
-    "RFACE_UNKNOWN\020\000\022\026\n\022SURFACE_PORTALABLE\020\001\022"
-    "\024\n\020SURFACE_NOPORTAL\020\002\022\021\n\rSURFACE_GLASS\020\003"
-    "\022\023\n\017SURFACE_GRATING\020\004\022\017\n\013SURFACE_GOO\020\005\022\023"
-    "\n\017SURFACE_FIZZLER\020\006\022\022\n\016SURFACE_ENTITY\020\007\022"
-    "\022\n\016SURFACE_BRIDGE\020\010\022\026\n\022SURFACE_PORTAL_GE"
-    "L\020\t*d\n\013FieldSource\022\022\n\016SOURCE_EMITTER\020\000\022\026"
-    "\n\022SOURCE_PORTAL_BLUE\020\001\022\030\n\024SOURCE_PORTAL_"
-    "ORANGE\020\002\022\017\n\013SOURCE_CUBE\020\0032\246\006\n\016Portal2Har"
-    "ness\022Y\n\020InitialHandshake\022!.portal2_harne"
-    "ss.HandshakeRequest\032\".portal2_harness.Ha"
-    "ndshakeResponse\022F\n\007Observe\022\037.portal2_har"
-    "ness.ObserveRequest\032\032.portal2_harness.Ga"
-    "meState\022L\n\007Raycast\022\037.portal2_harness.Ray"
-    "castRequest\032 .portal2_harness.RaycastRes"
-    "ponse\022H\n\tSaveState\022\034.portal2_harness.Sav"
-    "eRequest\032\035.portal2_harness.SaveResponse\022"
-    "H\n\tLoadState\022\034.portal2_harness.LoadReque"
-    "st\032\035.portal2_harness.LoadResponse\022F\n\003Act"
-    "\022\036.portal2_harness.ActionRequest\032\037.porta"
-    "l2_harness.ActionResponse\022S\n\016ExecuteComm"
-    "and\022\037.portal2_harness.CommandRequest\032 .p"
-    "ortal2_harness.CommandResponse\022F\n\005Reset\022"
-    "\035.portal2_harness.ResetRequest\032\036.portal2"
-    "_harness.ResetResponse\022S\n\tAgentLoop\022\035.po"
-    "rtal2_harness.AgentMessage\032#.portal2_har"
-    "ness.EnvironmentMessage(\0010\001\022U\n\nRenderDem"
-    "o\022\".portal2_harness.RenderDemoRequest\032#."
-    "portal2_harness.RenderDemoResponseb\006prot"
-    "o3"
+    "\001(\010\"\211\001\n\007MoveCmd\022%\n\003dir\030\001 \001(\0162\030.portal2_h"
+    "arness.MoveDir\022\r\n\005ticks\030\002 \001(\005\022\014\n\004jump\030\003 "
+    "\001(\010\022\016\n\006crouch\030\004 \001(\010\022*\n\007stop_on\030\005 \001(\0162\031.p"
+    "ortal2_harness.MoveStop\"k\n\007LookCmd\022)\n\005po"
+    "int\030\001 \001(\0132\030.portal2_harness.Vector3H\000\022-\n"
+    "\006angles\030\002 \001(\0132\033.portal2_harness.LookAngl"
+    "esH\000B\006\n\004mode\":\n\nLookAngles\022\013\n\003yaw\030\001 \001(\002\022"
+    "\r\n\005pitch\030\002 \001(\002\022\020\n\010relative\030\003 \001(\010\"\030\n\007Wait"
+    "Cmd\022\r\n\005ticks\030\001 \001(\005\"2\n\006UseCmd\022\023\n\013target_m"
+    "ark\030\001 \001(\005\022\023\n\013expect_grab\030\002 \001(\010\"b\n\010PlaceC"
+    "md\022%\n\003pos\030\001 \001(\0132\030.portal2_harness.Vector"
+    "3\022\017\n\007has_yaw\030\002 \001(\010\022\013\n\003yaw\030\003 \001(\002\022\021\n\tprop_"
+    "mark\030\004 \001(\005\"g\n\016ShootPortalCmd\022+\n\005color\030\001 "
+    "\001(\0162\034.portal2_harness.PortalColor\022(\n\006tar"
+    "get\030\002 \001(\0132\030.portal2_harness.Vector3\"[\n\013T"
+    "raverseCmd\022+\n\005color\030\001 \001(\0162\034.portal2_harn"
+    "ess.PortalColor\022\014\n\004jump\030\002 \001(\010\022\021\n\tdrop_ma"
+    "rk\030\003 \001(\005\"\303\001\n\013MacroResult\022\n\n\002ok\030\001 \001(\010\022)\n\004"
+    "code\030\002 \001(\0162\033.portal2_harness.ResultCode\022"
+    "\016\n\006detail\030\003 \001(\t\0220\n\016resolved_point\030\004 \001(\0132"
+    "\030.portal2_harness.Vector3\022\020\n\010residual\030\005 "
+    "\001(\002\022\022\n\nmoved_dist\030\006 \001(\002\022\025\n\rticks_elapsed"
+    "\030\007 \001(\005\",\n\016ObserveRequest\022\032\n\022copy_pixels_"
+    "to_shm\030\001 \001(\010\"H\n\016RaycastRequest\022\013\n\003yaw\030\001 "
+    "\001(\002\022\r\n\005pitch\030\002 \001(\002\022\032\n\022ignore_transparent"
+    "\030\003 \001(\010\"\353\001\n\017RaycastResponse\022\013\n\003hit\030\001 \001(\010\022"
+    "%\n\003pos\030\002 \001(\0132\030.portal2_harness.Vector3\022("
+    "\n\006normal\030\003 \001(\0132\030.portal2_harness.Vector3"
+    "\022\014\n\004dist\030\004 \001(\002\022\022\n\nportalable\030\005 \001(\010\022\020\n\010hi"
+    "t_mark\030\006 \001(\005\022\022\n\nout_of_fov\030\007 \001(\010\0222\n\014surf"
+    "ace_kind\030\010 \001(\0162\034.portal2_harness.Surface"
+    "Kind\"\240\004\n\016MarkTableState\022\021\n\tnext_mark\030\001 \001"
+    "(\005\022\016\n\006primed\030\002 \001(\010\0227\n\010assigned\030\003 \003(\0132%.p"
+    "ortal2_harness.MarkTableState.Entry\022=\n\nn"
+    "ame_marks\030\004 \003(\0132).portal2_harness.MarkTa"
+    "bleState.NameEntry\022C\n\nsuppressed\030\005 \003(\0132/"
+    ".portal2_harness.MarkTableState.Suppress"
+    "edEntry\032z\n\005Entry\022\022\n\nentity_key\030\001 \001(\r\022\014\n\004"
+    "mark\030\002 \001(\005\022\022\n\ntargetname\030\003 \001(\t\022\021\n\tclassn"
+    "ame\030\004 \001(\t\022(\n\006origin\030\005 \001(\0132\030.portal2_harn"
+    "ess.Vector3\032a\n\tNameEntry\022\026\n\016canonical_na"
+    "me\030\001 \001(\t\022\014\n\004mark\030\002 \001(\005\022.\n\014birth_origin\030\003"
+    " \001(\0132\030.portal2_harness.Vector3\032O\n\017Suppre"
+    "ssedEntry\022\022\n\nentity_key\030\001 \001(\r\022(\n\006origin\030"
+    "\002 \001(\0132\030.portal2_harness.Vector3\"\206\001\n\tSeen"
+    "State\022\031\n\021seen_entity_marks\030\001 \003(\005\022\026\n\016seen"
+    "_panel_ids\030\002 \003(\005\022\032\n\022seen_beam_emitters\030\003"
+    " \003(\005\022\024\n\014seen_funnels\030\004 \003(\005\022\024\n\014seen_bridg"
+    "es\030\005 \003(\005\"\243\002\n\020HarnessSaveState\022\026\n\016format_"
+    "version\030\001 \001(\r\022\013\n\003tag\030\002 \001(\t\022\020\n\010map_name\030\003"
+    " \001(\t\022\023\n\013server_tick\030\004 \001(\005\022\027\n\017created_uni"
+    "x_ms\030\005 \001(\003\022\030\n\020source_sav_bytes\030\006 \001(\014\0223\n\n"
+    "mark_table\030\007 \001(\0132\037.portal2_harness.MarkT"
+    "ableState\022.\n\nseen_state\030\010 \001(\0132\032.portal2_"
+    "harness.SeenState\022+\n\007summary\030\t \001(\0132\032.por"
+    "tal2_harness.GameState\",\n\013SaveRequest\022\020\n"
+    "\010save_dir\030\001 \001(\t\022\013\n\003tag\030\002 \001(\t\"7\n\014SaveResp"
+    "onse\022\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001(\t\022\014\n\004path\030"
+    "\003 \001(\t\"H\n\013LoadRequest\022\020\n\010save_dir\030\001 \001(\t\022\013"
+    "\n\003tag\030\002 \001(\t\022\032\n\022copy_pixels_to_shm\030\003 \001(\010\""
+    "T\n\014LoadResponse\022\n\n\002ok\030\001 \001(\010\022\r\n\005error\030\002 \001"
+    "(\t\022)\n\005state\030\003 \001(\0132\032.portal2_harness.Game"
+    "State\"\272\001\n\013EntityField\022\014\n\004name\030\001 \001(\t\022\023\n\tf"
+    "loat_val\030\002 \001(\002H\000\022\021\n\007int_val\030\003 \001(\005H\000\022,\n\010v"
+    "ec3_val\030\004 \001(\0132\030.portal2_harness.Vector3H"
+    "\000\022\022\n\010bool_val\030\005 \001(\010H\000\022\024\n\nstring_val\030\006 \001("
+    "\tH\000\022\024\n\nhandle_val\030\007 \001(\005H\000B\007\n\005value\"\251\003\n\013E"
+    "ntityState\022\024\n\014entity_index\030\001 \001(\005\022\025\n\rseri"
+    "al_number\030\002 \001(\005\022\022\n\nclass_name\030\003 \001(\t\022\023\n\013t"
+    "arget_name\030\004 \001(\t\022*\n\010position\030\005 \001(\0132\030.por"
+    "tal2_harness.Vector3\022(\n\006angles\030\006 \001(\0132\030.p"
+    "ortal2_harness.Vector3\022*\n\010velocity\030\007 \001(\013"
+    "2\030.portal2_harness.Vector3\022,\n\006fields\030\010 \003"
+    "(\0132\034.portal2_harness.EntityField\022\017\n\007dele"
+    "ted\030\t \001(\010\022\014\n\004mark\030\n \001(\005\022\017\n\007visible\030\013 \001(\010"
+    "\022\014\n\004seen\030\014 \001(\010\022*\n\010obb_mins\030\r \001(\0132\030.porta"
+    "l2_harness.Vector3\022*\n\010obb_maxs\030\016 \001(\0132\030.p"
+    "ortal2_harness.Vector3\"h\n\016EntitySnapshot"
+    "\022.\n\010entities\030\001 \003(\0132\034.portal2_harness.Ent"
+    "ityState\022\030\n\020is_full_snapshot\030\002 \001(\010\022\014\n\004ti"
+    "ck\030\003 \001(\005\"\245\002\n\013SurfaceMark\022\014\n\004mark\030\001 \001(\005\022."
+    "\n\014plane_normal\030\002 \001(\0132\030.portal2_harness.V"
+    "ector3\022(\n\006center\030\003 \001(\0132\030.portal2_harness"
+    ".Vector3\022&\n\004mins\030\004 \001(\0132\030.portal2_harness"
+    ".Vector3\022&\n\004maxs\030\005 \001(\0132\030.portal2_harness"
+    ".Vector3\022\024\n\014anchor_flags\030\006 \001(\005\022\017\n\007visibl"
+    "e\030\007 \001(\010\022\014\n\004seen\030\010 \001(\010\022)\n\007corners\030\t \003(\0132\030"
+    ".portal2_harness.Vector3\"\246\001\n\nPortalInfo\022"
+    "\016\n\006active\030\001 \001(\010\022.\n\014mouth_center\030\002 \001(\0132\030."
+    "portal2_harness.Vector3\022.\n\014mouth_normal\030"
+    "\003 \001(\0132\030.portal2_harness.Vector3\022\016\n\006linke"
+    "d\030\004 \001(\010\022\030\n\020matrix_to_linked\030\005 \003(\002\"\377\001\n\010Be"
+    "amInfo\022\024\n\014emitter_mark\030\001 \001(\005\022\017\n\007visible\030"
+    "\002 \001(\010\022\014\n\004seen\030\003 \001(\010\022(\n\006origin\030\004 \001(\0132\030.po"
+    "rtal2_harness.Vector3\022)\n\007forward\030\005 \001(\0132\030"
+    ".portal2_harness.Vector3\022*\n\010endpoint\030\006 \001"
+    "(\0132\030.portal2_harness.Vector3\022\017\n\007segment\030"
+    "\007 \001(\005\022,\n\006source\030\010 \001(\0162\034.portal2_harness."
+    "FieldSource\"\345\001\n\nFunnelInfo\022\024\n\014emitter_ma"
+    "rk\030\001 \001(\005\022\017\n\007segment\030\002 \001(\005\022,\n\006source\030\003 \001("
+    "\0162\034.portal2_harness.FieldSource\022\017\n\007visib"
+    "le\030\004 \001(\010\022\014\n\004seen\030\005 \001(\010\022(\n\006origin\030\006 \001(\0132\030"
+    ".portal2_harness.Vector3\022*\n\010endpoint\030\007 \001"
+    "(\0132\030.portal2_harness.Vector3\022\r\n\005speed\030\010 "
+    "\001(\002\"\253\001\n\nBridgeInfo\022\024\n\014emitter_mark\030\001 \001(\005"
+    "\022\017\n\007segment\030\002 \001(\005\022,\n\006source\030\003 \001(\0162\034.port"
+    "al2_harness.FieldSource\022\017\n\007visible\030\004 \001(\010"
+    "\022\014\n\004seen\030\005 \001(\010\022)\n\007corners\030\006 \003(\0132\030.portal"
+    "2_harness.Vector3\"\355\005\n\tGameState\022*\n\010posit"
+    "ion\030\001 \001(\0132\030.portal2_harness.Vector3\022*\n\010v"
+    "elocity\030\002 \001(\0132\030.portal2_harness.Vector3\022"
+    "(\n\006camera\030\003 \001(\0132\030.portal2_harness.Vector"
+    "3\022\016\n\006health\030\004 \001(\005\022\024\n\014is_crouching\030\005 \001(\010\022"
+    "\023\n\013server_tick\030\006 \001(\005\0228\n\017entity_snapshot\030"
+    "\007 \001(\0132\037.portal2_harness.EntitySnapshot\022\030"
+    "\n\020chamber_complete\030\010 \001(\010\022\030\n\020exit_signal_"
+    "mask\030\t \001(\005\022\021\n\theld_mark\030\n \001(\005\0223\n\rsurface"
+    "_marks\030\013 \003(\0132\034.portal2_harness.SurfaceMa"
+    "rk\0220\n\013blue_portal\030\014 \001(\0132\033.portal2_harnes"
+    "s.PortalInfo\0222\n\rorange_portal\030\r \001(\0132\033.po"
+    "rtal2_harness.PortalInfo\022)\n\007eye_pos\030\016 \001("
+    "\0132\030.portal2_harness.Vector3\022(\n\005beams\030\017 \003"
+    "(\0132\031.portal2_harness.BeamInfo\022,\n\007funnels"
+    "\030\020 \003(\0132\033.portal2_harness.FunnelInfo\022,\n\007b"
+    "ridges\030\021 \003(\0132\033.portal2_harness.BridgeInf"
+    "o\022\021\n\tin_funnel\030\022 \001(\010\0220\n\013paint_power\030\023 \001("
+    "\0162\033.portal2_harness.PaintPower\022\021\n\ton_gro"
+    "und\030\024 \001(\010\"\250\002\n\rActionRequest\022\021\n\tnum_ticks"
+    "\030\001 \001(\005\022\023\n\013key_forward\030\002 \001(\010\022\020\n\010key_left\030"
+    "\003 \001(\010\022\024\n\014key_backward\030\004 \001(\010\022\021\n\tkey_right"
+    "\030\005 \001(\010\022\017\n\007key_use\030\006 \001(\010\022\022\n\nkey_zoomin\030\007 "
+    "\001(\010\022\023\n\013key_zoomout\030\010 \001(\010\022\022\n\nkey_crouch\030\t"
+    " \001(\010\022\026\n\016portal_primary\030\n \001(\010\022\030\n\020portal_s"
+    "econdary\030\013 \001(\010\022\020\n\010key_jump\030\014 \001(\010\022\020\n\010mous"
+    "e_dx\030\r \001(\002\022\020\n\010mouse_dy\030\016 \001(\002\"8\n\016ActionRe"
+    "sponse\022\017\n\007success\030\001 \001(\010\022\025\n\rerror_message"
+    "\030\002 \001(\t\"!\n\016CommandRequest\022\017\n\007command\030\001 \001("
+    "\t\"9\n\017CommandResponse\022\017\n\007success\030\001 \001(\010\022\025\n"
+    "\rerror_message\030\002 \001(\t\"h\n\014ResetRequest\022\020\n\010"
+    "map_name\030\001 \001(\t\022*\n\010obs_mode\030\002 \001(\0162\030.porta"
+    "l2_harness.ObsMode\022\032\n\022copy_pixels_to_shm"
+    "\030\003 \001(\010\"j\n\rResetResponse\022\017\n\007success\030\001 \001(\010"
+    "\022\025\n\rerror_message\030\002 \001(\t\0221\n\rinitial_state"
+    "\030\003 \001(\0132\032.portal2_harness.GameState\"=\n\020Ha"
+    "ndshakeRequest\022\026\n\016client_version\030\001 \001(\t\022\021"
+    "\n\tclient_id\030\002 \001(\t\"\272\001\n\021HandshakeResponse\022"
+    "\024\n\014game_version\030\001 \001(\t\022\020\n\010map_name\030\002 \001(\t\022"
+    "\021\n\tshm_width\030\003 \001(\005\022\022\n\nshm_height\030\004 \001(\005\022\020"
+    "\n\010shm_size\030\005 \001(\005\022\020\n\010shm_name\030\006 \001(\t\0222\n\007ph"
+    "ysics\030\007 \001(\0132!.portal2_harness.PhysicsCon"
+    "stants\"l\n\rRolloutHeader\022\020\n\010map_name\030\001 \001("
+    "\t\022\021\n\tshm_width\030\002 \001(\005\022\022\n\nshm_height\030\003 \001(\005"
+    "\022\020\n\010tickrate\030\004 \001(\002\022\020\n\010shm_name\030\005 \001(\t\"|\n\013"
+    "RolloutStep\022)\n\005state\030\001 \001(\0132\032.portal2_har"
+    "ness.GameState\022.\n\006action\030\002 \001(\0132\036.portal2"
+    "_harness.ActionRequest\022\022\n\nimage_data\030\003 \001"
+    "(\014\"S\n\021RenderDemoRequest\022\021\n\tdemo_path\030\001 \001"
+    "(\t\022\023\n\013output_path\030\002 \001(\t\022\026\n\016capture_pixel"
+    "s\030\003 \001(\010\"\204\001\n\022RenderDemoResponse\022\017\n\007succes"
+    "s\030\001 \001(\010\022\025\n\rerror_message\030\002 \001(\t\022\031\n\021final_"
+    "output_path\030\003 \001(\t\022\026\n\016recorded_ticks\030\004 \001("
+    "\005\022\023\n\013total_bytes\030\005 \001(\003*#\n\013PortalColor\022\010\n"
+    "\004BLUE\020\000\022\n\n\006ORANGE\020\001*5\n\007MoveDir\022\013\n\007FORWAR"
+    "D\020\000\022\010\n\004BACK\020\001\022\010\n\004LEFT\020\002\022\t\n\005RIGHT\020\003*-\n\007Ob"
+    "sMode\022\016\n\nOBS_GLOBAL\020\000\022\022\n\016OBS_EGOCENTRIC\020"
+    "\001*\360\002\n\nResultCode\022\006\n\002OK\020\000\022\026\n\022REACHED_PROJ"
+    "ECTION\020\001\022\014\n\010NO_ROUTE\020\002\022\t\n\005STUCK\020\003\022\010\n\004WAL"
+    "L\020\004\022\010\n\004EDGE\020\005\022\014\n\010BAD_MARK\020\006\022\016\n\nWRONG_KIN"
+    "D\020\007\022\020\n\014OUT_OF_REACH\020\010\022\016\n\nHANDS_FULL\020\t\022\017\n"
+    "\013NOT_HOLDING\020\n\022\017\n\013GRAB_FAILED\020\013\022\016\n\nSTILL"
+    "_HELD\020\014\022\016\n\nNOT_SEATED\020\r\022\014\n\010NOT_FAIR\020\016\022\n\n"
+    "\006NO_LOS\020\017\022\013\n\007FIZZLED\020\020\022\014\n\010CANT_FIT\020\021\022\013\n\007"
+    "OVERLAP\020\022\022\022\n\016NOT_PORTALABLE\020\023\022\014\n\010UNLINKE"
+    "D\020\024\022\016\n\nNOT_GROUND\020\025\022\020\n\014NOT_AT_MOUTH\020\026\022\r\n"
+    "\tCANCELLED\020\027*e\n\010MoveStop\022\022\n\016MOVE_STOP_NO"
+    "NE\020\000\022\026\n\022MOVE_STOP_AIRBORNE\020\001\022\027\n\023MOVE_STO"
+    "P_EDGE_JUMP\020\002\022\024\n\020MOVE_STOP_LANDED\020\003*\336\001\n\013"
+    "SurfaceKind\022\023\n\017SURFACE_UNKNOWN\020\000\022\026\n\022SURF"
+    "ACE_PORTALABLE\020\001\022\024\n\020SURFACE_NOPORTAL\020\002\022\021"
+    "\n\rSURFACE_GLASS\020\003\022\023\n\017SURFACE_GRATING\020\004\022\017"
+    "\n\013SURFACE_GOO\020\005\022\023\n\017SURFACE_FIZZLER\020\006\022\022\n\016"
+    "SURFACE_ENTITY\020\007\022\022\n\016SURFACE_BRIDGE\020\010\022\026\n\022"
+    "SURFACE_PORTAL_GEL\020\t*d\n\013FieldSource\022\022\n\016S"
+    "OURCE_EMITTER\020\000\022\026\n\022SOURCE_PORTAL_BLUE\020\001\022"
+    "\030\n\024SOURCE_PORTAL_ORANGE\020\002\022\017\n\013SOURCE_CUBE"
+    "\020\003*Q\n\nPaintPower\022\016\n\nPAINT_NONE\020\000\022\020\n\014PAIN"
+    "T_BOUNCE\020\001\022\017\n\013PAINT_SPEED\020\002\022\020\n\014PAINT_POR"
+    "TAL\020\0032\246\006\n\016Portal2Harness\022Y\n\020InitialHands"
+    "hake\022!.portal2_harness.HandshakeRequest\032"
+    "\".portal2_harness.HandshakeResponse\022F\n\007O"
+    "bserve\022\037.portal2_harness.ObserveRequest\032"
+    "\032.portal2_harness.GameState\022L\n\007Raycast\022\037"
+    ".portal2_harness.RaycastRequest\032 .portal"
+    "2_harness.RaycastResponse\022H\n\tSaveState\022\034"
+    ".portal2_harness.SaveRequest\032\035.portal2_h"
+    "arness.SaveResponse\022H\n\tLoadState\022\034.porta"
+    "l2_harness.LoadRequest\032\035.portal2_harness"
+    ".LoadResponse\022F\n\003Act\022\036.portal2_harness.A"
+    "ctionRequest\032\037.portal2_harness.ActionRes"
+    "ponse\022S\n\016ExecuteCommand\022\037.portal2_harnes"
+    "s.CommandRequest\032 .portal2_harness.Comma"
+    "ndResponse\022F\n\005Reset\022\035.portal2_harness.Re"
+    "setRequest\032\036.portal2_harness.ResetRespon"
+    "se\022S\n\tAgentLoop\022\035.portal2_harness.AgentM"
+    "essage\032#.portal2_harness.EnvironmentMess"
+    "age(\0010\001\022U\n\nRenderDemo\022\".portal2_harness."
+    "RenderDemoRequest\032#.portal2_harness.Rend"
+    "erDemoResponseb\006proto3"
 };
 static ::absl::once_flag descriptor_table_harness_2eproto_once;
 PROTOBUF_CONSTINIT const ::_pbi::DescriptorTable descriptor_table_harness_2eproto = {
     false,
     false,
-    8962,
+    9262,
     descriptor_table_protodef_harness_2eproto,
     "harness.proto",
     &descriptor_table_harness_2eproto_once,
@@ -2483,17 +2499,29 @@ const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL ResultCode_descriptor
 }
 PROTOBUF_CONSTINIT const uint32_t ResultCode_internal_data_[] = {
     1572864u, 0u, };
-const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL SurfaceKind_descriptor() {
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL MoveStop_descriptor() {
   ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
   return file_level_enum_descriptors_harness_2eproto[4];
+}
+PROTOBUF_CONSTINIT const uint32_t MoveStop_internal_data_[] = {
+    262144u, 0u, };
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL SurfaceKind_descriptor() {
+  ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
+  return file_level_enum_descriptors_harness_2eproto[5];
 }
 PROTOBUF_CONSTINIT const uint32_t SurfaceKind_internal_data_[] = {
     655360u, 0u, };
 const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL FieldSource_descriptor() {
   ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
-  return file_level_enum_descriptors_harness_2eproto[5];
+  return file_level_enum_descriptors_harness_2eproto[6];
 }
 PROTOBUF_CONSTINIT const uint32_t FieldSource_internal_data_[] = {
+    262144u, 0u, };
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL PaintPower_descriptor() {
+  ::google::protobuf::internal::AssignDescriptors(&descriptor_table_harness_2eproto);
+  return file_level_enum_descriptors_harness_2eproto[7];
+}
+PROTOBUF_CONSTINIT const uint32_t PaintPower_internal_data_[] = {
     262144u, 0u, };
 // ===================================================================
 
@@ -4887,9 +4915,9 @@ inline void MoveCmd::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, dir_),
            0,
-           offsetof(Impl_, crouch_) -
+           offsetof(Impl_, stop_on_) -
                offsetof(Impl_, dir_) +
-               sizeof(Impl_::crouch_));
+               sizeof(Impl_::stop_on_));
 }
 MoveCmd::~MoveCmd() {
   // @@protoc_insertion_point(destructor:portal2_harness.MoveCmd)
@@ -4945,16 +4973,16 @@ MoveCmd::GetClassData() const {
   return MoveCmd_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<2, 4, 0, 0, 2>
+const ::_pbi::TcParseTable<3, 5, 0, 0, 2>
 MoveCmd::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_._has_bits_),
     0, // no _extensions_
-    4, 24,  // max_field_number, fast_idx_mask
+    5, 56,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294967280,  // skipmap
+    4294967264,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    4,  // num_field_entries
+    5,  // num_field_entries
     0,  // num_aux_entries
     offsetof(decltype(_table_), field_names),  // no aux_entries
     MoveCmd_class_data_.base(),
@@ -4964,9 +4992,7 @@ MoveCmd::_table_ = {
     ::_pbi::TcParser::GetTable<::portal2_harness::MoveCmd>(),  // to_prefetch
     #endif  // PROTOBUF_PREFETCH_PARSE_TABLE
   }, {{
-    // bool crouch = 4;
-    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(MoveCmd, _impl_.crouch_), 3>(),
-     {32, 3, 0, PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.crouch_)}},
+    {::_pbi::TcParser::MiniParse, {}},
     // .portal2_harness.MoveDir dir = 1;
     {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(MoveCmd, _impl_.dir_), 0>(),
      {8, 0, 0, PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.dir_)}},
@@ -4976,6 +5002,14 @@ MoveCmd::_table_ = {
     // bool jump = 3;
     {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(MoveCmd, _impl_.jump_), 2>(),
      {24, 2, 0, PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.jump_)}},
+    // bool crouch = 4;
+    {::_pbi::TcParser::SingularVarintNoZag1<bool, offsetof(MoveCmd, _impl_.crouch_), 3>(),
+     {32, 3, 0, PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.crouch_)}},
+    // .portal2_harness.MoveStop stop_on = 5;
+    {::_pbi::TcParser::SingularVarintNoZag1<::uint32_t, offsetof(MoveCmd, _impl_.stop_on_), 4>(),
+     {40, 4, 0, PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.stop_on_)}},
+    {::_pbi::TcParser::MiniParse, {}},
+    {::_pbi::TcParser::MiniParse, {}},
   }}, {{
     65535, 65535
   }}, {{
@@ -4991,6 +5025,9 @@ MoveCmd::_table_ = {
     // bool crouch = 4;
     {PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.crouch_), _Internal::kHasBitsOffset + 3, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // .portal2_harness.MoveStop stop_on = 5;
+    {PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.stop_on_), _Internal::kHasBitsOffset + 4, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
   }},
   // no aux_entries
   {{
@@ -5004,10 +5041,10 @@ PROTOBUF_NOINLINE void MoveCmd::Clear() {
   (void) cached_has_bits;
 
   cached_has_bits = _impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000000fu) != 0) {
+  if ((cached_has_bits & 0x0000001fu) != 0) {
     ::memset(&_impl_.dir_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.crouch_) -
-        reinterpret_cast<char*>(&_impl_.dir_)) + sizeof(_impl_.crouch_));
+        reinterpret_cast<char*>(&_impl_.stop_on_) -
+        reinterpret_cast<char*>(&_impl_.dir_)) + sizeof(_impl_.stop_on_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -5064,6 +5101,15 @@ PROTOBUF_NOINLINE void MoveCmd::Clear() {
     }
   }
 
+  // .portal2_harness.MoveStop stop_on = 5;
+  if ((this_._impl_._has_bits_[0] & 0x00000010u) != 0) {
+    if (this_._internal_stop_on() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          5, this_._internal_stop_on(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -5089,7 +5135,7 @@ PROTOBUF_NOINLINE void MoveCmd::Clear() {
 
   ::_pbi::Prefetch5LinesFrom7Lines(&this_);
   cached_has_bits = this_._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000000fu) != 0) {
+  if ((cached_has_bits & 0x0000001fu) != 0) {
     // .portal2_harness.MoveDir dir = 1;
     if ((cached_has_bits & 0x00000001u) != 0) {
       if (this_._internal_dir() != 0) {
@@ -5116,6 +5162,13 @@ PROTOBUF_NOINLINE void MoveCmd::Clear() {
         total_size += 2;
       }
     }
+    // .portal2_harness.MoveStop stop_on = 5;
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (this_._internal_stop_on() != 0) {
+        total_size += 1 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_stop_on());
+      }
+    }
   }
   return this_.MaybeComputeUnknownFieldsSize(total_size,
                                              &this_._impl_._cached_size_);
@@ -5130,7 +5183,7 @@ void MoveCmd::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google:
   (void) cached_has_bits;
 
   cached_has_bits = from._impl_._has_bits_[0];
-  if ((cached_has_bits & 0x0000000fu) != 0) {
+  if ((cached_has_bits & 0x0000001fu) != 0) {
     if ((cached_has_bits & 0x00000001u) != 0) {
       if (from._internal_dir() != 0) {
         _this->_impl_.dir_ = from._impl_.dir_;
@@ -5151,6 +5204,11 @@ void MoveCmd::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::google:
         _this->_impl_.crouch_ = from._impl_.crouch_;
       }
     }
+    if ((cached_has_bits & 0x00000010u) != 0) {
+      if (from._internal_stop_on() != 0) {
+        _this->_impl_.stop_on_ = from._impl_.stop_on_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
@@ -5169,8 +5227,8 @@ void MoveCmd::InternalSwap(MoveCmd* PROTOBUF_RESTRICT PROTOBUF_NONNULL other) {
   _internal_metadata_.InternalSwap(&other->_internal_metadata_);
   swap(_impl_._has_bits_[0], other->_impl_._has_bits_[0]);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.crouch_)
-      + sizeof(MoveCmd::_impl_.crouch_)
+      PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.stop_on_)
+      + sizeof(MoveCmd::_impl_.stop_on_)
       - PROTOBUF_FIELD_OFFSET(MoveCmd, _impl_.dir_)>(
           reinterpret_cast<char*>(&_impl_.dir_),
           reinterpret_cast<char*>(&other->_impl_.dir_));
@@ -16571,9 +16629,9 @@ GameState::GameState(
                offsetof(Impl_, health_),
            reinterpret_cast<const char *>(&from._impl_) +
                offsetof(Impl_, health_),
-           offsetof(Impl_, in_funnel_) -
+           offsetof(Impl_, paint_power_) -
                offsetof(Impl_, health_) +
-               sizeof(Impl_::in_funnel_));
+               sizeof(Impl_::paint_power_));
 
   // @@protoc_insertion_point(copy_constructor:portal2_harness.GameState)
 }
@@ -16591,9 +16649,9 @@ inline void GameState::SharedCtor(::_pb::Arena* PROTOBUF_NULLABLE arena) {
   ::memset(reinterpret_cast<char *>(&_impl_) +
                offsetof(Impl_, position_),
            0,
-           offsetof(Impl_, in_funnel_) -
+           offsetof(Impl_, paint_power_) -
                offsetof(Impl_, position_) +
-               sizeof(Impl_::in_funnel_));
+               sizeof(Impl_::paint_power_));
 }
 GameState::~GameState() {
   // @@protoc_insertion_point(destructor:portal2_harness.GameState)
@@ -16680,16 +16738,16 @@ GameState::GetClassData() const {
   return GameState_class_data_.base();
 }
 PROTOBUF_CONSTINIT PROTOBUF_ATTRIBUTE_INIT_PRIORITY1
-const ::_pbi::TcParseTable<5, 18, 11, 0, 2>
+const ::_pbi::TcParseTable<5, 20, 11, 0, 2>
 GameState::_table_ = {
   {
     PROTOBUF_FIELD_OFFSET(GameState, _impl_._has_bits_),
     0, // no _extensions_
-    18, 248,  // max_field_number, fast_idx_mask
+    20, 248,  // max_field_number, fast_idx_mask
     offsetof(decltype(_table_), field_lookup_table),
-    4294705152,  // skipmap
+    4293918720,  // skipmap
     offsetof(decltype(_table_), field_entries),
-    18,  // num_field_entries
+    20,  // num_field_entries
     11,  // num_aux_entries
     offsetof(decltype(_table_), aux_entries),
     GameState_class_data_.base(),
@@ -16754,8 +16812,12 @@ GameState::_table_ = {
     // bool in_funnel = 18;
     {::_pbi::TcParser::FastV8S2,
      {400, 13, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_)}},
-    {::_pbi::TcParser::MiniParse, {}},
-    {::_pbi::TcParser::MiniParse, {}},
+    // .portal2_harness.PaintPower paint_power = 19;
+    {::_pbi::TcParser::FastV32S2,
+     {408, 15, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.paint_power_)}},
+    // bool on_ground = 20;
+    {::_pbi::TcParser::FastV8S2,
+     {416, 14, 0, PROTOBUF_FIELD_OFFSET(GameState, _impl_.on_ground_)}},
     {::_pbi::TcParser::MiniParse, {}},
     {::_pbi::TcParser::MiniParse, {}},
     {::_pbi::TcParser::MiniParse, {}},
@@ -16824,6 +16886,12 @@ GameState::_table_ = {
     // bool in_funnel = 18;
     {PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_), _Internal::kHasBitsOffset + 13, 0,
     (0 | ::_fl::kFcOptional | ::_fl::kBool)},
+    // .portal2_harness.PaintPower paint_power = 19;
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.paint_power_), _Internal::kHasBitsOffset + 15, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kOpenEnum)},
+    // bool on_ground = 20;
+    {PROTOBUF_FIELD_OFFSET(GameState, _impl_.on_ground_), _Internal::kHasBitsOffset + 14, 0,
+    (0 | ::_fl::kFcOptional | ::_fl::kBool)},
   }},
   {{
       {::_pbi::TcParser::GetTable<::portal2_harness::Vector3>()},
@@ -16884,10 +16952,10 @@ PROTOBUF_NOINLINE void GameState::Clear() {
     }
   }
   _impl_.health_ = 0;
-  if ((cached_has_bits & 0x00003f00u) != 0) {
+  if ((cached_has_bits & 0x0000ff00u) != 0) {
     ::memset(&_impl_.server_tick_, 0, static_cast<::size_t>(
-        reinterpret_cast<char*>(&_impl_.in_funnel_) -
-        reinterpret_cast<char*>(&_impl_.server_tick_)) + sizeof(_impl_.in_funnel_));
+        reinterpret_cast<char*>(&_impl_.paint_power_) -
+        reinterpret_cast<char*>(&_impl_.server_tick_)) + sizeof(_impl_.paint_power_));
   }
   _impl_._has_bits_.Clear();
   _internal_metadata_.Clear<::google::protobuf::UnknownFieldSet>();
@@ -17065,6 +17133,24 @@ PROTOBUF_NOINLINE void GameState::Clear() {
     }
   }
 
+  // .portal2_harness.PaintPower paint_power = 19;
+  if ((cached_has_bits & 0x00008000u) != 0) {
+    if (this_._internal_paint_power() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteEnumToArray(
+          19, this_._internal_paint_power(), target);
+    }
+  }
+
+  // bool on_ground = 20;
+  if ((cached_has_bits & 0x00004000u) != 0) {
+    if (this_._internal_on_ground() != 0) {
+      target = stream->EnsureSpace(target);
+      target = ::_pbi::WireFormatLite::WriteBoolToArray(
+          20, this_._internal_on_ground(), target);
+    }
+  }
+
   if (ABSL_PREDICT_FALSE(this_._internal_metadata_.have_unknown_fields())) {
     target =
         ::_pbi::WireFormat::InternalSerializeUnknownFieldsToArray(
@@ -17164,7 +17250,7 @@ PROTOBUF_NOINLINE void GameState::Clear() {
       }
     }
   }
-  if ((cached_has_bits & 0x00003f00u) != 0) {
+  if ((cached_has_bits & 0x0000ff00u) != 0) {
     // int32 server_tick = 6;
     if ((cached_has_bits & 0x00000100u) != 0) {
       if (this_._internal_server_tick() != 0) {
@@ -17202,6 +17288,19 @@ PROTOBUF_NOINLINE void GameState::Clear() {
     if ((cached_has_bits & 0x00002000u) != 0) {
       if (this_._internal_in_funnel() != 0) {
         total_size += 3;
+      }
+    }
+    // bool on_ground = 20;
+    if ((cached_has_bits & 0x00004000u) != 0) {
+      if (this_._internal_on_ground() != 0) {
+        total_size += 3;
+      }
+    }
+    // .portal2_harness.PaintPower paint_power = 19;
+    if ((cached_has_bits & 0x00008000u) != 0) {
+      if (this_._internal_paint_power() != 0) {
+        total_size += 2 +
+                      ::_pbi::WireFormatLite::EnumSize(this_._internal_paint_power());
       }
     }
   }
@@ -17290,7 +17389,7 @@ void GameState::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::googl
       }
     }
   }
-  if ((cached_has_bits & 0x00003f00u) != 0) {
+  if ((cached_has_bits & 0x0000ff00u) != 0) {
     if ((cached_has_bits & 0x00000100u) != 0) {
       if (from._internal_server_tick() != 0) {
         _this->_impl_.server_tick_ = from._impl_.server_tick_;
@@ -17321,6 +17420,16 @@ void GameState::MergeImpl(::google::protobuf::MessageLite& to_msg, const ::googl
         _this->_impl_.in_funnel_ = from._impl_.in_funnel_;
       }
     }
+    if ((cached_has_bits & 0x00004000u) != 0) {
+      if (from._internal_on_ground() != 0) {
+        _this->_impl_.on_ground_ = from._impl_.on_ground_;
+      }
+    }
+    if ((cached_has_bits & 0x00008000u) != 0) {
+      if (from._internal_paint_power() != 0) {
+        _this->_impl_.paint_power_ = from._impl_.paint_power_;
+      }
+    }
   }
   _this->_impl_._has_bits_[0] |= cached_has_bits;
   _this->_internal_metadata_.MergeFrom<::google::protobuf::UnknownFieldSet>(from._internal_metadata_);
@@ -17343,8 +17452,8 @@ void GameState::InternalSwap(GameState* PROTOBUF_RESTRICT PROTOBUF_NONNULL other
   _impl_.funnels_.InternalSwap(&other->_impl_.funnels_);
   _impl_.bridges_.InternalSwap(&other->_impl_.bridges_);
   ::google::protobuf::internal::memswap<
-      PROTOBUF_FIELD_OFFSET(GameState, _impl_.in_funnel_)
-      + sizeof(GameState::_impl_.in_funnel_)
+      PROTOBUF_FIELD_OFFSET(GameState, _impl_.paint_power_)
+      + sizeof(GameState::_impl_.paint_power_)
       - PROTOBUF_FIELD_OFFSET(GameState, _impl_.position_)>(
           reinterpret_cast<char*>(&_impl_.position_),
           reinterpret_cast<char*>(&other->_impl_.position_));

@@ -58,8 +58,12 @@ enum FieldSource : int;
 extern const uint32_t FieldSource_internal_data_[];
 enum MoveDir : int;
 extern const uint32_t MoveDir_internal_data_[];
+enum MoveStop : int;
+extern const uint32_t MoveStop_internal_data_[];
 enum ObsMode : int;
 extern const uint32_t ObsMode_internal_data_[];
+enum PaintPower : int;
+extern const uint32_t PaintPower_internal_data_[];
 enum PortalColor : int;
 extern const uint32_t PortalColor_internal_data_[];
 enum ResultCode : int;
@@ -272,8 +276,14 @@ template <>
 internal::EnumTraitsT<::portal2_harness::MoveDir_internal_data_>
     internal::EnumTraitsImpl::value<::portal2_harness::MoveDir>;
 template <>
+internal::EnumTraitsT<::portal2_harness::MoveStop_internal_data_>
+    internal::EnumTraitsImpl::value<::portal2_harness::MoveStop>;
+template <>
 internal::EnumTraitsT<::portal2_harness::ObsMode_internal_data_>
     internal::EnumTraitsImpl::value<::portal2_harness::ObsMode>;
+template <>
+internal::EnumTraitsT<::portal2_harness::PaintPower_internal_data_>
+    internal::EnumTraitsImpl::value<::portal2_harness::PaintPower>;
 template <>
 internal::EnumTraitsT<::portal2_harness::PortalColor_internal_data_>
     internal::EnumTraitsImpl::value<::portal2_harness::PortalColor>;
@@ -455,6 +465,44 @@ inline bool ResultCode_Parse(
   return ::google::protobuf::internal::ParseNamedEnum<ResultCode>(ResultCode_descriptor(), name,
                                            value);
 }
+enum MoveStop : int {
+  MOVE_STOP_NONE = 0,
+  MOVE_STOP_AIRBORNE = 1,
+  MOVE_STOP_EDGE_JUMP = 2,
+  MOVE_STOP_LANDED = 3,
+  MoveStop_INT_MIN_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::min(),
+  MoveStop_INT_MAX_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::max(),
+};
+
+extern const uint32_t MoveStop_internal_data_[];
+inline constexpr MoveStop MoveStop_MIN =
+    static_cast<MoveStop>(0);
+inline constexpr MoveStop MoveStop_MAX =
+    static_cast<MoveStop>(3);
+inline bool MoveStop_IsValid(int value) {
+  return 0 <= value && value <= 3;
+}
+inline constexpr int MoveStop_ARRAYSIZE = 3 + 1;
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL MoveStop_descriptor();
+template <typename T>
+const ::std::string& MoveStop_Name(T value) {
+  static_assert(::std::is_same<T, MoveStop>::value ||
+                    ::std::is_integral<T>::value,
+                "Incorrect type passed to MoveStop_Name().");
+  return MoveStop_Name(static_cast<MoveStop>(value));
+}
+template <>
+inline const ::std::string& MoveStop_Name(MoveStop value) {
+  return ::google::protobuf::internal::NameOfDenseEnum<MoveStop_descriptor, 0, 3>(
+      static_cast<int>(value));
+}
+inline bool MoveStop_Parse(
+    ::absl::string_view name, MoveStop* PROTOBUF_NONNULL value) {
+  return ::google::protobuf::internal::ParseNamedEnum<MoveStop>(MoveStop_descriptor(), name,
+                                           value);
+}
 enum SurfaceKind : int {
   SURFACE_UNKNOWN = 0,
   SURFACE_PORTALABLE = 1,
@@ -535,6 +583,44 @@ inline const ::std::string& FieldSource_Name(FieldSource value) {
 inline bool FieldSource_Parse(
     ::absl::string_view name, FieldSource* PROTOBUF_NONNULL value) {
   return ::google::protobuf::internal::ParseNamedEnum<FieldSource>(FieldSource_descriptor(), name,
+                                           value);
+}
+enum PaintPower : int {
+  PAINT_NONE = 0,
+  PAINT_BOUNCE = 1,
+  PAINT_SPEED = 2,
+  PAINT_PORTAL = 3,
+  PaintPower_INT_MIN_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::min(),
+  PaintPower_INT_MAX_SENTINEL_DO_NOT_USE_ =
+      ::std::numeric_limits<::int32_t>::max(),
+};
+
+extern const uint32_t PaintPower_internal_data_[];
+inline constexpr PaintPower PaintPower_MIN =
+    static_cast<PaintPower>(0);
+inline constexpr PaintPower PaintPower_MAX =
+    static_cast<PaintPower>(3);
+inline bool PaintPower_IsValid(int value) {
+  return 0 <= value && value <= 3;
+}
+inline constexpr int PaintPower_ARRAYSIZE = 3 + 1;
+const ::google::protobuf::EnumDescriptor* PROTOBUF_NONNULL PaintPower_descriptor();
+template <typename T>
+const ::std::string& PaintPower_Name(T value) {
+  static_assert(::std::is_same<T, PaintPower>::value ||
+                    ::std::is_integral<T>::value,
+                "Incorrect type passed to PaintPower_Name().");
+  return PaintPower_Name(static_cast<PaintPower>(value));
+}
+template <>
+inline const ::std::string& PaintPower_Name(PaintPower value) {
+  return ::google::protobuf::internal::NameOfDenseEnum<PaintPower_descriptor, 0, 3>(
+      static_cast<int>(value));
+}
+inline bool PaintPower_Parse(
+    ::absl::string_view name, PaintPower* PROTOBUF_NONNULL value) {
+  return ::google::protobuf::internal::ParseNamedEnum<PaintPower>(PaintPower_descriptor(), name,
                                            value);
 }
 
@@ -3835,6 +3921,7 @@ class MoveCmd final : public ::google::protobuf::Message
     kTicksFieldNumber = 2,
     kJumpFieldNumber = 3,
     kCrouchFieldNumber = 4,
+    kStopOnFieldNumber = 5,
   };
   // .portal2_harness.MoveDir dir = 1;
   void clear_dir() ;
@@ -3876,11 +3963,21 @@ class MoveCmd final : public ::google::protobuf::Message
   void _internal_set_crouch(bool value);
 
   public:
+  // .portal2_harness.MoveStop stop_on = 5;
+  void clear_stop_on() ;
+  ::portal2_harness::MoveStop stop_on() const;
+  void set_stop_on(::portal2_harness::MoveStop value);
+
+  private:
+  ::portal2_harness::MoveStop _internal_stop_on() const;
+  void _internal_set_stop_on(::portal2_harness::MoveStop value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.MoveCmd)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<2, 4,
+  static const ::google::protobuf::internal::TcParseTable<3, 5,
                                    0, 0,
                                    2>
       _table_;
@@ -3906,6 +4003,7 @@ class MoveCmd final : public ::google::protobuf::Message
     ::int32_t ticks_;
     bool jump_;
     bool crouch_;
+    int stop_on_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -11288,6 +11386,8 @@ class GameState final : public ::google::protobuf::Message
     kIsCrouchingFieldNumber = 5,
     kChamberCompleteFieldNumber = 8,
     kInFunnelFieldNumber = 18,
+    kOnGroundFieldNumber = 20,
+    kPaintPowerFieldNumber = 19,
   };
   // repeated .portal2_harness.SurfaceMark surface_marks = 11;
   int surface_marks_size() const;
@@ -11532,11 +11632,31 @@ class GameState final : public ::google::protobuf::Message
   void _internal_set_in_funnel(bool value);
 
   public:
+  // bool on_ground = 20;
+  void clear_on_ground() ;
+  bool on_ground() const;
+  void set_on_ground(bool value);
+
+  private:
+  bool _internal_on_ground() const;
+  void _internal_set_on_ground(bool value);
+
+  public:
+  // .portal2_harness.PaintPower paint_power = 19;
+  void clear_paint_power() ;
+  ::portal2_harness::PaintPower paint_power() const;
+  void set_paint_power(::portal2_harness::PaintPower value);
+
+  private:
+  ::portal2_harness::PaintPower _internal_paint_power() const;
+  void _internal_set_paint_power(::portal2_harness::PaintPower value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.GameState)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<5, 18,
+  static const ::google::protobuf::internal::TcParseTable<5, 20,
                                    11, 0,
                                    2>
       _table_;
@@ -11576,6 +11696,8 @@ class GameState final : public ::google::protobuf::Message
     bool is_crouching_;
     bool chamber_complete_;
     bool in_funnel_;
+    bool on_ground_;
+    int paint_power_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -14457,6 +14579,30 @@ inline bool MoveCmd::_internal_crouch() const {
 inline void MoveCmd::_internal_set_crouch(bool value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.crouch_ = value;
+}
+
+// .portal2_harness.MoveStop stop_on = 5;
+inline void MoveCmd::clear_stop_on() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.stop_on_ = 0;
+  _impl_._has_bits_[0] &= ~0x00000010u;
+}
+inline ::portal2_harness::MoveStop MoveCmd::stop_on() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.MoveCmd.stop_on)
+  return _internal_stop_on();
+}
+inline void MoveCmd::set_stop_on(::portal2_harness::MoveStop value) {
+  _internal_set_stop_on(value);
+  _impl_._has_bits_[0] |= 0x00000010u;
+  // @@protoc_insertion_point(field_set:portal2_harness.MoveCmd.stop_on)
+}
+inline ::portal2_harness::MoveStop MoveCmd::_internal_stop_on() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::MoveStop>(_impl_.stop_on_);
+}
+inline void MoveCmd::_internal_set_stop_on(::portal2_harness::MoveStop value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.stop_on_ = value;
 }
 
 // -------------------------------------------------------------------
@@ -22266,6 +22412,54 @@ inline void GameState::_internal_set_in_funnel(bool value) {
   _impl_.in_funnel_ = value;
 }
 
+// .portal2_harness.PaintPower paint_power = 19;
+inline void GameState::clear_paint_power() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.paint_power_ = 0;
+  _impl_._has_bits_[0] &= ~0x00008000u;
+}
+inline ::portal2_harness::PaintPower GameState::paint_power() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.paint_power)
+  return _internal_paint_power();
+}
+inline void GameState::set_paint_power(::portal2_harness::PaintPower value) {
+  _internal_set_paint_power(value);
+  _impl_._has_bits_[0] |= 0x00008000u;
+  // @@protoc_insertion_point(field_set:portal2_harness.GameState.paint_power)
+}
+inline ::portal2_harness::PaintPower GameState::_internal_paint_power() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return static_cast<::portal2_harness::PaintPower>(_impl_.paint_power_);
+}
+inline void GameState::_internal_set_paint_power(::portal2_harness::PaintPower value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.paint_power_ = value;
+}
+
+// bool on_ground = 20;
+inline void GameState::clear_on_ground() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.on_ground_ = false;
+  _impl_._has_bits_[0] &= ~0x00004000u;
+}
+inline bool GameState::on_ground() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.on_ground)
+  return _internal_on_ground();
+}
+inline void GameState::set_on_ground(bool value) {
+  _internal_set_on_ground(value);
+  _impl_._has_bits_[0] |= 0x00004000u;
+  // @@protoc_insertion_point(field_set:portal2_harness.GameState.on_ground)
+}
+inline bool GameState::_internal_on_ground() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.on_ground_;
+}
+inline void GameState::_internal_set_on_ground(bool value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.on_ground_ = value;
+}
+
 // -------------------------------------------------------------------
 
 // ActionRequest
@@ -24543,6 +24737,12 @@ inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harnes
   return ::portal2_harness::ResultCode_descriptor();
 }
 template <>
+struct is_proto_enum<::portal2_harness::MoveStop> : std::true_type {};
+template <>
+inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::MoveStop>() {
+  return ::portal2_harness::MoveStop_descriptor();
+}
+template <>
 struct is_proto_enum<::portal2_harness::SurfaceKind> : std::true_type {};
 template <>
 inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::SurfaceKind>() {
@@ -24553,6 +24753,12 @@ struct is_proto_enum<::portal2_harness::FieldSource> : std::true_type {};
 template <>
 inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::FieldSource>() {
   return ::portal2_harness::FieldSource_descriptor();
+}
+template <>
+struct is_proto_enum<::portal2_harness::PaintPower> : std::true_type {};
+template <>
+inline const EnumDescriptor* PROTOBUF_NONNULL GetEnumDescriptor<::portal2_harness::PaintPower>() {
+  return ::portal2_harness::PaintPower_descriptor();
 }
 
 }  // namespace protobuf

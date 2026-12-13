@@ -36,6 +36,20 @@ _FIELD_SOURCES = {
     3: 'cube',
 }
 
+_PAINT_POWERS = {
+    0: None,
+    1: 'bounce',
+    2: 'speed',
+    3: 'portal',
+}
+
+_PAINT_TYPES = {
+    0: 'bounce',
+    2: 'speed',
+    3: 'portal',
+    4: 'cleanse',
+}
+
 _OFF_MAP_DOOR_KEYWORDS = ('airlock', 'elevator')
 _DEFAULT_OFF_MAP_DIST = 2500.0
 _OFF_MAP_DOOR_DIST = 1500.0
@@ -102,9 +116,19 @@ def _project_state(
 ) -> dict[str, Any]:
     """Decode class-specific semantic status fields from merged entity fields."""
     if class_name == 'prop_weighted_cube':
-        return {
+        st: dict[str, Any] = {
             'cube_type': _CUBE_TYPES.get(fields.get('m_nCubeType'), 'standard'),
             'on_button': bool(fields.get('m_bActivated', False)),
+        }
+        pt = fields.get('m_nCurrentPaintedType')
+        if pt is not None and int(pt) in (0, 2, 3):
+            st['paint_type'] = _PAINT_TYPES[int(pt)]
+        return st
+    if class_name == 'info_paint_sprayer':
+        pt = int(fields.get('m_PaintPowerType', 4))
+        return {
+            'active': bool(fields.get('m_bActive', False)),
+            'paint_type': _PAINT_TYPES.get(pt, 'cleanse'),
         }
     if class_name == 'prop_monster_box':
         return {
@@ -371,6 +395,8 @@ class PlayerView:
     crouching: bool
     held_mark: int | None
     in_funnel: bool = False
+    paint_power: str | None = None
+    on_ground: bool = True
 
 
 @dataclass(frozen=True)
@@ -838,6 +864,10 @@ def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
         lines.append(f'health: {before.me.health} -> {after.me.health}')
     if before.me.in_funnel != after.me.in_funnel:
         lines.append(f'in_funnel: {before.me.in_funnel} -> {after.me.in_funnel}')
+    if before.me.paint_power != after.me.paint_power:
+        lines.append(f'paint_power: {before.me.paint_power} -> {after.me.paint_power}')
+    if before.me.on_ground != after.me.on_ground:
+        lines.append(f'on_ground: {before.me.on_ground} -> {after.me.on_ground}')
 
     before_marks = {e.mark: e for e in before.entities}
     after_marks = {e.mark: e for e in after.entities}
@@ -1047,6 +1077,8 @@ class WorldView:
             crouching=bool(state.is_crouching),
             held_mark=held_mark,
             in_funnel=bool(getattr(state, 'in_funnel', False)),
+            paint_power=_PAINT_POWERS.get(int(getattr(state, 'paint_power', 0))),
+            on_ground=bool(getattr(state, 'on_ground', True)),
         )
 
         panels: list[Panel] = []

@@ -849,16 +849,97 @@ p2h::MacroResult HandleGoTo(ExecCtx& ctx, const p2h::GoToCmd& cmd) {
   return ctx.MakeAt(ok, m.code, m.finalFeet, detail, m.dist3d, moved);
 }
 
+bool PlayerBounceActive(ServerEnt* pl) {
+  if (!pl) return false;
+  const auto& cached =
+      server->GetPortalLocal(pl).m_cachedPaintPowerChoiceResults[BOUNCE_POWER];
+  if (cached.wasValid) return true;
+  if (Offsets::GetPaintPower <= 0) return false;
+  using _GetPaintPower =
+      const PaintPowerInfo_t&(__rescall*)(void* thisptr, unsigned paintId);
+  auto getPaint = Memory::VMT<_GetPaintPower>(pl, Offsets::GetPaintPower);
+  return getPaint(pl, BOUNCE_POWER).m_State == 1;
+}
+
+bool ShouldEdgeJump(ServerEnt* pl, MoveAxes axes, bool crouch) {
+  Vector feet = pl->abs_origin();
+  CTraceFilterSimple filter;
+  filter.SetPassEntity(pl);
+  Vector hmin{-16.0f, -16.0f, 0.0f};
+  Vector hmax{16.0f, 16.0f, crouch ? 36.0f : 72.0f};
+  Vector groundFrom{feet.x, feet.y, feet.z + 8.0f};
+  Vector groundTo{feet.x, feet.y, feet.z - 16.0f};
+  CGameTrace groundTr;
+  if (!engine->TraceHull(groundFrom, groundTo, hmin, hmax, MASK_PLAYERSOLID,
+                         filter, groundTr) ||
+      groundTr.startsolid || groundTr.allsolid ||
+      groundTr.plane.normal.z < kFloorNormalZ) {
+    return false;
+  }
+  float z0 = groundTr.endpos.z;
+  Vector n0 = groundTr.plane.normal;
+
+  Vector vel = pl->abs_velocity();
+  float speed2d = vel.Length2D();
+  Vector u{0.0f, 0.0f, 0.0f};
+  if (speed2d >= 40.0f) {
+    u = Vector{vel.x / speed2d, vel.y / speed2d, 0.0f};
+  } else {
+    Vector camFwd, camRight;
+    Math::AngleVectors(QAngle{0.0f, engine->GetAngles(Slot()).y, 0.0f}, &camFwd,
+                       &camRight, nullptr);
+    u = camFwd * axes.fwd + camRight * axes.side;
+    u.z = 0.0f;
+    float len = u.Length2D();
+    if (len < 1e-3f) return false;
+    u.x /= len;
+    u.y /= len;
+  }
+
+  float horizStep = std::clamp(speed2d * 0.05f, 18.0f, 36.0f);
+  float expectedZ = z0 - (n0.x * u.x + n0.y * u.y) / n0.z * horizStep;
+  float px = feet.x + u.x * horizStep;
+  float py = feet.y + u.y * horizStep;
+  Vector probeTop{px, py, expectedZ + 32.0f};
+  Vector probeBot{px, py, expectedZ - 40.0f};
+  CGameTrace probeTr;
+  bool hit = engine->TraceHull(probeTop, probeBot, hmin, hmax, MASK_PLAYERSOLID,
+                               filter, probeTr);
+  if (probeTr.startsolid || probeTr.allsolid) return false;
+  if (!hit || probeTr.fraction >= 1.0f ||
+      probeTr.plane.normal.z < kFloorNormalZ ||
+      expectedZ - probeTr.endpos.z > 28.0f) {
+    return true;
+  }
+
+  QAngle downAng{90.0f, 0.0f, 0.0f};
+  CGameTrace liq;
+  bool liqHit =
+      engine->Trace(probeTop, downAng, 72.0f, MASK_WATER, filter, liq);
+  return liq.startsolid ||
+         (liqHit && liq.fraction < 1.0f && liq.endpos.z > probeTr.endpos.z);
+}
+
+int EdgeJumpTrigger(ServerEnt* pl, MoveAxes axes, bool crouch) {
+  if (!pl || !pl->ground_entity()) return 0;
+  if (!crouch && PlayerBounceActive(pl)) return 2;
+  return ShouldEdgeJump(pl, axes, crouch) ? 1 : 0;
+}
+
 p2h::MacroResult HandleMove(ExecCtx& ctx, const p2h::MoveCmd& cmd) {
   int ticks = std::clamp(cmd.ticks(), 1, kMaxMoveTicks);
   MoveAxes axes = AxesForDir(cmd.dir());
   bool jump = cmd.jump();
   bool crouch = cmd.crouch();
+  p2h::MoveStop stopOn = cmd.stop_on();
 
   auto startFeet = std::make_shared<Vector>();
   auto alive = std::make_shared<bool>(false);
   auto alreadyExited = std::make_shared<bool>(false);
-  if (!ctx.OnMain([startFeet, alive, alreadyExited, axes, jump, crouch]() {
+  auto startGrounded = std::make_shared<bool>(true);
+  auto initTrig = std::make_shared<int>(0);
+  if (!ctx.OnMain([startFeet, alive, alreadyExited, startGrounded, initTrig,
+                   axes, jump, crouch, stopOn]() {
         ServerEnt* pl = server->GetPlayer(1);
         if (pl) *startFeet = pl->abs_origin();
         if (PuzzleExit::Get()) {
@@ -867,37 +948,161 @@ p2h::MacroResult HandleMove(ExecCtx& ctx, const p2h::MoveCmd& cmd) {
         }
         if (!PlayerAlive(pl) || !session->isRunning) return;
         *alive = true;
-        SetMoveFramebulk(axes.side, axes.fwd, jump, crouch);
+        *startGrounded = static_cast<bool>(pl->ground_entity());
+        if (stopOn == p2h::MOVE_STOP_EDGE_JUMP && *startGrounded) {
+          *initTrig = EdgeJumpTrigger(pl, axes, crouch);
+        }
+        SetMoveFramebulk(axes.side, axes.fwd,
+                         (*initTrig != 0) ? true : jump, crouch);
       }))
     return ctx.Cancelled();
   if (*alreadyExited)
     return ctx.MakeAt(true, p2h::OK, *startFeet, "chamber complete");
   if (!*alive) return ctx.Make(false, p2h::CANCELLED, "no player");
 
+  struct TickState {
+    bool alive = false;
+    bool exited = false;
+    bool grounded = false;
+    bool bounced = false;
+    int trig = 0;
+    Vector feet{0, 0, 0};
+    Vector vel{0, 0, 0};
+  };
+
+  if (stopOn == p2h::MOVE_STOP_EDGE_JUMP && !*startGrounded) {
+    ctx.Step(1);
+    auto st = std::make_shared<TickState>();
+    if (!ctx.OnMain([st]() {
+          ClearFramebulk();
+          st->exited = PuzzleExit::Get();
+          ServerEnt* pl = server->GetPlayer(1);
+          st->alive = session->isRunning && PlayerAlive(pl);
+          if (pl) {
+            st->feet = pl->abs_origin();
+            st->vel = pl->abs_velocity();
+          }
+        }))
+      return ctx.Cancelled();
+    float moved = (st->feet - *startFeet).Length();
+    if (!st->alive)
+      return ctx.MakeAt(false, p2h::CANCELLED, st->feet, "player died", 0.0f,
+                        moved);
+    std::string detail =
+        st->exited ? "chamber complete"
+                   : Utils::ssprintf("already airborne vel=(%.0f, %.0f, %.0f)",
+                                     st->vel.x, st->vel.y, st->vel.z);
+    return ctx.MakeAt(true, p2h::OK, st->feet, detail, 0.0f, moved);
+  }
+
   bool dead = false;
   bool exited = false;
-  for (int done = 0; done < ticks;) {
-    int batch = std::min(kTickBatch, ticks - done);
-    ctx.Step(batch);
-    done += batch;
-    if (ctx.grpc && ctx.grpc->IsCancelled()) {
-      Scheduler::OnMainThread([]() { ClearFramebulk(); });
-      return ctx.Cancelled();
+  std::string stopDetail;
+
+  if (stopOn == p2h::MOVE_STOP_NONE) {
+    for (int done = 0; done < ticks;) {
+      int batch = std::min(kTickBatch, ticks - done);
+      ctx.Step(batch);
+      done += batch;
+      if (ctx.grpc && ctx.grpc->IsCancelled()) {
+        Scheduler::OnMainThread([]() { ClearFramebulk(); });
+        return ctx.Cancelled();
+      }
+      if (PuzzleExit::Get()) {
+        exited = true;
+        break;
+      }
+      auto stillAlive = std::make_shared<bool>(false);
+      if (!ctx.OnMain([stillAlive]() {
+            *stillAlive =
+                session->isRunning && PlayerAlive(server->GetPlayer(1));
+          })) {
+        Scheduler::OnMainThread([]() { ClearFramebulk(); });
+        return ctx.Cancelled();
+      }
+      if (!*stillAlive) {
+        dead = true;
+        break;
+      }
     }
-    if (PuzzleExit::Get()) {
-      exited = true;
-      break;
-    }
-    auto stillAlive = std::make_shared<bool>(false);
-    if (!ctx.OnMain([stillAlive]() {
-          *stillAlive = session->isRunning && PlayerAlive(server->GetPlayer(1));
-        })) {
-      Scheduler::OnMainThread([]() { ClearFramebulk(); });
-      return ctx.Cancelled();
-    }
-    if (!*stillAlive) {
-      dead = true;
-      break;
+  } else {
+    bool sawAirborne = !*startGrounded;
+    bool jumping = (*initTrig != 0);
+    bool jumpWasBounce = (*initTrig == 2);
+    int jumpHeld = 0;
+    for (int done = 0; done < ticks;) {
+      ctx.Step(1);
+      ++done;
+      if (jumping) ++jumpHeld;
+      if (ctx.grpc && ctx.grpc->IsCancelled()) {
+        Scheduler::OnMainThread([]() { ClearFramebulk(); });
+        return ctx.Cancelled();
+      }
+      if (PuzzleExit::Get()) {
+        exited = true;
+        break;
+      }
+      auto st = std::make_shared<TickState>();
+      if (!ctx.OnMain([st, stopOn, axes, crouch, jumping,
+                       canJump = (done < ticks)]() {
+            ServerEnt* pl = server->GetPlayer(1);
+            st->alive = session->isRunning && PlayerAlive(pl);
+            if (!st->alive) return;
+            st->feet = pl->abs_origin();
+            st->vel = pl->abs_velocity();
+            st->grounded = static_cast<bool>(pl->ground_entity());
+            st->bounced =
+                server->GetPortalLocal(pl).m_inAirState == IN_AIR_BOUNCED;
+            if (stopOn == p2h::MOVE_STOP_EDGE_JUMP && st->grounded &&
+                !jumping && canJump) {
+              st->trig = EdgeJumpTrigger(pl, axes, crouch);
+              if (st->trig != 0)
+                SetMoveFramebulk(axes.side, axes.fwd, true, crouch);
+            }
+          })) {
+        Scheduler::OnMainThread([]() { ClearFramebulk(); });
+        return ctx.Cancelled();
+      }
+      if (!st->alive) {
+        dead = true;
+        break;
+      }
+      if (stopOn == p2h::MOVE_STOP_AIRBORNE) {
+        if (!st->grounded) {
+          stopDetail = Utils::ssprintf("airborne vel=(%.0f, %.0f, %.0f)",
+                                       st->vel.x, st->vel.y, st->vel.z);
+          break;
+        }
+      } else if (stopOn == p2h::MOVE_STOP_LANDED) {
+        if (!st->grounded) {
+          sawAirborne = true;
+        } else if (sawAirborne) {
+          stopDetail = Utils::ssprintf("landed at (%.0f, %.0f, %.0f)",
+                                       st->feet.x, st->feet.y, st->feet.z);
+          break;
+        }
+      } else if (stopOn == p2h::MOVE_STOP_EDGE_JUMP) {
+        if (!st->grounded) {
+          const char* tag = (jumpWasBounce || st->bounced) ? "bounce_jump"
+                            : jumping                      ? "edge_jump"
+                                                           : "airborne";
+          stopDetail = Utils::ssprintf("%s vel=(%.0f, %.0f, %.0f)", tag,
+                                       st->vel.x, st->vel.y, st->vel.z);
+          break;
+        }
+        if (jumping && jumpHeld >= kJumpHold) {
+          stopDetail = Utils::ssprintf(
+              "%s vel=(%.0f, %.0f, %.0f)",
+              jumpWasBounce ? "bounce_jump" : "edge_jump", st->vel.x, st->vel.y,
+              st->vel.z);
+          break;
+        }
+        if (st->trig != 0) {
+          jumping = true;
+          jumpWasBounce = (st->trig == 2);
+          jumpHeld = 0;
+        }
+      }
     }
   }
 
@@ -915,8 +1120,10 @@ p2h::MacroResult HandleMove(ExecCtx& ctx, const p2h::MoveCmd& cmd) {
                       moved);
 
   std::string detail =
-      exited ? "chamber complete"
-             : Utils::ssprintf("moved %.0fu in %d ticks", moved, ctx.ticks);
+      exited              ? "chamber complete"
+      : !stopDetail.empty() ? stopDetail
+                          : Utils::ssprintf("moved %.0fu in %d ticks", moved,
+                                            ctx.ticks);
   return ctx.MakeAt(true, p2h::OK, *finalFeet, detail, 0.0f, moved);
 }
 

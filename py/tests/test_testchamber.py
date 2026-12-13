@@ -20,7 +20,9 @@ from testchamber import load_skill_prompt
 from testchamber import run_episode
 from testchamber import run_turn
 from testchamber import semantic_diff
+from testchamber.bendy import _move_stop
 from testchamber.smoke import resolve_gate_names
+from testchamber.world import _PAINT_POWERS
 from testchamber.world import Beam
 from testchamber.world import Bridge
 from testchamber.world import Funnel
@@ -458,12 +460,13 @@ def test_project_state_doors_monster_box_and_floor_buttons() -> None:
 
 
 def test_smoke_resolve_gate_names_includes_g5() -> None:
-    """Smoke CLI resolves g5-g7 explicitly and includes all of them in all."""
+    """Smoke CLI resolves g5-g8 explicitly and includes all of them in all."""
     assert resolve_gate_names('g5') == ['g5']
     assert resolve_gate_names('g6') == ['g6']
     assert resolve_gate_names('g7') == ['g7']
+    assert resolve_gate_names('g8') == ['g8']
     all_gates = resolve_gate_names('all')
-    assert 'g5' in all_gates and 'g6' in all_gates and 'g7' in all_gates
+    assert all(g in all_gates for g in ('g5', 'g6', 'g7', 'g8'))
 
 
 def test_funnel_geometry_and_polarity() -> None:
@@ -1002,3 +1005,121 @@ def test_worldview_diff_and_where_with_array_entity_state() -> None:
     diff = semantic_diff(s1, s2)
     assert 'moving: False->True' in diff
     assert 'phase: start->to_end' in diff
+
+
+def test_project_state_paint_sprayer_and_painted_cube() -> None:
+    """Paint sprayers decode active/paint_type and painted cubes add paint_type."""
+    for raw_type, expected in (
+        (0, 'bounce'),
+        (2, 'speed'),
+        (3, 'portal'),
+        (4, 'cleanse'),
+        (99, 'cleanse'),
+    ):
+        st = _project_state(
+            'info_paint_sprayer',
+            {'m_bActive': raw_type == 0, 'm_PaintPowerType': raw_type},
+        )
+        assert st == {'active': raw_type == 0, 'paint_type': expected}
+    assert _project_state('info_paint_sprayer', {}) == {
+        'active': False,
+        'paint_type': 'cleanse',
+    }
+
+    unpainted = _project_state(
+        'prop_weighted_cube',
+        {'m_nCubeType': 0, 'm_bActivated': False, 'm_nCurrentPaintedType': 4},
+    )
+    assert unpainted == {'cube_type': 'standard', 'on_button': False}
+    assert 'paint_type' not in unpainted
+
+    for raw_type, expected in ((0, 'bounce'), (2, 'speed'), (3, 'portal')):
+        painted = _project_state(
+            'prop_weighted_cube',
+            {'m_nCubeType': 2, 'm_bActivated': True, 'm_nCurrentPaintedType': raw_type},
+        )
+        assert painted == {
+            'cube_type': 'reflective',
+            'on_button': True,
+            'paint_type': expected,
+        }
+
+
+def test_player_view_paint_power_and_on_ground() -> None:
+    """WorldView and semantic_diff expose paint_power and on_ground cleanly."""
+    assert _PAINT_POWERS == {0: None, 1: 'bounce', 2: 'speed', 3: 'portal'}
+    wv = WorldView()
+    for raw, expected in ((0, None), (1, 'bounce'), (2, 'speed'), (3, 'portal')):
+        snap = wv.observe(
+            pb.GameState(
+                server_tick=raw + 1,
+                health=100,
+                paint_power=raw,
+                on_ground=(raw % 2 == 0),
+                entity_snapshot=pb.EntitySnapshot(is_full_snapshot=True),
+            )
+        )
+        assert snap.me.paint_power == expected
+        assert snap.me.on_ground is (raw % 2 == 0)
+    s_a = wv.observe(
+        pb.GameState(
+            server_tick=10,
+            health=100,
+            paint_power=2,
+            on_ground=True,
+            entity_snapshot=pb.EntitySnapshot(is_full_snapshot=True),
+        )
+    )
+    s_b = wv.observe(
+        pb.GameState(
+            server_tick=11,
+            health=100,
+            paint_power=0,
+            on_ground=False,
+            entity_snapshot=pb.EntitySnapshot(is_full_snapshot=True),
+        )
+    )
+    diff = semantic_diff(s_a, s_b)
+    assert 'paint_power: speed -> None' in diff
+    assert 'on_ground: True -> False' in diff
+
+
+def test_move_stop_on_validation_and_forwarding() -> None:
+    """Move stop_on validates modes, raises on bad input, and forwards to MoveCmd."""
+    assert _move_stop(None) == 0
+    assert _move_stop('airborne') == 1
+    assert _move_stop('edge_jump') == 2
+    assert _move_stop('EDGE_JUMP') == 2
+    assert _move_stop('landed') == 3
+    for val in (0, 1, 2, 3):
+        assert _move_stop(val) == val
+    for bad in ('invalid', '', 4, -1, True, False):
+        with pytest.raises(ValueError, match='stop_on'):
+            _move_stop(bad)  # type: ignore[arg-type]
+
+    seen_reqs: list[pb.MacroRequest] = []
+
+    def _capture(
+        req: pb.MacroRequest, state: pb.GameState
+    ) -> tuple[pb.MacroResult, pb.GameState]:
+        seen_reqs.append(req)
+        return (
+            pb.MacroResult(ok=True, code=pb.OK, detail='ok', ticks_elapsed=1),
+            state,
+        )
+
+    bendy = Bendy(_StubTransport(macro_fn=_capture))
+    bendy.start_episode('test_map', auto_save_start=False)
+    with pytest.raises(ValueError, match='stop_on'):
+        bendy.move('forward', 10, stop_on='bogus')
+    assert not seen_reqs
+
+    for mode, expected_enum in (
+        (None, pb.MOVE_STOP_NONE),
+        ('airborne', pb.MOVE_STOP_AIRBORNE),
+        ('edge_jump', pb.MOVE_STOP_EDGE_JUMP),
+        ('landed', pb.MOVE_STOP_LANDED),
+    ):
+        bendy.move('forward', 120, stop_on=mode)
+        assert seen_reqs[-1].move.stop_on == expected_enum
+    assert "stop_on='landed'" in bendy._turn_trace[-1].args
