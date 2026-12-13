@@ -351,20 +351,20 @@ void LookBackAt(ExecCtx& ctx, uint32_t entKey) {
   ctx.Step(1);
 }
 
-void SeatEntity(void* ent, const Vector& origin, const QAngle& angles) {
-  Vector zeroVel{0, 0, 0};
+void SeatEntity(void* ent, const Vector& origin, const QAngle& angles,
+                const Vector& vel = Vector{0, 0, 0}) {
   using _Teleport =
       void(__rescall*)(void* ent, const Vector* pos, const QAngle* ang,
                        const Vector* vel, bool slowAccurate);
   _Teleport Teleport = Memory::VMT<_Teleport>(ent, Offsets::StartTouch + 11);
-  Teleport(ent, &origin, &angles, &zeroVel, true);
+  Teleport(ent, &origin, &angles, &vel, true);
   IPhysicsObject* phys = SE(ent)->collision().GetVPhysicsObject();
   if (phys) {
     Vector zero{0, 0, 0};
     using _SetVelocity = void(__rescall*)(void*, const Vector*, const Vector*);
     _SetVelocity SetVelocity =
         Memory::VMT<_SetVelocity>(phys, Offsets::SetVelocity);
-    SetVelocity(phys, &zero, &zero);
+    SetVelocity(phys, &vel, &zero);
   }
 }
 
@@ -601,7 +601,8 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
       break;
     }
 
-    Vector stand = plan->standPos;
+    auto stand = std::make_shared<Vector>(plan->standPos);
+    auto lastSupport = std::make_shared<Vector>(plan->standSupportOrigin);
     size_t wp = 0;
     int stallBatches = 0;
     Vector prevFeet{0, 0, 0};
@@ -621,8 +622,8 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
       };
       auto step = std::make_shared<StepState>();
       step->wp = wp;
-      if (!ctx.OnMain([step, plan, stand, dest, reachRadius, prevFeet, havePrev,
-                       budget, tickBudget]() {
+      if (!ctx.OnMain([step, plan, stand, lastSupport, dest, reachRadius,
+                       prevFeet, havePrev, budget, tickBudget]() {
             ServerEnt* pl = server->GetPlayer(1);
             if (pl) {
               step->feet = pl->abs_origin();
@@ -641,6 +642,19 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
               step->launched = true;
               return;
             }
+            if (plan->standSupportKey != 0) {
+              if (ServerEnt* sup = EntFromKey(plan->standSupportKey)) {
+                Vector cur = sup->abs_origin();
+                Vector delta = cur - *lastSupport;
+                if (delta.SquaredLength() > 1e-6f) {
+                  *stand += delta;
+                  for (size_t k = step->wp; k < plan->steps.size(); ++k) {
+                    plan->steps[k].pos += delta;
+                  }
+                  *lastSupport = cur;
+                }
+              }
+            }
             Vector feet = step->feet;
             float stepMoved2D =
                 havePrev
@@ -648,9 +662,9 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
                           .Length2D()
                     : 0.0f;
             float effReach = std::max(reachRadius, stepMoved2D * 0.6f);
-            if (Vector{feet.x - stand.x, feet.y - stand.y, 0}.Length2D() <=
+            if (Vector{feet.x - stand->x, feet.y - stand->y, 0}.Length2D() <=
                     effReach &&
-                std::fabs(feet.z - stand.z) <= 24.0f) {
+                std::fabs(feet.z - stand->z) <= 24.0f) {
               step->arrived = true;
               return;
             }
@@ -663,7 +677,7 @@ FollowOutcome FollowTo(ExecCtx& ctx, const Vector& dest, float reachRadius,
                            .Length2D() <= kFollowAdvance)
               ++w;
             step->wp = w;
-            Vector aim = (w < steps.size()) ? steps[w].pos : stand;
+            Vector aim = (w < steps.size()) ? steps[w].pos : *stand;
             Vector fwd{aim.x - feet.x, aim.y - feet.y, 0};
             Vector up{0, 0, 1};
             QAngle a{0, 0, 0};
@@ -1184,6 +1198,7 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
     p2h::ResultCode code = p2h::OK;
     std::string detail;
     uint32_t heldKey = 0;
+    uint32_t supportKey = 0;
     bool onButton = false;
     bool selfOnSeat = false;
     float clearR = 0;
@@ -1191,6 +1206,7 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
     float reachDist = 0;
     Vector seatOrigin{0, 0, 0};
     Vector seatCenter{0, 0, 0};
+    Vector supportOrigin{0, 0, 0};
   };
   auto pre = std::make_shared<Pre>();
   if (!ctx.OnMain([pre, targetPos, hasYaw = cmd.has_yaw(),
@@ -1228,6 +1244,19 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
           return;
         }
 
+        if (hitEnt && entityList) {
+          const CBaseHandle& h =
+              static_cast<const IHandleEntity*>(hitEnt)->GetRefEHandle();
+          int idx = h ? h.GetEntryIndex() : 0;
+          if (idx > 0 && idx < Offsets::NUM_ENT_ENTRIES) {
+            auto info = entityList->GetEntityInfoByIndex(idx);
+            if (info && info->m_pEntity == hitEnt) {
+              pre->supportKey =
+                  PackEntKey(idx, static_cast<uint16_t>(h.GetSerialNumber()));
+              pre->supportOrigin = SE(hitEnt)->abs_origin();
+            }
+          }
+        }
         pre->onButton =
             hitEnt && IsButtonClass(server->GetEntityClassName(hitEnt));
         float sink = pre->onButton ? kSeatBias : 0.0f;
@@ -1277,6 +1306,7 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
     bool displacedForButton = false;
     bool noStandoff = false;
     Vector seatedOrigin{0, 0, 0};
+    Vector seatSupportOrigin{0, 0, 0};
   };
   auto step = std::make_shared<SeatStep>();
   if (!ctx.OnMain([step, pre, hasYaw]() {
@@ -1284,14 +1314,26 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
         ServerEnt* pl = server->GetPlayer(1);
         if (!cube || !pl) return;
 
+        Vector supportDelta{0, 0, 0};
+        Vector curSupOrigin = pre->supportOrigin;
+        Vector supVel{0, 0, 0};
+        if (pre->supportKey != 0) {
+          if (ServerEnt* sup = EntFromKey(pre->supportKey)) {
+            curSupOrigin = sup->abs_origin();
+            supportDelta = curSupOrigin - pre->supportOrigin;
+            supVel = sup->abs_velocity();
+          }
+        }
+        Vector seatOrigin = pre->seatOrigin + supportDelta;
+        Vector seatCenter = pre->seatCenter + supportDelta;
+
         Vector pf = pl->abs_origin();
-        float gapXY =
-            Vector{pre->seatCenter.x - pf.x, pre->seatCenter.y - pf.y, 0}
-                .Length2D();
+        float gapXY = Vector{seatCenter.x - pf.x, seatCenter.y - pf.y, 0}
+                          .Length2D();
         float overlapR = HalfWidthXY(pl) + HalfWidthXY(cube) + kStandoffMargin;
         if (pre->selfOnSeat || gapXY < overlapR) {
           Vector standoff;
-          if (!FindPlayerStandoff(pre->seatOrigin, pre->clearR, pl, &standoff,
+          if (!FindPlayerStandoff(seatOrigin, pre->clearR, pl, &standoff,
                                   hasYaw, pre->targetYaw)) {
             step->noStandoff = true;
             return;
@@ -1302,8 +1344,9 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
             return;
           }
         }
-        SeatEntity(cube, pre->seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f});
-        step->seatedOrigin = pre->seatOrigin;
+        SeatEntity(cube, seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f}, supVel);
+        step->seatedOrigin = seatOrigin;
+        step->seatSupportOrigin = curSupOrigin;
         step->placed = true;
       }))
     return ctx.Cancelled();
@@ -1320,11 +1363,24 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
           ServerEnt* cube = EntFromKey(pre->heldKey);
           ServerEnt* pl = server->GetPlayer(1);
           if (!cube || !pl) return;
+          Vector supportDelta{0, 0, 0};
+          Vector curSupOrigin = pre->supportOrigin;
+          Vector supVel{0, 0, 0};
+          if (pre->supportKey != 0) {
+            if (ServerEnt* sup = EntFromKey(pre->supportKey)) {
+              curSupOrigin = sup->abs_origin();
+              supportDelta = curSupOrigin - pre->supportOrigin;
+              supVel = sup->abs_velocity();
+            }
+          }
           Vector seatOrigin{0, 0, 0};
-          if (!DownTraceRest(targetPos, cube, &seatOrigin, pl)) return;
+          if (!DownTraceRest(targetPos + supportDelta, cube, &seatOrigin, pl))
+            return;
           seatOrigin.z -= kSeatBias;
-          SeatEntity(cube, seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f});
+          SeatEntity(cube, seatOrigin, QAngle{0.0f, pre->targetYaw, 0.0f},
+                     supVel);
           step->seatedOrigin = seatOrigin;
+          step->seatSupportOrigin = curSupOrigin;
           step->placed = true;
         }))
       return ctx.Cancelled();
@@ -1342,15 +1398,22 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
           ServerEnt* cube = EntFromKey(pre->heldKey);
           if (!cube) return;
           Vector pos = cube->abs_origin();
+          Vector expected = step->seatedOrigin;
+          Vector supVel{0, 0, 0};
+          if (pre->supportKey != 0) {
+            if (ServerEnt* sup = EntFromKey(pre->supportKey)) {
+              expected += sup->abs_origin() - step->seatSupportOrigin;
+              supVel = sup->abs_velocity();
+            }
+          }
           float tol = HalfWidthXY(cube);
-          float driftXY = Vector{pos.x - step->seatedOrigin.x,
-                                 pos.y - step->seatedOrigin.y, 0}
-                              .Length2D();
+          float driftXY =
+              Vector{pos.x - expected.x, pos.y - expected.y, 0}.Length2D();
           if (driftXY > tol) return;
           QAngle cur = cube->abs_angles();
           if (std::fabs(NormalizeYaw(cur.y - pre->targetYaw)) > 0.5f ||
               std::fabs(cur.x) > 1.0f || std::fabs(cur.z) > 1.0f) {
-            SeatEntity(cube, pos, QAngle{0.0f, pre->targetYaw, 0.0f});
+            SeatEntity(cube, pos, QAngle{0.0f, pre->targetYaw, 0.0f}, supVel);
             *resnapped = true;
           }
         }))
@@ -1373,11 +1436,17 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
         ServerEnt* cube = EntFromKey(pre->heldKey);
         if (!cube) return;
         fin->pos = cube->abs_origin();
-        float driftXY = Vector{fin->pos.x - step->seatedOrigin.x,
-                               fin->pos.y - step->seatedOrigin.y, 0}
-                            .Length2D();
-        float driftZ = std::fabs(fin->pos.z - step->seatedOrigin.z);
-        fin->drift = (fin->pos - step->seatedOrigin).Length();
+        Vector expected = step->seatedOrigin;
+        if (pre->supportKey != 0) {
+          if (ServerEnt* sup = EntFromKey(pre->supportKey)) {
+            expected += sup->abs_origin() - step->seatSupportOrigin;
+          }
+        }
+        float driftXY =
+            Vector{fin->pos.x - expected.x, fin->pos.y - expected.y, 0}
+                .Length2D();
+        float driftZ = std::fabs(fin->pos.z - expected.z);
+        fin->drift = (fin->pos - expected).Length();
         float tol = HalfWidthXY(cube);
         fin->settled = driftXY <= tol && driftZ <= tol;
       }))

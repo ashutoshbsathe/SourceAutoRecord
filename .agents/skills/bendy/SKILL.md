@@ -29,6 +29,9 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
     - `prop_testchamber_door`: `open` (`@exit_door` is the chamber exit)
     - `prop_tractor_beam`: `active`, `reversed`, `speed`
     - `prop_wall_projector`: `active`
+    - `trigger_catapult` (faith plate): `active`, `launch_target` (`np.ndarray | None`), `player_speed`, `physics_speed`, `launch_dir` (unit vector)
+    - `npc_portal_turret_floor`: `alive`, `enabled`, `tipped`, `laser_on`
+    - `func_movelinear` (moving platform / piston): `start_pos`, `end_pos`, `speed`, `moving`, `phase` (`'start' | 'end' | 'to_end' | 'to_start'`)
 - `bendy.panels` -> `[id]`, `.where(kind=..., visible=..., seen=...)`
   - `Panel(id, kind, normal, corners, center, visible, seen)` (`corners` shape `(4, 3)`, `kind` in `{'floor', 'ceiling', 'wall', 'angled'}`)
   - `panel.uv(u, v)` returns the 3D world point on `[0, 1]^2`; `panel.world_to_uv(pt)` inverts it.
@@ -63,6 +66,9 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Portal taxonomy:** Continuous fields (`beams`, `funnels`, `bridges`) expose live portal-exiting segments with `.source in ('blue', 'orange')` (lasers transform rigidly via `Portal.M`; funnels/bridges re-center on `partner.center` along `partner.normal`); discrete throwables (cubes, turrets) transit portals via `Portal.M`.
 - **Excursion funnels:** Player cruise speed caps near `~125 u/s` (`wait()` coasts smoothly along `f.flow_dir`); steer/exit via `look()` + `move()`; `goto()` fails fast with `NOT_GROUND` while floating (`me.in_funnel`); drop held cubes into funnels with `look_at(pt)` + `use()` (not `place()`).
 - **Hard light bridges:** `b.kind == 'floor'` is walkable via `goto(b.uv(u, v))` and supports `place()`; `b.kind == 'wall'` blocks movement/bullets; portals and lasers pass through bridges.
+- **Faith plates (`trigger_catapult`):** `goto(plate.pos)` halts immediately on launch preserving momentum — follow with `wait()` to coast to landing or `move()` for air steering.
+- **Turrets (`npc_portal_turret_floor`):** `place()` stands held turrets back upright — disable a grabbed turret by dropping via `use()` (while moving or looking down), `traverse(color, drop=turret)`, or `place(..., yaw=wall_yaw)` facing a wall. Held cubes shield turret fire.
+- **Moving platforms & pistons (`func_movelinear`):** ride with `wait()`; `goto()` and `place()` track moving supports natively.
 - **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Use `give_up()` only when genuinely unsolvable.
 
 ## 3-Line NumPy Spatial Recipes

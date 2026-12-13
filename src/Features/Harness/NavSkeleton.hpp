@@ -80,6 +80,8 @@ class NavSkeleton {
     float residualDz = 0, residualDxy = 0;
     uint8_t code = NO_ROUTE;
     uint8_t blockReason = NONE;
+    uint32_t standSupportKey = 0;
+    Vector standSupportOrigin{0, 0, 0};
   };
 
   void Build(const std::string& mapName);

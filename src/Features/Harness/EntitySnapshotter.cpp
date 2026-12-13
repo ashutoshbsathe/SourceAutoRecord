@@ -158,6 +158,10 @@ const CuratedStatusField kCuratedStatusFields[] = {
     {"prop_weighted_cube", "m_bActivated", HDEM_BOOL},
     {"point_laser_target", "m_bPowered", HDEM_BOOL},
     {"trigger_catapult", "m_bDisabled", HDEM_BOOL},
+    {"trigger_catapult", "m_flPlayerVelocity", HDEM_FLOAT},
+    {"trigger_catapult", "m_flPhysicsVelocity", HDEM_FLOAT},
+    {"trigger_catapult", "m_vecLaunchAngles", HDEM_VEC3},
+    {"trigger_catapult", "m_bOnlyVelocityCheck", HDEM_BOOL},
     {"trigger_portal_cleanser", "m_bDisabled", HDEM_BOOL},
     {"prop_floor_cube_button", "m_bButtonState", HDEM_BOOL},
     {"prop_floor_ball_button", "m_bButtonState", HDEM_BOOL},
@@ -169,6 +173,16 @@ const CuratedStatusField kCuratedStatusFields[] = {
     {"prop_tractor_beam", "m_bEnabled", HDEM_BOOL},
     {"prop_tractor_beam", "m_flLinearForce", HDEM_FLOAT},
     {"prop_wall_projector", "m_bEnabled", HDEM_BOOL},
+    {"npc_portal_turret_floor", "m_lifeState", HDEM_BYTE},
+    {"npc_portal_turret_floor", "m_bLaserOn", HDEM_BOOL},
+    {"npc_portal_turret_floor", "m_bEnabled", HDEM_BOOL},
+    {"npc_portal_turret_floor", "m_bSelfDestructing", HDEM_BOOL},
+    {"npc_portal_turret_floor", "m_bCarriedByPlayer", HDEM_BOOL},
+    {"func_movelinear", "m_vecPosition1", HDEM_VEC3},
+    {"func_movelinear", "m_vecPosition2", HDEM_VEC3},
+    {"func_movelinear", "m_vecFinalDest", HDEM_VEC3},
+    {"func_movelinear", "m_flSpeed", HDEM_FLOAT},
+    {"func_movelinear", "m_movementType", HDEM_INT32},
 };
 }  // namespace
 

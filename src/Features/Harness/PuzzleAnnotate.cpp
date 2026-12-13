@@ -1,6 +1,7 @@
 #include "PuzzleAnnotate.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -64,6 +65,7 @@ static const std::unordered_map<std::string, Color> kClassColors = {
     {"trigger_catapult", {255, 105, 180}},        // faith plate - pink
     {"prop_tractor_beam", {180, 255, 60}},        // funnel - lime
     {"prop_wall_projector", {0, 220, 255}},       // light bridge - cyan
+    {"func_movelinear", {255, 165, 0}},           // moving platform - orange
 };
 
 // Whether this class is annotated/marked; MarkTable consults this too so the
@@ -75,6 +77,46 @@ bool IsHarnessMarkedClass(const char* className) {
 static bool EndsWith(const char* s, const char* suffix) {
   size_t sl = std::strlen(s), fl = std::strlen(suffix);
   return sl >= fl && std::memcmp(s + sl - fl, suffix, fl) == 0;
+}
+
+static bool EndsWithPistDigits(const char* name) {
+  size_t len = std::strlen(name), end = len;
+  while (end > 0 && std::isdigit(static_cast<unsigned char>(name[end - 1]))) {
+    --end;
+  }
+  return end < len && end >= 4 && std::memcmp(name + end - 4, "pist", 4) == 0;
+}
+
+static bool IsMarkedMoveLinear(void* ent, const char* name) {
+  if (!name || !*name) return false;
+  if (std::strstr(name, "elevator_door") || std::strstr(name, "lift_door") ||
+      std::strstr(name, "lower_clip") ||
+      std::strstr(name, "collision_stairs") ||
+      std::strncmp(name, "rbut", 4) == 0 ||
+      (std::strncmp(name, "mon", 3) == 0 &&
+       std::isdigit(static_cast<unsigned char>(name[3]))) ||
+      (std::strncmp(name, "cp", 2) == 0 &&
+       std::isdigit(static_cast<unsigned char>(name[2])))) {
+    return false;
+  }
+  if (!EndsWith(name, "lift_platform") &&
+      !EndsWith(name, "track_lift_movelinear") && !EndsWithPistDigits(name)) {
+    return false;
+  }
+  if (entityList && server) {
+    for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
+      auto info = entityList->GetEntityInfoByIndex(i);
+      if (!info || !info->m_pEntity || info->m_pEntity == ent) continue;
+      const char* oc = server->GetEntityClassName(info->m_pEntity);
+      if (!oc || std::strcmp(oc, "func_movelinear") != 0) continue;
+      if (entityList->LookupEntity(
+              SE(info->m_pEntity)->field<CBaseHandle>("m_hMoveParent")) ==
+          ent) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 static void ExpandBounds(Vector& bmin, Vector& bmax, const Vector& p) {
@@ -215,6 +257,28 @@ bool IsHarnessMarkedEntity(void* ent, const char* className) {
         entityList->LookupEntity(se->field<CBaseHandle>("m_hMoveParent"))) {
       return false;
     }
+  }
+  if (!std::strcmp(className, "trigger_catapult")) {
+    auto se = SE(ent);
+    if (se->field<bool>("m_bOnlyVelocityCheck")) return false;
+    const char* name = server ? server->GetEntityName(ent) : nullptr;
+    if (name && *name &&
+        (std::strstr(name, "-helperTrigger") || std::strstr(name, "tube_") ||
+         std::strstr(name, "vel_check") || std::strncmp(name, "fiz", 3) == 0 ||
+         std::strncmp(name, "dfizz", 5) == 0)) {
+      return false;
+    }
+    bool hasTarget =
+        entityList &&
+        entityList->LookupEntity(se->field<CBaseHandle>("m_hLaunchTarget")) !=
+            nullptr;
+    if (se->field<float>("m_flPlayerVelocity") < 150.0f && !hasTarget) {
+      return false;
+    }
+  }
+  if (!std::strcmp(className, "func_movelinear")) {
+    const char* name = server ? server->GetEntityName(ent) : nullptr;
+    if (!IsMarkedMoveLinear(ent, name)) return false;
   }
   return true;
 }

@@ -1,6 +1,6 @@
 """End-to-end live-game smoke suite for the TestChamber (bendy) harness.
 
-Exercises Gates G1-G6 against a live Portal 2 SAR Harness instance:
+Exercises Gates G1-G7 against a live Portal 2 SAR Harness instance:
   - g1: Handshake/PhysicsConstants, visible/seen, corners[4], OBBs, beams,
         portal matrix_to_linked M, camera-FOV-gated raycast, frame-sync,
         and OBS_GLOBAL vs OBS_EGOCENTRIC.
@@ -13,6 +13,8 @@ Exercises Gates G1-G6 against a live Portal 2 SAR Harness instance:
         enriched Raycast SurfaceKind & ignore_transparent, egocentric + .p2sav.
   - g6: Excursion funnels, hard light bridges, unified portal provenance,
         in_funnel NOT_GROUND guard, bridge walk/place/raycast, egocentric + .p2sav.
+  - g7: Faith plates, turrets, moving platforms/pistons, floor button variants,
+        and egocentric + .p2sav round-trip.
 
 Usage:
     PYTHONPATH=py uv run python -m testchamber.smoke
@@ -55,6 +57,11 @@ DEFAULT_G5_SURFACE_MAP = 'workshop/797611191256573720/1553906433'
 DEFAULT_G6_BRIDGE_MAP = 'workshop/925933608038984203/1528060246'
 DEFAULT_G6_BRIDGE_PLACE_MAP = 'workshop/796321048332079361/1397670623'
 DEFAULT_G6_FUNNEL_MAP = 'workshop/650003524254855359/1447706644'
+DEFAULT_G7_CATAPULT_MAP = 'workshop/931567283150289173/1532030374'
+DEFAULT_G7_MOVER_MAP = 'workshop/2020475078799287825/1686428355'
+DEFAULT_G7_HAMMER_MAP = 'workshop/40859876106313880/above_01'
+DEFAULT_G7_TURRET_MAP = 'workshop/595859641594197894/cubejump_practice_1'
+DEFAULT_G7_BALL_BTN_MAP = 'workshop/928173417862098216/1462057267'
 
 _SCAFFOLD_FIZZLER_SUFFIXES = ('-fizz_invis', '-dn_fizz', '-lift_fizzler')
 
@@ -1593,6 +1600,444 @@ def run_gate_g6(ctx: SmokeContext) -> str:
     return '; '.join(parts)
 
 
+def _exec_setup(
+    ctx: SmokeContext, bendy: Bendy, cmd: str, *, wait_ticks: int = 5
+) -> None:
+    """Run a harness setup console command and refresh Bendy's snapshot."""
+    ctx.transport.execute_command(f'sv_cheats 1; {cmd}')
+    bendy.wait(wait_ticks)
+
+
+def _wait_cube_settle(
+    bendy: Bendy,
+    cube_mark: int,
+    *,
+    max_z: float,
+    rounds: int = 6,
+    ticks: int = 20,
+) -> Entity:
+    """Wait until a dropped cube lands below max_z and comes nearly to rest."""
+    cube = bendy.entities[cube_mark]
+    for _ in range(rounds):
+        if float(cube.pos[2]) < max_z and float(np.linalg.norm(cube.vel)) < 5.0:
+            break
+        bendy.wait(ticks)
+        cube = bendy.entities[cube_mark]
+    return cube
+
+
+def _run_g7_catapult_piston_and_cube_btn(ctx: SmokeContext) -> str:
+    """Verify catapult filter/launch, parent-chained leaf piston, and cube button."""
+    map_name = DEFAULT_G7_CATAPULT_MAP
+    if ctx.config.check_local_maps and not map_is_installed(map_name):
+        raise SkipGate(f'G7 catapult map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    cats = bendy.entities.where('trigger_catapult')
+    require(
+        not any('fiz19' in e.name for e in cats),
+        f'noise catapult fiz19-brush was not filtered: {[e.name for e in cats]}',
+    )
+    fp17 = bendy.entities.by_name('fp17-trigger')
+    require(
+        fp17 is not None and fp17.cls == 'trigger_catapult',
+        f'fp17-trigger missing from entities: {cats}',
+    )
+    assert fp17 is not None
+    lt = fp17.state.get('launch_target')
+    require(
+        fp17.state.get('active') is True
+        and lt is not None
+        and float(np.linalg.norm(lt - np.array((0.0, 704.0, 448.0)))) < 16.0
+        and float(fp17.state.get('player_speed', 0.0)) > 800.0
+        and abs(float(np.linalg.norm(fp17.state['launch_dir'])) - 1.0) < 1e-3,
+        f'bad fp17-trigger state: {fp17.state}',
+    )
+
+    movers = bendy.entities.where('func_movelinear')
+    require(
+        not any(
+            'elev_exit' in e.name or 'pist1' in e.name or 'pist2' in e.name
+            for e in movers
+        ),
+        f'non-leaf or elevator movelinear leaked: {[e.name for e in movers]}',
+    )
+    pist = bendy.entities.by_name('pl89-pist3')
+    require(
+        pist is not None and pist.cls == 'func_movelinear',
+        f'pl89-pist3 missing from func_movelinear: {[e.name for e in movers]}',
+    )
+    assert pist is not None
+    p_start = pist.state['start_pos']
+    p_end = pist.state['end_pos']
+    pist_span = float(p_end[2] - p_start[2])
+    require(
+        abs(float(p_start[2]) + 64.0) < 16.0
+        and abs(float(p_end[2]) - 320.0) < 16.0
+        and pist_span > 350.0
+        and abs(float(pist.state['speed']) - 150.0) < 10.0
+        and pist.state['phase'] == 'start',
+        f'pl89-pist3 parent-chained bounds wrong: {pist.state}',
+    )
+
+    _g5_goto(bendy, [1856.0, 320.0, 640.0], '1532030374 grate-vantage')
+    bendy.shoot('blue', [1984.0, 384.0, 704.0])
+    bendy.shoot('orange', [1216.0, 320.0, 896.0])
+    bendy.wait(10)
+    require(bendy.portals.blue.linked, '1532030374 portals did not link through grate')
+    bendy.traverse('blue')
+    bendy.wait(60)
+    require(
+        float(bendy.me.pos[2]) < 430.0,
+        f'portal drop onto z=384 deck failed: me.pos={bendy.me.pos}',
+    )
+
+    bt15 = bendy.entities.by_name('bt15-btn')
+    require(
+        bt15 is not None
+        and bt15.cls == 'prop_floor_cube_button'
+        and bt15.state.get('pressed') is False,
+        f'bt15-btn missing or pre-pressed: {bt15}',
+    )
+    assert bt15 is not None
+    _g5_goto(bendy, [1344.0, 576.0, 384.0], '1532030374 to-bt28-1')
+    _g5_goto(bendy, [1344.0, 944.0, 384.0], '1532030374 to-bt28-2')
+    bt28 = bendy.entities.by_name('bt28-output')
+    require(bt28 is not None, 'bt28-output dropper button missing')
+    assert bt28 is not None
+    bendy.press(bt28)
+    cube = bendy.entities.first('prop_weighted_cube')
+    require(cube is not None, 'cd27-box missing after bt28 press')
+    assert cube is not None
+    cube = _wait_cube_settle(bendy, cube.mark, max_z=460.0)
+    _g5_goto(bendy, [1344.0, 768.0, 384.0], '1532030374 to-cd27')
+    bendy.grab(cube)
+    _g5_goto(bendy, bt15.pos, '1532030374 carry-to-bt15')
+    bendy.place(bt15.pos, yaw=0.0)
+    bendy.wait(15)
+    bt15_after = bendy.entities[bt15.mark]
+    require(
+        bt15_after.state.get('pressed') is True,
+        f'prop_floor_cube_button bt15-btn did not press: {bt15_after.state}',
+    )
+
+    _g5_goto(bendy, [1344.0, 576.0, 384.0], '1532030374 pit-detour-1')
+    _g5_goto(bendy, [1056.0, 576.0, 384.0], '1532030374 pit-detour-2')
+    _g5_goto(bendy, [1056.0, 704.0, 384.0], '1532030374 fp17-approach')
+    bendy.goto(fp17.pos)
+    v_launch = float(np.linalg.norm(bendy.me.vel))
+    vx_launch = float(bendy.me.vel[0])
+    vz_launch = float(bendy.me.vel[2])
+    require(
+        v_launch > 600.0 and vx_launch < -400.0 and vz_launch > 200.0,
+        f'goto(fp17) did not preserve launch momentum: vel={bendy.me.vel}',
+    )
+    x0 = float(bendy.me.pos[0])
+    bendy.wait(3)
+    require(
+        float(bendy.me.pos[0]) < x0 - 20.0,
+        f'faith plate flight did not coast west: x {x0:.1f}->{bendy.me.pos[0]:.1f}',
+    )
+    return (
+        f'catapult+piston+cube_btn ok (fp17 v={v_launch:.0f}u/s -> '
+        f'x={bendy.me.pos[0]:.0f}, pl89_span={pist_span:.0f}u, bt15=True)'
+    )
+
+
+def _run_g7_moving_platform_and_ego(ctx: SmokeContext) -> str:
+    """Verify raillift filter, moving goto on/off + place, and ego + .p2sav."""
+    map_name = DEFAULT_G7_MOVER_MAP
+    if ctx.config.check_local_maps and not map_is_installed(map_name):
+        raise SkipGate(f'G7 mover map not installed locally: {map_name}')
+
+    bendy = ctx.make_bendy()
+    bendy.start_episode(map_name, obs_mode='global', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+
+    movers = bendy.entities.where('func_movelinear')
+    require(
+        not any('elev_exit' in e.name for e in movers),
+        f'elev_exit was not filtered out: {[e.name for e in movers]}',
+    )
+    lift = bendy.entities.by_name('raillift59-track_lift_movelinear')
+    require(
+        lift is not None and lift.cls == 'func_movelinear',
+        f'raillift59 missing: {[e.name for e in movers]}',
+    )
+    assert lift is not None
+    require(
+        abs(float(lift.state['start_pos'][0]) - 1856.0) < 16.0
+        and abs(float(lift.state['end_pos'][0]) - 2752.0) < 16.0
+        and abs(float(lift.state['speed']) - 100.0) < 5.0
+        and lift.state['moving'] is False
+        and lift.state['phase'] == 'start',
+        f'raillift59 initial state wrong: {lift.state}',
+    )
+
+    _exec_setup(
+        ctx,
+        bendy,
+        'ent_fire le9-laser TurnOff; ent_fire fiz28-brush Disable; '
+        'ent_fire delay55 SetStateATrue; setpos_exact 1856 1388 132',
+        wait_ticks=35,
+    )
+    _exec_setup(
+        ctx,
+        bendy,
+        'ent_fire cd13-box* AddOutput "origin 1856 1420 152"',
+        wait_ticks=15,
+    )
+    cube = bendy.entities.by_name('cd13-box')
+    require(cube is not None, 'cd13-box missing on 1686428355')
+    assert cube is not None
+    bendy.grab(cube)
+
+    _exec_setup(
+        ctx,
+        bendy,
+        'ent_fire raillift59-track_lift_movelinear SetPosition 1',
+        wait_ticks=4,
+    )
+    lift_mv = bendy.entities[lift.mark]
+    require(
+        lift_mv.state['moving'] is True and lift_mv.state['phase'] == 'to_end',
+        f'raillift59 did not start moving to_end: {lift_mv.state}',
+    )
+
+    bendy.place([float(lift_mv.pos[0]), 1448.0, 128.0])
+    cube_placed = bendy.entities[cube.mark]
+    require(
+        bendy.me.held_mark is None and abs(float(cube_placed.pos[1]) - 1472.0) < 72.0,
+        f'moving-platform place() missed deck: cube.pos={cube_placed.pos}',
+    )
+
+    lift_now = bendy.entities[lift.mark]
+    require(
+        lift_now.state['moving'] is True,
+        f'raillift59 stopped before boarding: {lift_now.state}',
+    )
+    bendy.goto([float(lift_now.pos[0]) + 16.0, 1472.0, 128.0])
+    require(
+        abs(float(bendy.me.pos[1]) - 1472.0) < 72.0,
+        f'goto onto moving raillift59 missed platform: me.pos={bendy.me.pos}',
+    )
+
+    x_on = float(bendy.me.pos[0])
+    bendy.wait(20)
+    x_rode = float(bendy.me.pos[0])
+    require(
+        x_rode > x_on + 15.0,
+        f'riding raillift59 did not carry player east: x {x_on:.1f}->{x_rode:.1f}',
+    )
+
+    _exec_setup(
+        ctx,
+        bendy,
+        'ent_fire raillift59-track_lift_movelinear SetPosition 0',
+        wait_ticks=5,
+    )
+    lift_rev = bendy.entities[lift.mark]
+    require(
+        lift_rev.state['moving'] is True and lift_rev.state['phase'] == 'to_start',
+        f'raillift59 did not reverse to_start: {lift_rev.state}',
+    )
+    for _ in range(12):
+        if float(bendy.me.pos[0]) < 2000.0:
+            break
+        bendy.wait(15)
+    off_x = float(np.clip(bendy.me.pos[0], 1856.0, 1984.0))
+    bendy.goto([off_x, 1344.0, 128.0])
+    require(
+        float(bendy.me.pos[1]) < 1412.0,
+        f'goto off moving raillift59 failed: me.pos={bendy.me.pos}',
+    )
+
+    bendy.start_episode(map_name, obs_mode='egocentric', auto_save_start=False)
+    _clear_corridor(bendy, ctx.config.corridor_ticks)
+    require(
+        all(e.seen for e in bendy.entities.where('func_movelinear')),
+        'egocentric mode leaked unseen func_movelinear',
+    )
+    _exec_setup(ctx, bendy, 'setpos_exact 1856 1344 132', wait_ticks=40)
+    bendy.look_at([1856.0, 1472.0, 128.0])
+    ego_lift = bendy.entities.by_name('raillift59-track_lift_movelinear')
+    require(
+        ego_lift is not None and ego_lift.seen is True,
+        f'raillift59 not seen in egocentric mode: {ego_lift}',
+    )
+    assert ego_lift is not None
+    bendy.look(yaw=_norm_deg(bendy.me.yaw + 180.0), pitch=45.0)
+    bendy.wait(5)
+    ego_away = bendy.entities[ego_lift.mark]
+    require(
+        ego_away.visible is False and ego_away.seen is True,
+        f'raillift59 still visible after 180 deg turn: {ego_away}',
+    )
+    load_ms = _verify_p2sav_roundtrip(
+        ctx,
+        bendy,
+        'g7_ego_mover',
+        expect_portals=False,
+        expect_held=False,
+    )
+    ego_restored = bendy.entities.get(ego_lift.mark)
+    require(
+        ego_restored is not None
+        and ego_restored.visible is False
+        and ego_restored.seen is True,
+        f'raillift59 seen/visible state wrong after .p2sav: {ego_restored}',
+    )
+    return (
+        f'mover ok (raillift59 ride dx={x_rode - x_on:.0f}u on/off + place, '
+        f'ego+.p2sav {load_ms:.0f}ms)'
+    )
+
+
+def _run_g7_turret_unnamed_and_buttons(ctx: SmokeContext) -> str:
+    """Verify Hammer unnamed plates, turret grab/tip, and ball button flip."""
+    bits: list[str] = []
+
+    if not ctx.config.check_local_maps or map_is_installed(DEFAULT_G7_HAMMER_MAP):
+        bendy = ctx.make_bendy()
+        bendy.start_episode(
+            DEFAULT_G7_HAMMER_MAP,
+            obs_mode='global',
+            auto_save_start=False,
+            skip_airlock=False,
+        )
+        cats = bendy.entities.where('trigger_catapult')
+        unnamed = [e for e in cats if e.name == '']
+        require(
+            len(unnamed) >= 2
+            and all(e.state.get('launch_target') is not None for e in unnamed),
+            f'unnamed Hammer faith plates missing: {cats}',
+        )
+        turrets = bendy.entities.where('npc_portal_turret_floor')
+        require(
+            bool(turrets)
+            and all(
+                t.state.get('alive') is True and t.state.get('tipped') is False
+                for t in turrets
+            ),
+            f'above_01 turrets unexpected initial state: {turrets}',
+        )
+        under_btns = bendy.entities.where('prop_under_floor_button')
+        require(
+            bool(under_btns) and all('pressed' in b.state for b in under_btns),
+            f'prop_under_floor_button missing or undecoded: {under_btns}',
+        )
+        bits.append(f'above_01(unnamed_fp={len(unnamed)}, under_btn={len(under_btns)})')
+
+    if not ctx.config.check_local_maps or map_is_installed(DEFAULT_G7_TURRET_MAP):
+        bendy = ctx.make_bendy()
+        bendy.start_episode(
+            DEFAULT_G7_TURRET_MAP, obs_mode='global', auto_save_start=False
+        )
+        _clear_corridor(bendy, ctx.config.corridor_ticks)
+        _g5_goto(bendy, [832.0, 448.0, 256.0], 'cj-corridor-1')
+        _g5_goto(bendy, [832.0, 48.0, 256.0], 'cj-office-door')
+        bendy.look_at([832.0, 5.0, 313.0])
+        bendy.use()
+        bendy.wait(45)
+        bendy.look_at([832.0, -40.0, float(bendy.me.eye_pos[2])])
+        bendy.move('forward', 35)
+        turret = bendy.entities.by_name('InstanceAuto1-turret')
+        require(
+            turret is not None
+            and turret.cls == 'npc_portal_turret_floor'
+            and turret.state.get('alive') is True
+            and turret.state.get('tipped') is False,
+            f'InstanceAuto1-turret missing or not upright: {turret}',
+        )
+        assert turret is not None
+        bendy.grab(turret)
+        require(
+            bendy.me.held_mark == turret.mark,
+            f'failed to grab turret {turret.mark}: held={bendy.me.held_mark}',
+        )
+        for pitch in (60.0, 72.0):
+            bendy.look(yaw=-90.0, pitch=pitch)
+            try:
+                bendy.move('forward', 14)
+            except ActionError:
+                pass
+            bendy.use()
+            bendy.wait(150)
+            t_now = bendy.entities[turret.mark]
+            if t_now.state.get('tipped') is True and t_now.state.get('alive') is False:
+                break
+            if bendy.me.held_mark is None:
+                bendy.grab(t_now)
+        t_after = bendy.entities[turret.mark]
+        require(
+            t_after.state.get('tipped') is True
+            and t_after.state.get('alive') is False
+            and t_after.state.get('laser_on') is False,
+            f'turret did not tip/die cleanly: ang={t_after.angles} {t_after.state}',
+        )
+        bits.append('turret(grab+tip alive=False)')
+
+    if not ctx.config.check_local_maps or map_is_installed(DEFAULT_G7_BALL_BTN_MAP):
+        bendy = ctx.make_bendy()
+        bendy.start_episode(
+            DEFAULT_G7_BALL_BTN_MAP, obs_mode='global', auto_save_start=False
+        )
+        _clear_corridor(bendy, ctx.config.corridor_ticks)
+        _exec_setup(ctx, bendy, 'ent_fire trigger_portal_cleanser Disable')
+        ball_btn = bendy.entities.by_name('button12-button')
+        require(
+            ball_btn is not None
+            and ball_btn.cls == 'prop_floor_ball_button'
+            and ball_btn.state.get('pressed') is False,
+            f'button12-button missing or pre-pressed: {ball_btn}',
+        )
+        assert ball_btn is not None
+        sphere = bendy.entities.first('prop_weighted_cube', cube_type='sphere')
+        require(sphere is not None, 'sphere missing on 1462057267')
+        assert sphere is not None
+        sphere = _wait_cube_settle(bendy, sphere.mark, max_z=120.0)
+        _g5_goto(bendy, sphere.pos, '1462057267 to-sphere')
+        bendy.grab(sphere)
+        _g5_goto(bendy, [192.0, 624.0, 0.0], '1462057267 to-ball-btn')
+        bendy.place(ball_btn.pos)
+        bendy.wait(20)
+        ball_after = bendy.entities[ball_btn.mark]
+        require(
+            ball_after.state.get('pressed') is True,
+            f'prop_floor_ball_button did not press: {ball_after.state}',
+        )
+        bits.append('ball_btn=True')
+
+    if not bits:
+        raise SkipGate('no G7 turret/Hammer/ball-button maps installed locally')
+    return ', '.join(bits)
+
+
+def run_gate_g7(ctx: SmokeContext) -> str:
+    """Run G7 faith-plate, turret, moving-platform, and floor-button verification."""
+    parts: list[str] = []
+    skipped: list[str] = []
+
+    for fn in (
+        _run_g7_catapult_piston_and_cube_btn,
+        _run_g7_moving_platform_and_ego,
+        _run_g7_turret_unnamed_and_buttons,
+    ):
+        try:
+            parts.append(fn(ctx))
+        except SkipGate as exc:
+            skipped.append(str(exc))
+
+    if not parts and skipped:
+        raise SkipGate('; '.join(skipped))
+    if skipped:
+        parts.extend(f'SKIP({s})' for s in skipped)
+    return '; '.join(parts)
+
+
 GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g1': run_gate_g1,
     'g2': run_gate_g2,
@@ -1600,6 +2045,7 @@ GATES: dict[str, Callable[[SmokeContext], str]] = {
     'g4': run_gate_g4,
     'g5': run_gate_g5,
     'g6': run_gate_g6,
+    'g7': run_gate_g7,
 }
 
 
@@ -1662,7 +2108,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         '--gate',
-        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'all'),
+        choices=('g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'all'),
         default='all',
         help='which verification gate to run (default: all)',
     )
@@ -1730,7 +2176,7 @@ def build_parser() -> argparse.ArgumentParser:
 def resolve_gate_names(gate_arg: str) -> list[str]:
     """Expand --gate into an ordered list of gate identifiers."""
     if gate_arg == 'all':
-        return ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']
+        return ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7']
     return [gate_arg]
 
 

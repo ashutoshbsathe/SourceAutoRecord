@@ -60,7 +60,46 @@ def _field_value(field: harness_pb2.EntityField) -> Any:
     return val
 
 
-def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
+def _ro_vec3(v: np.ndarray | Sequence[float]) -> np.ndarray:
+    """Convert a 3-element sequence into a read-only float32 (3,) array."""
+    arr = np.array(v, dtype=np.float32)
+    arr.setflags(write=False)
+    return arr
+
+
+def _angles_to_forward(angles: np.ndarray | Sequence[float]) -> np.ndarray:
+    """Convert Source (pitch, yaw, roll) degrees into a read-only unit forward."""
+    pitch = float(np.radians(angles[0]))
+    yaw = float(np.radians(angles[1]))
+    return _ro_vec3(
+        (np.cos(pitch) * np.cos(yaw), np.cos(pitch) * np.sin(yaw), -np.sin(pitch))
+    )
+
+
+def _state_val_eq(a: Any, b: Any) -> bool:
+    """Compare two Entity.state values safely when either is a NumPy array."""
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        if not (isinstance(a, np.ndarray) and isinstance(b, np.ndarray)):
+            return False
+        return a.shape == b.shape and bool(np.allclose(a, b, atol=1e-4))
+    return bool(a == b)
+
+
+def _fmt_state_val(v: Any) -> str:
+    """Format an Entity.state value concisely for semantic diffs."""
+    if isinstance(v, np.ndarray) and v.shape == (3,):
+        return _fmt_xyz(v)
+    return str(v)
+
+
+def _project_state(
+    class_name: str,
+    fields: dict[str, Any],
+    *,
+    pos: np.ndarray | None = None,
+    vel: np.ndarray | None = None,
+    angles: np.ndarray | None = None,
+) -> dict[str, Any]:
     """Decode class-specific semantic status fields from merged entity fields."""
     if class_name == 'prop_weighted_cube':
         return {
@@ -77,6 +116,67 @@ def _project_state(class_name: str, fields: dict[str, Any]) -> dict[str, Any]:
         return {'powered': bool(fields.get('m_bPowered', False))}
     if class_name == 'trigger_portal_cleanser':
         return {'active': not bool(fields.get('m_bDisabled', False))}
+    if class_name == 'trigger_catapult':
+        lt = fields.get('launch_target_pos')
+        launch_angles = fields.get('m_vecLaunchAngles')
+        return {
+            'active': not bool(fields.get('m_bDisabled', False)),
+            'launch_target': _ro_vec3(lt) if lt is not None else None,
+            'player_speed': float(fields.get('m_flPlayerVelocity', 0.0)),
+            'physics_speed': float(fields.get('m_flPhysicsVelocity', 0.0)),
+            'launch_dir': _angles_to_forward(
+                (0.0, 0.0, 0.0) if launch_angles is None else launch_angles
+            ),
+        }
+    if class_name == 'npc_portal_turret_floor':
+        ang = (0.0, 0.0, 0.0) if angles is None else angles
+        up_z = float(np.cos(np.radians(ang[0])) * np.cos(np.radians(ang[2])))
+        tipped = bool(up_z < 0.5)
+        alive = (int(fields.get('m_lifeState', 0)) == 0) and not bool(
+            fields.get('m_bSelfDestructing', False)
+        )
+        enabled = bool(fields.get('m_bEnabled', True))
+        laser_on = (
+            bool(fields.get('m_bLaserOn', False)) and alive and enabled and not tipped
+        )
+        return {
+            'alive': alive,
+            'enabled': enabled,
+            'tipped': tipped,
+            'laser_on': laser_on,
+        }
+    if class_name == 'func_movelinear':
+        p = _ro_vec3((0.0, 0.0, 0.0) if pos is None else pos)
+        v = _ro_vec3((0.0, 0.0, 0.0) if vel is None else vel)
+        raw_p1 = fields.get('world_pos1')
+        if raw_p1 is None:
+            raw_p1 = fields.get('m_vecPosition1')
+        raw_p2 = fields.get('world_pos2')
+        if raw_p2 is None:
+            raw_p2 = fields.get('m_vecPosition2')
+        start_pos = _ro_vec3(p if raw_p1 is None else raw_p1)
+        end_pos = _ro_vec3(p if raw_p2 is None else raw_p2)
+        speed = float(fields.get('m_flSpeed', 0.0))
+        speed_now = float(np.linalg.norm(v))
+        moving = bool(speed_now > 1.0 or int(fields.get('m_movementType', 0)) != 0)
+        if speed_now > 1.0:
+            phase = (
+                'to_end' if float(np.dot(v, end_pos - start_pos)) >= 0.0 else 'to_start'
+            )
+        else:
+            phase = (
+                'start'
+                if float(np.linalg.norm(p - start_pos))
+                <= float(np.linalg.norm(p - end_pos))
+                else 'end'
+            )
+        return {
+            'start_pos': start_pos,
+            'end_pos': end_pos,
+            'speed': speed,
+            'moving': moving,
+            'phase': phase,
+        }
     if class_name == 'prop_button':
         return {'pressed': fields.get('m_nSequence') == 3}
     if 'button' in class_name:
@@ -527,7 +627,8 @@ class EntityCollection:
             if name is not None and ent.name != name:
                 continue
             if state and not all(
-                k in ent.state and ent.state[k] == v for k, v in state.items()
+                k in ent.state and _state_val_eq(ent.state[k], v)
+                for k, v in state.items()
             ):
                 continue
             out.append(ent)
@@ -752,13 +853,16 @@ def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
 
     for mark in sorted(before_marks.keys() & after_marks.keys()):
         b, a = before_marks[mark], after_marks[mark]
-        if b.state != a.state:
-            changed = {
-                k: (b.state.get(k), a.state.get(k))
-                for k in sorted(set(b.state) | set(a.state))
-                if b.state.get(k) != a.state.get(k)
-            }
-            changes = ', '.join(f'{k}: {ov}->{nv}' for k, (ov, nv) in changed.items())
+        changed = {
+            k: (b.state.get(k), a.state.get(k))
+            for k in sorted(set(b.state) | set(a.state))
+            if not _state_val_eq(b.state.get(k), a.state.get(k))
+        }
+        if changed:
+            changes = ', '.join(
+                f'{k}: {_fmt_state_val(ov)}->{_fmt_state_val(nv)}'
+                for k, (ov, nv) in changed.items()
+            )
             lines.append(f'~ [{mark}] {a.cls}: {changes}')
         delta = float(np.linalg.norm(a.pos - b.pos))
         if delta > 8.0:
@@ -979,7 +1083,13 @@ class WorldView:
                 obb_maxs=rec['obb_maxs'],
                 visible=rec['visible'],
                 seen=rec['seen'],
-                state=_project_state(rec['cls'], rec['fields']),
+                state=_project_state(
+                    rec['cls'],
+                    rec['fields'],
+                    pos=rec['pos'],
+                    vel=rec['vel'],
+                    angles=rec['angles'],
+                ),
             )
             if _is_off_map_distractor(
                 ent, player_pos, held_mark, panel_bbox, self._off_map_dist

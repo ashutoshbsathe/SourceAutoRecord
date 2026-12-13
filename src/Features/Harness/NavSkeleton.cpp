@@ -9,9 +9,11 @@
 
 #include "BspFilePanelSource.hpp"
 #include "Entity.hpp"
+#include "Features/EntityList.hpp"
 #include "Harness.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/Server.hpp"
+#include "Offsets.hpp"
 #include "Utils/SDK/Trace.hpp"
 
 namespace {
@@ -468,6 +470,27 @@ NavSkeleton::PlanResult NavSkeleton::Plan(const Vector& start,
   r.residualDxy = std::sqrt((target.x - g.x) * (target.x - g.x) +
                             (target.y - g.y) * (target.y - g.y));
   r.residualDz = target.z - g.z;
+  if (engine && server && entityList) {
+    CTraceFilterSimple filter;
+    filter.SetPassEntity(server->GetPlayer(1));
+    Vector from{g.x, g.y, g.z + 8.0f};
+    QAngle down{90.0f, 0.0f, 0.0f};
+    CGameTrace tr;
+    if (engine->Trace(from, down, 32.0f, MASK_PLAYERSOLID, filter, tr) &&
+        tr.m_pEnt) {
+      const CBaseHandle& h =
+          static_cast<const IHandleEntity*>(tr.m_pEnt)->GetRefEHandle();
+      int idx = h ? h.GetEntryIndex() : 0;
+      if (idx > 0 && idx < Offsets::NUM_ENT_ENTRIES) {
+        auto info = entityList->GetEntityInfoByIndex(idx);
+        if (info && info->m_pEntity == tr.m_pEnt) {
+          r.standSupportKey = (static_cast<uint32_t>(idx) << 16) |
+                              static_cast<uint16_t>(h.GetSerialNumber());
+          r.standSupportOrigin = SE(tr.m_pEnt)->abs_origin();
+        }
+      }
+    }
+  }
 
   std::vector<uint32_t> chain;
   for (uint32_t i = goal; i != kNoCell; i = prev[i]) chain.push_back(i);

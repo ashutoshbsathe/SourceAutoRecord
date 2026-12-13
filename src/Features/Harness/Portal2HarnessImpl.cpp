@@ -676,6 +676,47 @@ static void PopulateEntityStateProto(
       }
     }
   }
+
+  if (entityList &&
+      (slot.className == "trigger_catapult" ||
+       slot.className == "func_movelinear")) {
+    auto info = entityList->GetEntityInfoByIndex(entityIndex);
+    if (info && info->m_pEntity &&
+        static_cast<uint16_t>(info->m_SerialNumber) == slot.serial) {
+      auto emitVec3Field = [&](const char* fieldName, const Vector& v) {
+        auto* fp = protoState->add_fields();
+        fp->set_name(fieldName);
+        fp->mutable_vec3_val()->set_x(v.x);
+        fp->mutable_vec3_val()->set_y(v.y);
+        fp->mutable_vec3_val()->set_z(v.z);
+      };
+      if (slot.className == "trigger_catapult") {
+        void* tgt = entityList->LookupEntity(
+            SE(info->m_pEntity)->field<CBaseHandle>("m_hLaunchTarget"));
+        if (tgt) emitVec3Field("launch_target_pos", SE(tgt)->abs_origin());
+      } else {
+        Vector worldPos1{0, 0, 0}, worldPos2{0, 0, 0};
+        void* cur = info->m_pEntity;
+        for (int hop = 0; cur && hop < 8; ++hop) {
+          const char* cls = server ? server->GetEntityClassName(cur) : nullptr;
+          if (cls && std::strcmp(cls, "func_movelinear") == 0) {
+            auto cse = SE(cur);
+            worldPos1 += cse->field<Vector>("m_vecPosition1");
+            worldPos2 += cse->field<Vector>("m_vecPosition2");
+            cur = entityList->LookupEntity(
+                cse->field<CBaseHandle>("m_hMoveParent"));
+          } else {
+            Vector po = SE(cur)->abs_origin();
+            worldPos1 += po;
+            worldPos2 += po;
+            break;
+          }
+        }
+        emitVec3Field("world_pos1", worldPos1);
+        emitVec3Field("world_pos2", worldPos2);
+      }
+    }
+  }
 }
 
 bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {

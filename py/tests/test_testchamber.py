@@ -458,11 +458,12 @@ def test_project_state_doors_monster_box_and_floor_buttons() -> None:
 
 
 def test_smoke_resolve_gate_names_includes_g5() -> None:
-    """Smoke CLI resolves g5 and g6 explicitly and includes both in all."""
+    """Smoke CLI resolves g5-g7 explicitly and includes all of them in all."""
     assert resolve_gate_names('g5') == ['g5']
     assert resolve_gate_names('g6') == ['g6']
+    assert resolve_gate_names('g7') == ['g7']
     all_gates = resolve_gate_names('all')
-    assert 'g5' in all_gates and 'g6' in all_gates
+    assert 'g5' in all_gates and 'g6' in all_gates and 'g7' in all_gates
 
 
 def test_funnel_geometry_and_polarity() -> None:
@@ -807,3 +808,197 @@ def test_worldview_continuous_fields_diff_and_bendy_helpers() -> None:
         assert snap.me.in_funnel is True
         assert snap.funnels[0].source == 'blue' and snap.funnels[0].reversed is True
         assert snap.bridges[0].source == 'emitter' and snap.bridges[0].kind == 'floor'
+
+
+def test_project_state_catapult_turret_and_movelinear() -> None:
+    """Decode state for trigger_catapult, npc_portal_turret_floor, func_movelinear."""
+    cat_tgt = _project_state(
+        'trigger_catapult',
+        {
+            'm_bDisabled': False,
+            'launch_target_pos': np.array((0.0, 704.0, 448.0), dtype=np.float32),
+            'm_flPlayerVelocity': 853.1,
+            'm_flPhysicsVelocity': 953.3,
+            'm_vecLaunchAngles': np.array((-45.0, 90.0, 0.0), dtype=np.float32),
+        },
+    )
+    assert cat_tgt['active'] is True
+    assert np.allclose(cat_tgt['launch_target'], (0.0, 704.0, 448.0))
+    assert cat_tgt['player_speed'] == pytest.approx(853.1)
+    assert cat_tgt['physics_speed'] == pytest.approx(953.3)
+    assert np.linalg.norm(cat_tgt['launch_dir']) == pytest.approx(1.0, abs=1e-5)
+    assert np.allclose(
+        cat_tgt['launch_dir'], (0.0, np.sqrt(0.5), np.sqrt(0.5)), atol=1e-5
+    )
+
+    cat_dis = _project_state(
+        'trigger_catapult',
+        {
+            'm_bDisabled': True,
+            'm_flPlayerVelocity': 500.0,
+            'm_vecLaunchAngles': (-90.0, 0.0, 0.0),
+        },
+    )
+    assert cat_dis['active'] is False
+    assert cat_dis['launch_target'] is None
+    assert np.allclose(cat_dis['launch_dir'], (0.0, 0.0, 1.0), atol=1e-5)
+
+    t_up = _project_state(
+        'npc_portal_turret_floor',
+        {
+            'm_lifeState': 0,
+            'm_bEnabled': True,
+            'm_bLaserOn': True,
+            'm_bSelfDestructing': False,
+        },
+        angles=np.array((-0.3, -102.8, -0.1), dtype=np.float32),
+    )
+    assert t_up == {'alive': True, 'enabled': True, 'tipped': False, 'laser_on': True}
+
+    t_tipped = _project_state(
+        'npc_portal_turret_floor',
+        {
+            'm_lifeState': 2,
+            'm_bEnabled': True,
+            'm_bLaserOn': True,
+            'm_bSelfDestructing': False,
+        },
+        angles=np.array((-20.7, 72.5, 97.9), dtype=np.float32),
+    )
+    assert t_tipped == {
+        'alive': False,
+        'enabled': True,
+        'tipped': True,
+        'laser_on': False,
+    }
+
+    t_sd = _project_state(
+        'npc_portal_turret_floor',
+        {
+            'm_lifeState': 0,
+            'm_bEnabled': True,
+            'm_bLaserOn': True,
+            'm_bSelfDestructing': True,
+        },
+        angles=np.array((0.0, 0.0, 0.0), dtype=np.float32),
+    )
+    assert t_sd == {'alive': False, 'enabled': True, 'tipped': False, 'laser_on': False}
+
+    pist_fields = {
+        'world_pos1': np.array((1216.0, 704.0, -64.0), dtype=np.float32),
+        'world_pos2': np.array((1216.0, 704.0, 320.0), dtype=np.float32),
+        'm_vecPosition1': np.array((0.0, 0.0, 0.0), dtype=np.float32),
+        'm_vecPosition2': np.array((0.0, 0.0, 128.0), dtype=np.float32),
+        'm_flSpeed': 150.0,
+        'm_movementType': 0,
+    }
+    mv_start = _project_state(
+        'func_movelinear',
+        pist_fields,
+        pos=np.array((1216.0, 704.0, -64.0), dtype=np.float32),
+        vel=np.zeros(3, dtype=np.float32),
+    )
+    assert np.allclose(mv_start['start_pos'], (1216.0, 704.0, -64.0))
+    assert np.allclose(mv_start['end_pos'], (1216.0, 704.0, 320.0))
+    assert mv_start['speed'] == pytest.approx(150.0)
+    assert mv_start['moving'] is False and mv_start['phase'] == 'start'
+
+    mv_end = _project_state(
+        'func_movelinear',
+        pist_fields,
+        pos=np.array((1216.0, 704.0, 320.0), dtype=np.float32),
+        vel=np.zeros(3, dtype=np.float32),
+    )
+    assert mv_end['moving'] is False and mv_end['phase'] == 'end'
+
+    mv_to_end = _project_state(
+        'func_movelinear',
+        {**pist_fields, 'm_movementType': 1},
+        pos=np.array((1216.0, 704.0, 100.0), dtype=np.float32),
+        vel=np.array((0.0, 0.0, 150.0), dtype=np.float32),
+    )
+    assert mv_to_end['moving'] is True and mv_to_end['phase'] == 'to_end'
+
+    mv_to_start = _project_state(
+        'func_movelinear',
+        {**pist_fields, 'm_movementType': 1},
+        pos=np.array((1216.0, 704.0, 100.0), dtype=np.float32),
+        vel=np.array((0.0, 0.0, -150.0), dtype=np.float32),
+    )
+    assert mv_to_start['moving'] is True and mv_to_start['phase'] == 'to_start'
+
+
+def test_worldview_diff_and_where_with_array_entity_state() -> None:
+    """WorldView, EntityCollection.where, and semantic_diff handle ndarray states."""
+    wv = WorldView()
+    s1 = wv.observe(
+        pb.GameState(
+            server_tick=1,
+            health=100,
+            entity_snapshot=pb.EntitySnapshot(
+                is_full_snapshot=True,
+                entities=[
+                    pb.EntityState(
+                        entity_index=20,
+                        serial_number=1,
+                        mark=5,
+                        class_name='func_movelinear',
+                        target_name='raillift59-track_lift_movelinear',
+                        position=pb.Vector3(x=1856.0, y=1472.0, z=60.0),
+                        velocity=pb.Vector3(x=0.0, y=0.0, z=0.0),
+                        visible=True,
+                        seen=True,
+                        fields=[
+                            pb.EntityField(
+                                name='world_pos1',
+                                vec3_val=pb.Vector3(x=1856.0, y=1472.0, z=60.0),
+                            ),
+                            pb.EntityField(
+                                name='world_pos2',
+                                vec3_val=pb.Vector3(x=2752.0, y=1472.0, z=60.0),
+                            ),
+                            pb.EntityField(name='m_flSpeed', float_val=100.0),
+                            pb.EntityField(name='m_movementType', int_val=0),
+                        ],
+                    )
+                ],
+            ),
+        )
+    )
+    s2 = wv.observe(
+        pb.GameState(
+            server_tick=2,
+            health=100,
+            entity_snapshot=pb.EntitySnapshot(
+                is_full_snapshot=False,
+                entities=[
+                    pb.EntityState(
+                        entity_index=20,
+                        serial_number=1,
+                        mark=5,
+                        class_name='func_movelinear',
+                        target_name='raillift59-track_lift_movelinear',
+                        position=pb.Vector3(x=1972.0, y=1472.0, z=60.0),
+                        velocity=pb.Vector3(x=100.0, y=0.0, z=0.0),
+                        visible=True,
+                        seen=True,
+                        fields=[pb.EntityField(name='m_movementType', int_val=1)],
+                    )
+                ],
+            ),
+        )
+    )
+    assert len(s1.entities.where('func_movelinear', phase='start')) == 1
+    assert len(s2.entities.where('func_movelinear', moving=True, phase='to_end')) == 1
+    assert (
+        len(
+            s2.entities.where(
+                'func_movelinear',
+                start_pos=np.array((1856.0, 1472.0, 60.0), dtype=np.float32),
+            )
+        )
+        == 1
+    )
+    diff = semantic_diff(s1, s2)
+    assert 'moving: False->True' in diff
+    assert 'phase: start->to_end' in diff
