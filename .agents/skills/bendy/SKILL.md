@@ -33,7 +33,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
     - `trigger_catapult` (faith plate): `active`, `launch_target` (`np.ndarray | None`), `player_speed`, `physics_speed`, `launch_dir` (unit vector)
     - `npc_portal_turret_floor`: `alive`, `enabled`, `tipped`, `laser_on`
     - `func_movelinear` (moving platform / piston): `start_pos`, `end_pos`, `speed`, `moving`, `phase` (`'start' | 'end' | 'to_end' | 'to_start'`)
-- `bendy.panels` -> `[id]`, `.where(kind=..., visible=..., seen=...)`
+- `bendy.panels` -> `[id]` (1-based panel IDs), `.where(kind=..., visible=..., seen=...)`
   - `Panel(id, kind, normal, corners, center, visible, seen)` (`corners` shape `(4, 3)`, `kind` in `{'floor', 'ceiling', 'wall', 'angled'}`)
   - `panel.uv(u, v)` returns the 3D world point on `[0, 1]^2`; `panel.world_to_uv(pt)` inverts it.
 - `bendy.portals` -> `.blue`, `.orange` (`Portal(active, linked, center, normal, M)` where `M` is `(4, 4)` row-major transform to the linked portal, or `None`)
@@ -53,7 +53,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 ## Exploration, `obs_ckpt`, FOV `raycast`, & Savestates
 
 - **Pan & inspect:** loop `bendy.look(yaw, pitch)` + `bendy.obs_ckpt(label=...)` to scan the chamber. In `egocentric` mode, entities/panels appear once seen.
-- **`obs_ckpt`:** `obs_ckpt()` captures camera pose + state delta since the last checkpoint + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'full'`, `'diff'`, `'portals'`, `'beams'`, `'funnels'`, `'bridges'`, any `Entity`/`Panel`/`Beam`/`Funnel`/`Bridge`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
+- **`obs_ckpt`:** Prefer bare `obs_ckpt(label=...)` — captures camera pose + state delta since the last checkpoint + PNG frame without repeating the full scene table. `obs_ckpt(thing, frame=True)` also accepts `'diff'`, `'portals'`, `'beams'`, `'funnels'`, `'bridges'`, any `Entity`/`Panel`/`Beam`/`Funnel`/`Bridge`, a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`), or `'full'` when you explicitly need the full scene summary. Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
 - **Camera-FOV-gated `raycast(yaw, pitch, *, ignore_transparent=False)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov, surface)` where `surface` is `'portalable'|'portal_gel'|'noportal'|'glass'|'grating'|'goo'|'fizzler'|'entity'|'bridge'|'unknown'`. Pass `ignore_transparent=True` to probe portalable surfaces or white gel behind glass/grating/fizzlers/bridges. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
 - **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. On death with rollback budget remaining, the harness automatically restores your latest saved checkpoint (`DIED_ROLLBACK`) and charges 1 rollback; with `max_rollbacks=0` (Ironman) or exhausted budget, `DIED` ends the episode. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
 
