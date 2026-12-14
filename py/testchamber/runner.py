@@ -17,6 +17,7 @@ from .bendy import Bendy
 from .bendy import Ledger
 from .bendy import ObsCkpt
 from .bendy import _HarnessAbort
+from .bendy import _TurnStop
 from .world import semantic_diff
 
 TERMINAL_REASONS = frozenset({'SOLVED', 'DIED', 'BUDGET_EXHAUSTED', 'GIVE_UP'})
@@ -295,6 +296,11 @@ def run_turn(
         returned_early = True
         stopped_at_line = _line_from_tb(abort.__traceback__)
         error_detail = abort.detail
+    except _TurnStop as halt:
+        stop_reason = halt.stop_reason
+        returned_early = True
+        stopped_at_line = _line_from_tb(halt.__traceback__)
+        error_detail = halt.detail
     except ActionError as exc:
         stop_reason = 'ACTION_ERROR'
         returned_early = True
@@ -316,11 +322,15 @@ def run_turn(
         stopped_at_line = _line_from_tb(exc.__traceback__)
         error_detail = f'{type(exc).__name__}: {exc}'
 
-    # Honor latched terminal abort even if user code tried a bare `except:`.
+    # Honor latched terminal abort or turn stop even if user code tried bare `except:`.
     if bendy.terminal_abort is not None and stop_reason not in TERMINAL_REASONS:
         stop_reason = bendy.terminal_abort.stop_reason
         returned_early = True
         error_detail = bendy.terminal_abort.detail
+    elif bendy.turn_stop is not None and stop_reason != bendy.turn_stop.stop_reason:
+        stop_reason = bendy.turn_stop.stop_reason
+        returned_early = True
+        error_detail = bendy.turn_stop.detail
 
     final_frame_png = None if bendy.frame_is_fresh else bendy.capture_frame_png()
 

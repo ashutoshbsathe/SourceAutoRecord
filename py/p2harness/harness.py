@@ -118,10 +118,6 @@ class P2Harness:
             timeout=timeout,
         )
 
-    def act(self, action: harness_pb2.ActionRequest) -> harness_pb2.ActionResponse:
-        """Call Act RPC to send a synchronous action."""
-        return self.stub.Act(action)
-
     def execute_command(
         self, command: str, timeout: float | None = None
     ) -> harness_pb2.CommandResponse:
@@ -129,21 +125,6 @@ class P2Harness:
         return self.stub.ExecuteCommand(
             harness_pb2.CommandRequest(command=command), timeout=timeout
         )
-
-    def render_demo(
-        self,
-        demo_path: str,
-        output_path: str = '',
-        capture_pixels: bool = True,
-        timeout: float | None = None,
-    ) -> harness_pb2.RenderDemoResponse:
-        """Call RenderDemo RPC to convert a demo file to a rollout."""
-        req = harness_pb2.RenderDemoRequest(
-            demo_path=demo_path,
-            output_path=output_path,
-            capture_pixels=capture_pixels,
-        )
-        return self.stub.RenderDemo(req, timeout=timeout)
 
     def reset(
         self,

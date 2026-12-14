@@ -49,22 +49,11 @@ class Harness : public Feature {
   // Observation visibility mode (portal2_harness::ObsMode)
   std::atomic<int> obsMode{0};
 
-  // Rollout Recording
-  void RecordDemoAction(const CUserCmd& cmd);
-  std::atomic<bool> isRecordingRollout{false};
-  std::mutex recordingMutex;
-  std::condition_variable recordingCV;
-  bool wasPlayingDemo = false;
-  CUserCmd lastDemoAction;
-  class RolloutRecorder* rolloutRecorder = nullptr;
-  class HdemRecorder* hdemRecorder = nullptr;
-  class HdemReader* hdemReader = nullptr;
   class EntitySnapshotter* entitySnapshotter = nullptr;
 
   Variable enabled;
   Variable instanceId;  // sar_harness_instance: integer N → port 50000+N, shm
                         // suffix _N
-  Variable harnessRecord;
 
  private:
   std::unique_ptr<grpc::Server> server;
@@ -97,9 +86,6 @@ class Portal2HarnessImpl final
   grpc::Status LoadState(grpc::ServerContext* context,
                          const portal2_harness::LoadRequest* request,
                          portal2_harness::LoadResponse* response) override;
-  grpc::Status Act(grpc::ServerContext* context,
-                   const portal2_harness::ActionRequest* request,
-                   portal2_harness::ActionResponse* response) override;
   grpc::Status ExecuteCommand(
       grpc::ServerContext* context,
       const portal2_harness::CommandRequest* request,
@@ -113,16 +99,13 @@ class Portal2HarnessImpl final
       grpc::ServerReaderWriter<portal2_harness::EnvironmentMessage,
                                portal2_harness::AgentMessage>* stream) override;
 
-  grpc::Status RenderDemo(
-      grpc::ServerContext* context,
-      const portal2_harness::RenderDemoRequest* request,
-      portal2_harness::RenderDemoResponse* response) override;
-
   bool InternalObserve(portal2_harness::GameState* response);
   void ResetObserveState();
   bool CopyPixelsToShm(grpc::ServerContext* context);
 
  private:
+  bool ExecuteRawAction(const portal2_harness::ActionRequest& request,
+                        std::string* error);
   void ExecuteMacro(grpc::ServerContext* context,
                     const portal2_harness::MacroRequest* request,
                     portal2_harness::MacroResult* result);
@@ -137,5 +120,3 @@ class Portal2HarnessImpl final
   bool observeIsFirst = true;
   int observeLastTick = -1;
 };
-
-extern Command sar_harness_playdemo;

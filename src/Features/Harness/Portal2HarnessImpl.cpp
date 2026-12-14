@@ -14,27 +14,22 @@
 #include "Entity.hpp"
 #include "EntitySnapshotter.hpp"
 #include "Event.hpp"
-#include "Features/Demo/Demo.hpp"
-#include "Features/Demo/DemoParser.hpp"
 #include "Features/EntityList.hpp"
 #include "Features/Session.hpp"
 #include "Features/Tas/TasPlayer.hpp"
 #include "Features/Tas/TasScript.hpp"
 #include "Harness.hpp"
 #include "HarnessThread.hpp"
-#include "HdemReader.hpp"
 #include "LaserGeometry.hpp"
 #include "MacroExecutor.hpp"
 #include "MarkTable.hpp"
 #include "Modules/Client.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Engine.hpp"
-#include "Modules/FileSystem.hpp"
 #include "Modules/Server.hpp"
 #include "PortalRead.hpp"
 #include "PuzzleAnnotate.hpp"
 #include "PuzzleExit.hpp"
-#include "RolloutRecorder.hpp"
 #include "SAR.hpp"
 #include "SaveState.hpp"
 #include "Scheduler.hpp"
@@ -805,63 +800,21 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
     serverTick = engine->demoplayer->GetTick();
     response->set_server_tick(serverTick);
 
-    // Use the HDEM sidecar if available
-    if (harness && harness->hdemReader && harness->hdemReader->IsOpen()) {
-      harness->hdemReader->AdvanceToTick(serverTick);
-      harness->hdemReader->GetSnapshot(response->mutable_entity_snapshot(),
-                                       serverTick);
+    void* player = client->GetPlayer(1);
+    if (!player) return false;
+    ClientEnt* pl = (ClientEnt*)player;
+    position = pl->abs_origin();
+    velocity = pl->abs_velocity();
+    crouching = pl->ducked();
 
-      // Find the player entity (index 1) in the HDEM snapshot to extract exact
-      // server-side state
-      bool foundPlayer = false;
-      for (const auto& ent : response->entity_snapshot().entities()) {
-        if (ent.entity_index() == 1) {
-          response->mutable_position()->CopyFrom(ent.position());
-          response->mutable_velocity()->CopyFrom(ent.velocity());
-
-          for (const auto& f : ent.fields()) {
-            if (f.name() == "m_iHealth") {
-              health = f.int_val();
-            } else if (f.name() == "m_bDucked") {
-              crouching = f.bool_val();
-            }
-          }
-          response->set_health(health);
-          response->set_is_crouching(crouching);
-          foundPlayer = true;
-          break;
-        }
-      }
-
-      if (!foundPlayer) {
-        response->mutable_position()->set_x(0);
-        response->mutable_position()->set_y(0);
-        response->mutable_position()->set_z(0);
-        response->mutable_velocity()->set_x(0);
-        response->mutable_velocity()->set_y(0);
-        response->mutable_velocity()->set_z(0);
-        response->set_health(100);
-        response->set_is_crouching(false);
-      }
-    } else {
-      // Fallback to client-side entity when HDEM is not present
-      void* player = client->GetPlayer(1);
-      if (!player) return false;
-      ClientEnt* pl = (ClientEnt*)player;
-      position = pl->abs_origin();
-      velocity = pl->abs_velocity();
-      crouching = pl->ducked();
-
-      response->mutable_position()->set_x(position.x);
-      response->mutable_position()->set_y(position.y);
-      response->mutable_position()->set_z(position.z);
-      response->mutable_velocity()->set_x(velocity.x);
-      response->mutable_velocity()->set_y(velocity.y);
-      response->mutable_velocity()->set_z(velocity.z);
-      response->set_health(100);
-      response->set_is_crouching(crouching);
-    }
-
+    response->mutable_position()->set_x(position.x);
+    response->mutable_position()->set_y(position.y);
+    response->mutable_position()->set_z(position.z);
+    response->mutable_velocity()->set_x(velocity.x);
+    response->mutable_velocity()->set_y(velocity.y);
+    response->mutable_velocity()->set_z(velocity.z);
+    response->set_health(100);
+    response->set_is_crouching(crouching);
     response->mutable_camera()->set_x(angles.x);
     response->mutable_camera()->set_y(angles.y);
     response->mutable_camera()->set_z(angles.z);
@@ -1091,53 +1044,43 @@ void Portal2HarnessImpl::ResetObserveState() {
   observeLastTick = -1;
 }
 
-grpc::Status Portal2HarnessImpl::Act(
-    grpc::ServerContext* context, const portal2_harness::ActionRequest* request,
-    portal2_harness::ActionResponse* response) {
+bool Portal2HarnessImpl::ExecuteRawAction(
+    const portal2_harness::ActionRequest& request, std::string* error) {
   if (!session->isRunning) {
-    response->set_success(false);
-    response->set_error_message("No session running");
-    return grpc::Status::OK;
+    *error = "No session running";
+    return false;
   }
-
   if (!harness->harnessControlActive) {
-    response->set_success(false);
-    response->set_error_message(
-        "Harness control not active (warmup may not be complete)");
-    return grpc::Status::OK;
+    *error = "Harness control not active (warmup may not be complete)";
+    return false;
   }
-
   if (!tasPlayer || !tasPlayer->IsActive()) {
-    response->set_success(false);
-    response->set_error_message("TasPlayer not active");
-    return grpc::Status::OK;
+    *error = "TasPlayer not active";
+    return false;
   }
 
-  int numTicks = request->num_ticks();
+  int numTicks = request.num_ticks();
   if (numTicks <= 0) numTicks = 1;
 
-  // Build the framebulk from the ActionRequest
   float moveX = 0.0f;
   float moveY = 0.0f;
-  if (request->key_forward()) moveY += 1.0f;
-  if (request->key_backward()) moveY -= 1.0f;
-  if (request->key_right()) moveX += 1.0f;
-  if (request->key_left()) moveX -= 1.0f;
+  if (request.key_forward()) moveY += 1.0f;
+  if (request.key_backward()) moveY -= 1.0f;
+  if (request.key_right()) moveX += 1.0f;
+  if (request.key_left()) moveX -= 1.0f;
 
-  float viewX = request->mouse_dx();
-  float viewY = request->mouse_dy();
+  float viewX = request.mouse_dx();
+  float viewY = request.mouse_dy();
 
   std::array<bool, TAS_CONTROLLER_INPUT_COUNT> buttons = {false};
-  if (request->key_jump()) buttons[Jump] = true;
-  if (request->key_crouch()) buttons[Crouch] = true;
-  if (request->key_use()) buttons[Use] = true;
-  if (request->key_zoomin()) buttons[Zoom] = true;
-  if (request->key_zoomout()) buttons[Zoom] = true;
-  if (request->portal_primary()) buttons[FireBlue] = true;
-  if (request->portal_secondary()) buttons[FireOrange] = true;
+  if (request.key_jump()) buttons[Jump] = true;
+  if (request.key_crouch()) buttons[Crouch] = true;
+  if (request.key_use()) buttons[Use] = true;
+  if (request.key_zoomin()) buttons[Zoom] = true;
+  if (request.key_zoomout()) buttons[Zoom] = true;
+  if (request.portal_primary()) buttons[FireBlue] = true;
+  if (request.portal_secondary()) buttons[FireOrange] = true;
 
-  // Queue the framebulk first so it lands before the AdvanceTick burst below;
-  // FetchInputs always reads framebulk[0] for any tick > 0.
   Scheduler::OnMainThread([=]() {
     TasFramebulk& fb = tasPlayer->playbackInfo.slots[0].framebulks[0];
     fb.moveAnalog = {moveX, moveY, 0};
@@ -1148,9 +1091,7 @@ grpc::Status Portal2HarnessImpl::Act(
   });
 
   AdvanceTicksBlocking(numTicks);
-
-  response->set_success(true);
-  return grpc::Status::OK;
+  return true;
 }
 
 grpc::Status Portal2HarnessImpl::ExecuteCommand(
@@ -1308,20 +1249,12 @@ grpc::Status Portal2HarnessImpl::AgentLoop(
     env_msg.set_success(true);
 
     if (req.has_macro()) {
-      // The refreshed percept rides on the shared Observe below.
       this->ExecuteMacro(context, &req.macro(), env_msg.mutable_macro_result());
     } else {
-      portal2_harness::ActionResponse action_resp;
-      grpc::Status act_status = this->Act(context, &req.action(), &action_resp);
-
-      if (!act_status.ok()) {
+      std::string err;
+      if (!this->ExecuteRawAction(req.action(), &err)) {
         env_msg.set_success(false);
-        env_msg.set_error_message("Act failed: " + act_status.error_message());
-        stream->Write(env_msg);
-        continue;
-      } else if (!action_resp.success()) {
-        env_msg.set_success(false);
-        env_msg.set_error_message(action_resp.error_message());
+        env_msg.set_error_message(err);
         stream->Write(env_msg);
         continue;
       }
@@ -1345,173 +1278,5 @@ grpc::Status Portal2HarnessImpl::AgentLoop(
     stream->Write(env_msg);
   }
 
-  return grpc::Status::OK;
-}
-
-grpc::Status Portal2HarnessImpl::RenderDemo(
-    grpc::ServerContext* context,
-    const portal2_harness::RenderDemoRequest* request,
-    portal2_harness::RenderDemoResponse* response) {
-  std::string demoPath = request->demo_path();
-  std::string outputPath = request->output_path();
-  bool capturePixels = request->capture_pixels();
-
-  if (demoPath.empty()) {
-    response->set_success(false);
-    response->set_error_message("Empty demo_path");
-    return grpc::Status::OK;
-  }
-
-  if (!Utils::EndsWith(demoPath, ".dem")) demoPath += ".dem";
-  if (outputPath.empty())
-    outputPath = demoPath + ".rollout";
-  else if (!Utils::EndsWith(outputPath, ".rollout"))
-    outputPath += ".rollout";
-
-  // Ensure absolute path in the game directory if it is relative
-  bool isAbsolute = (outputPath.size() >= 1 && outputPath[0] == '/');
-#ifdef _WIN32
-  if (outputPath.size() >= 2 && outputPath[1] == ':') isAbsolute = true;
-#endif
-  if (!isAbsolute) {
-    outputPath = std::string(engine->GetGameDirectory()) + "/" + outputPath;
-  }
-
-  // Check if demo file exists
-  auto fullPath = fileSystem->FindFileSomewhere(demoPath).value_or(demoPath);
-  if (!std::filesystem::exists(fullPath)) {
-    response->set_success(false);
-    response->set_error_message("Demo file not found: " + demoPath);
-    return grpc::Status::OK;
-  }
-
-  console->Print("Harness: RenderDemo initiating playback for %s\n",
-                 demoPath.c_str());
-
-  std::string shmName = std::string("portal2_harness_framebuffer_") +
-                        harness->instanceId.GetString();
-
-  std::string targetMapName = engine->GetCurrentMapName();
-  {
-    DemoParser parser;
-    parser.headerOnly = true;
-    Demo demoHeader;
-    if (parser.Parse(fullPath, &demoHeader)) {
-      targetMapName = demoHeader.mapName;
-    }
-  }
-
-  // Dispatch playdemo execution and recorder start to main thread
-  std::atomic<bool> setupDone{false};
-  std::atomic<bool> setupSuccess{false};
-
-  Scheduler::OnMainThread([&]() {
-    // Unpause the engine so demo playback frames actually advance freely
-    engine->SetAdvancing(false);
-    harness->harnessControlActive = false;
-    harness->warmupTicksRemaining = 0;
-    harness->ticksRemaining = 0;
-
-    // Wake up any lingering Act() threads if needed
-    {
-      std::lock_guard<std::mutex> lk(harness->tickMutex);
-      harness->tickCV.notify_all();
-    }
-
-    if (harness->hdemReader) {
-      delete harness->hdemReader;
-      harness->hdemReader = nullptr;
-    }
-
-    std::string hdemPath = fullPath.substr(0, fullPath.size() - 4) + ".hdem";
-    if (std::filesystem::exists(hdemPath)) {
-      harness->hdemReader = new HdemReader();
-      if (!harness->hdemReader->Open(hdemPath)) {
-        console->Warning("Harness: Failed to open sidecar .hdem file: %s\n",
-                         hdemPath.c_str());
-        delete harness->hdemReader;
-        harness->hdemReader = nullptr;
-      } else {
-        console->Print(
-            "Harness: Opened sidecar .hdem file for rollout overlay: %s\n",
-            hdemPath.c_str());
-      }
-    }
-
-    int sw = 854;
-    int sh = 480;
-    if (engine && engine->GetScreenSize) {
-      engine->GetScreenSize(nullptr, sw, sh);
-    }
-
-    if (!harness->rolloutRecorder->Start(outputPath, targetMapName, shmName, sw,
-                                         sh, 1.0f / engine->GetIPT(),
-                                         capturePixels)) {
-      if (harness->hdemReader) {
-        delete harness->hdemReader;
-        harness->hdemReader = nullptr;
-      }
-      console->Warning("Harness: Failed to open rollout file for writing!\n");
-      setupDone.store(true);
-      return;
-    }
-
-    {
-      std::lock_guard<std::mutex> lock(harness->recordingMutex);
-      harness->isRecordingRollout = true;
-      harness->wasPlayingDemo = false;
-    }
-
-    sv_alternateticks.SetValue(0);
-
-    std::string cmd =
-        "sar_disable_challenge_stats_hud -1; hideconsole; playdemo \"" +
-        demoPath + "\"";
-    engine->ExecuteCommand(cmd.c_str(), false);
-    setupSuccess.store(true);
-    setupDone.store(true);
-  });
-
-  while (!setupDone.load()) {
-    if (context->IsCancelled()) return grpc::Status::CANCELLED;
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-
-  if (!setupSuccess.load()) {
-    response->set_success(false);
-    response->set_error_message("Failed to initialize rollout file writer");
-    return grpc::Status::OK;
-  }
-
-  // Sleep cleanly on the server-side condition variable until recording
-  // completes end-to-end
-  std::unique_lock<std::mutex> lock(harness->recordingMutex);
-  while (harness->isRecordingRollout.load()) {
-    if (context->IsCancelled()) break;
-    harness->recordingCV.wait_for(lock, std::chrono::milliseconds(50));
-  }
-
-  if (context->IsCancelled()) {
-    // If canceled by client timeout, dispatch Stop to ensure file stream
-    // flushes safely
-    Scheduler::OnMainThread([]() {
-      if (harness && harness->isRecordingRollout) {
-        harness->rolloutRecorder->Stop();
-        {
-          std::lock_guard<std::mutex> lk(harness->recordingMutex);
-          harness->isRecordingRollout = false;
-          harness->wasPlayingDemo = false;
-          harness->recordingCV.notify_all();
-        }
-        sv_alternateticks.SetValue(1);
-      }
-    });
-    return grpc::Status::CANCELLED;
-  }
-
-  response->set_success(true);
-  response->set_final_output_path(outputPath);
-  response->set_recorded_ticks(harness->rolloutRecorder->recordedTicks);
-  response->set_total_bytes(harness->rolloutRecorder->totalBytes);
   return grpc::Status::OK;
 }

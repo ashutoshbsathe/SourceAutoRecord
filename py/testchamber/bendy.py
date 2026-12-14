@@ -89,6 +89,17 @@ class _HarnessAbort(BaseException):
         super().__init__(msg)
 
 
+class _TurnStop(BaseException):
+    """Uncatchable non-terminal turn halt (e.g. DIED_ROLLBACK)."""
+
+    def __init__(self, stop_reason: str, detail: str = ''):
+        """Store non-terminal stop_reason and detail string."""
+        self.stop_reason = stop_reason
+        self.detail = detail
+        msg = f'{stop_reason}: {detail}' if detail else stop_reason
+        super().__init__(msg)
+
+
 @dataclass
 class Ledger:
     """Monotonic episode accounting unaffected by savestate rollbacks."""
@@ -305,6 +316,8 @@ class Bendy:
 
         self._action_seq = 0
         self._terminal_abort: _HarnessAbort | None = None
+        self._turn_stop: _TurnStop | None = None
+        self._last_save_tag: str | None = None
 
         self._turn_start_snapshot: WorldSnapshot | None = None
         self._last_diff_snapshot: WorldSnapshot | None = None
@@ -540,6 +553,8 @@ class Bendy:
         self._transport.start_agent_loop()
         self._world.reset()
         self._terminal_abort = None
+        self._turn_stop = None
+        self._last_save_tag = None
         self._episode_map = map_name or self._episode_map
 
         if resp.HasField('initial_state'):
@@ -558,6 +573,7 @@ class Bendy:
                 raise RuntimeError(
                     save_resp.error or 'failed to auto-save start checkpoint'
                 )
+            self._last_save_tag = 'start'
         return snap
 
     def sync(self, *, copy_pixels: bool = False) -> WorldSnapshot:
@@ -579,6 +595,7 @@ class Bendy:
         self._turn_ckpt_bytes = 0
         self._turn_loads = 0
         self._turn_max_loads = max_loads
+        self._turn_stop = None
         self._last_frame_action_seq = -1
         self._last_frame_png = None
 
@@ -620,6 +637,11 @@ class Bendy:
         """Latched terminal abort signal if one fired."""
         return self._terminal_abort
 
+    @property
+    def turn_stop(self) -> _TurnStop | None:
+        """Latched non-terminal turn halt signal for the current turn."""
+        return self._turn_stop
+
     def scene_summary(self) -> str:
         """Return a compact textual summary of the current world snapshot."""
         return self._format_scene_summary()
@@ -655,11 +677,51 @@ class Bendy:
                 f'ticks {self._ledger.total_ticks}/{self._ledger.max_ticks}',
             )
 
+    def _try_death_rollback(self) -> None:
+        """Auto-restore the latest checkpoint on death when rollback budget remains."""
+        tag = self._last_save_tag
+        if (
+            not self._save_dir
+            or not tag
+            or self._ledger.max_rollbacks <= 0
+            or self._ledger.rollbacks_used >= self._ledger.max_rollbacks
+        ):
+            return
+        resp = self._transport.load_state(self._save_dir, tag, copy_pixels=False)
+        if not resp.ok:
+            return
+        self._ledger.rollbacks_used += 1
+        self._action_seq += 1
+        self._world.reset()
+        restored = self._ingest(resp.state)
+        if restored.me.health <= 0:
+            return
+        used = self._ledger.rollbacks_used
+        cap = self._ledger.max_rollbacks
+        self._turn_trace.append(
+            ActionRecord(
+                method='auto_rollback',
+                args=repr(tag),
+                ok=True,
+                code='DIED_ROLLBACK',
+                detail=f'tick={restored.tick} ({used}/{cap})',
+                ticks=0,
+            )
+        )
+        self._check_budget()
+        halt = _TurnStop(
+            'DIED_ROLLBACK',
+            f'player died; auto-restored {tag!r} ({used}/{cap})',
+        )
+        self._turn_stop = halt
+        raise halt
+
     def _check_terminal(self, snap: WorldSnapshot) -> None:
         """Check solved, death, and budget termination conditions in priority order."""
         if snap.solved:
             self._abort('SOLVED', f'exit_signal_mask={snap.exit_signal_mask}')
         if snap.me.health <= 0:
+            self._try_death_rollback()
             self._abort('DIED', 'player health reached 0')
         self._check_budget()
 
@@ -916,6 +978,7 @@ class Bendy:
         )
         if not resp.ok:
             raise ActionError('SAVE_FAILED', resp.error)
+        self._last_save_tag = clean_tag
         return resp.path
 
     def load(self, tag: str) -> WorldSnapshot:
@@ -960,6 +1023,7 @@ class Bendy:
         self._ledger.rollbacks_used += 1
         self._turn_loads += 1
         self._action_seq += 1
+        self._last_save_tag = clean_tag
         self._world.reset()
         snap = self._ingest(resp.state)
         self._turn_trace.append(

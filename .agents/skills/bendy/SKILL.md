@@ -11,7 +11,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 
 - Pre-bound globals: `bendy`, `np` (`numpy`), `math`, `ActionError`. Only `numpy` and `math` may be imported; OS/file/private-attribute access is blocked.
 - The world stays **frozen** between calls and advances only during imperative `bendy.*` actions. Every action refreshes `bendy.*` immediately.
-- Mechanical failures raise catchable `ActionError` (`e.code`, `e.detail`). Terminal events (`SOLVED`, `DIED`, `BUDGET_EXHAUSTED`, `GIVE_UP`) immediately abort the script and end the episode.
+- Mechanical failures raise catchable `ActionError` (`e.code`, `e.detail`). Terminal events (`SOLVED`, `DIED`, `BUDGET_EXHAUSTED`, `GIVE_UP`) immediately abort the script and end the episode; if rollback budget remains when you die, the harness auto-restores your latest saved checkpoint (`DIED_ROLLBACK`, charging 1 rollback and ending the turn).
 - **Zero-blind-turn rule:** if your script does not end right after an `obs_ckpt` frame, the harness automatically appends a fresh screenshot at script exit.
 
 ## Live World State (Read-Only `np.float32`)
@@ -55,7 +55,7 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Pan & inspect:** loop `bendy.look(yaw, pitch)` + `bendy.obs_ckpt(label=...)` to scan the chamber. In `egocentric` mode, entities/panels appear once seen.
 - **`obs_ckpt`:** `obs_ckpt()` captures a compact scene summary + PNG frame. `obs_ckpt(thing, frame=True)` accepts `'diff'`, `'portals'`, `'beams'`, `'funnels'`, `'bridges'`, any `Entity`/`Panel`/`Beam`/`Funnel`/`Bridge`, or a list of them (e.g. `[btn, recv]` or `[t14, 'portals']`). Caps per turn: **6 frames**, **24 checkpoints**, **16 KB text**.
 - **Camera-FOV-gated `raycast(yaw, pitch, *, ignore_transparent=False)`:** returns `RaycastHit(hit, pos, normal, dist, portalable, hit_mark, out_of_fov, surface)` where `surface` is `'portalable'|'portal_gel'|'noportal'|'glass'|'grating'|'goo'|'fizzler'|'entity'|'bridge'|'unknown'`. Pass `ignore_transparent=True` to probe portalable surfaces or white gel behind glass/grating/fizzlers/bridges. Rays outside the current camera frustum return `out_of_fov=True` immediately — call `look()` toward the direction first.
-- **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
+- **Savestates:** `'start'` is auto-saved at episode reset. Use `save(tag)` before risky moves and `load(tag)` to roll back cleanly. On death with rollback budget remaining, the harness automatically restores your latest saved checkpoint (`DIED_ROLLBACK`) and charges 1 rollback; with `max_rollbacks=0` (Ironman) or exhausted budget, `DIED` ends the episode. At most **1 `load()` per script**; `ledger` counters (`total_actions`, `total_ticks`, `rollbacks_used`) are monotonic and never reset.
 
 ## Portal 2 Physics & Gotchas
 

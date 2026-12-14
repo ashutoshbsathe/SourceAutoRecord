@@ -1,3 +1,5 @@
+"""Process launcher for isolated Portal 2 + gamescope SAR harness instances."""
+
 import logging
 import os
 import signal
@@ -64,6 +66,7 @@ ENABLE_HARNESS_CMD = ['+sar_harness', '1']
 
 
 def get_instance_specific_args(instance_id: int) -> list[str]:
+    """Return non-overlapping ports and harness flags for instance N."""
     return [
         '+tv_port',
         str(47000 + instance_id),
@@ -86,11 +89,7 @@ logger = logging.getLogger(__name__)
 
 
 class GameInstance:
-    """
-    Wrapper around a single Portal 2 game process.
-    Handles start, stop, restart, and liveness checks.
-    Lives inside the Portal2GameInstanceManager Ray actor process.
-    """
+    """Wrapper around a single Portal 2 + gamescope subprocess."""
 
     def __init__(
         self,
@@ -101,6 +100,7 @@ class GameInstance:
         portal2_sh: str = DEFAULT_PORTAL2_SH,
         debug: bool = False,
     ):
+        """Configure paths, args, and log target for one game instance."""
         self.instance_id = instance_id
         self.gamescope_args = gamescope_args
         self.game_args = game_args
@@ -149,7 +149,7 @@ class GameInstance:
             command,
             stdout=self.log_file,
             stderr=subprocess.STDOUT,
-            start_new_session=True,  # same as preexec_fn=os.setsid but uses posix_spawn (thread-safe with JAX)
+            start_new_session=True,
         )
         logger.info(f'[Instance {self.instance_id}] PID: {self.process.pid}')
 
@@ -183,6 +183,7 @@ class GameInstance:
         self.start()
 
     def is_alive(self) -> bool:
+        """Return True if the Portal 2 subprocess is still running."""
         if self.process is None:
             return False
         retcode = self.process.poll()

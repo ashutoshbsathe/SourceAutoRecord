@@ -1619,16 +1619,22 @@ def _wait_cube_settle(
     cube_mark: int,
     *,
     max_z: float,
-    rounds: int = 6,
+    rounds: int = 12,
     ticks: int = 20,
 ) -> Entity:
-    """Wait until a dropped cube lands below max_z and comes nearly to rest."""
+    """Wait until a dropped cube lands below max_z and stops moving."""
     cube = bendy.entities[cube_mark]
     for _ in range(rounds):
-        if float(cube.pos[2]) < max_z and float(np.linalg.norm(cube.vel)) < 5.0:
-            break
+        prev_pos = cube.pos.copy()
         bendy.wait(ticks)
         cube = bendy.entities[cube_mark]
+        moved = float(np.linalg.norm(cube.pos - prev_pos))
+        if (
+            float(cube.pos[2]) < max_z
+            and moved < 2.0
+            and float(np.linalg.norm(cube.vel)) < 5.0
+        ):
+            break
     return cube
 
 
@@ -2004,9 +2010,13 @@ def _run_g7_turret_unnamed_and_buttons(ctx: SmokeContext) -> str:
         sphere = bendy.entities.first('prop_weighted_cube', cube_type='sphere')
         require(sphere is not None, 'sphere missing on 1462057267')
         assert sphere is not None
-        sphere = _wait_cube_settle(bendy, sphere.mark, max_z=120.0)
-        _g5_goto(bendy, sphere.pos, '1462057267 to-sphere')
-        bendy.grab(sphere)
+        sphere = _wait_cube_settle(bendy, sphere.mark, max_z=40.0, rounds=10)
+        for step in range(3):
+            sphere = bendy.entities[sphere.mark]
+            if float(np.linalg.norm(sphere.pos - bendy.me.eye_pos)) <= 84.0:
+                break
+            _g5_goto(bendy, sphere.pos, f'1462057267 to-sphere-{step}')
+        bendy.grab(bendy.entities[sphere.mark])
         _g5_goto(bendy, [192.0, 624.0, 0.0], '1462057267 to-ball-btn')
         bendy.place(ball_btn.pos)
         bendy.wait(20)

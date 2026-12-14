@@ -404,6 +404,16 @@ static void ReadFields(EntitySlot& slot, ServerEnt* se,
       }
       case ReadMode::AbsVelocity: {
         Vector v = se->abs_velocity();
+        if (v.SquaredLength() < 1e-6f && Offsets::GetVelocity > 0) {
+          ICollideable* coll = &se->collision();
+          if (coll && coll->GetSolid() == SOLID_VPHYSICS) {
+            if (IPhysicsObject* phys = coll->GetVPhysicsObject()) {
+              using _GetVelocity = void(__rescall*)(void*, Vector*, Vector*);
+              Memory::VMT<_GetVelocity>(phys, Offsets::GetVelocity)(phys, &v,
+                                                                    nullptr);
+            }
+          }
+        }
         std::memcpy(dst, &v, 12);
         break;
       }

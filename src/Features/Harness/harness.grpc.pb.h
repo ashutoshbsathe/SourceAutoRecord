@@ -77,14 +77,6 @@ class Portal2Harness final {
     std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::LoadResponse>> PrepareAsyncLoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) {
       return std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::LoadResponse>>(PrepareAsyncLoadStateRaw(context, request, cq));
     }
-    // Send an action to be executed in the next game tick
-    virtual ::grpc::Status Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::portal2_harness::ActionResponse* response) = 0;
-    std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>> AsyncAct(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>>(AsyncActRaw(context, request, cq));
-    }
-    std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>> PrepareAsyncAct(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>>(PrepareAsyncActRaw(context, request, cq));
-    }
     // Execute an arbitrary console command (DANGEROUS - testing only)
     virtual ::grpc::Status ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::portal2_harness::CommandResponse* response) = 0;
     std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::CommandResponse>> AsyncExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) {
@@ -111,16 +103,6 @@ class Portal2Harness final {
     std::unique_ptr< ::grpc::ClientAsyncReaderWriterInterface< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>> PrepareAsyncAgentLoop(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq) {
       return std::unique_ptr< ::grpc::ClientAsyncReaderWriterInterface< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>>(PrepareAsyncAgentLoopRaw(context, cq));
     }
-    // First-class endpoint to render a demo file end-to-end.
-    // Initiates playback and blocks internally until rollout conversion
-    // concludes.
-    virtual ::grpc::Status RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::portal2_harness::RenderDemoResponse* response) = 0;
-    std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>> AsyncRenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>>(AsyncRenderDemoRaw(context, request, cq));
-    }
-    std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>> PrepareAsyncRenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>>(PrepareAsyncRenderDemoRaw(context, request, cq));
-    }
     class async_interface {
      public:
       virtual ~async_interface() {}
@@ -138,9 +120,6 @@ class Portal2Harness final {
       virtual void SaveState(::grpc::ClientContext* context, const ::portal2_harness::SaveRequest* request, ::portal2_harness::SaveResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
       virtual void LoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest* request, ::portal2_harness::LoadResponse* response, std::function<void(::grpc::Status)>) = 0;
       virtual void LoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest* request, ::portal2_harness::LoadResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
-      // Send an action to be executed in the next game tick
-      virtual void Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response, std::function<void(::grpc::Status)>) = 0;
-      virtual void Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
       // Execute an arbitrary console command (DANGEROUS - testing only)
       virtual void ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response, std::function<void(::grpc::Status)>) = 0;
       virtual void ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
@@ -149,11 +128,6 @@ class Portal2Harness final {
       virtual void Reset(::grpc::ClientContext* context, const ::portal2_harness::ResetRequest* request, ::portal2_harness::ResetResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
       // Bidirectional stream for high-performance agent loop
       virtual void AgentLoop(::grpc::ClientContext* context, ::grpc::ClientBidiReactor< ::portal2_harness::AgentMessage,::portal2_harness::EnvironmentMessage>* reactor) = 0;
-      // First-class endpoint to render a demo file end-to-end.
-      // Initiates playback and blocks internally until rollout conversion
-      // concludes.
-      virtual void RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response, std::function<void(::grpc::Status)>) = 0;
-      virtual void RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response, ::grpc::ClientUnaryReactor* reactor) = 0;
     };
     typedef class async_interface experimental_async_interface;
     virtual class async_interface* async() { return nullptr; }
@@ -169,8 +143,6 @@ class Portal2Harness final {
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::SaveResponse>* PrepareAsyncSaveStateRaw(::grpc::ClientContext* context, const ::portal2_harness::SaveRequest& request, ::grpc::CompletionQueue* cq) = 0;
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::LoadResponse>* AsyncLoadStateRaw(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) = 0;
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::LoadResponse>* PrepareAsyncLoadStateRaw(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) = 0;
-    virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>* AsyncActRaw(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) = 0;
-    virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ActionResponse>* PrepareAsyncActRaw(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) = 0;
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::CommandResponse>* AsyncExecuteCommandRaw(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) = 0;
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::CommandResponse>* PrepareAsyncExecuteCommandRaw(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) = 0;
     virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::ResetResponse>* AsyncResetRaw(::grpc::ClientContext* context, const ::portal2_harness::ResetRequest& request, ::grpc::CompletionQueue* cq) = 0;
@@ -178,8 +150,6 @@ class Portal2Harness final {
     virtual ::grpc::ClientReaderWriterInterface< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* AgentLoopRaw(::grpc::ClientContext* context) = 0;
     virtual ::grpc::ClientAsyncReaderWriterInterface< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* AsyncAgentLoopRaw(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq, void* tag) = 0;
     virtual ::grpc::ClientAsyncReaderWriterInterface< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* PrepareAsyncAgentLoopRaw(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq) = 0;
-    virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>* AsyncRenderDemoRaw(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) = 0;
-    virtual ::grpc::ClientAsyncResponseReaderInterface< ::portal2_harness::RenderDemoResponse>* PrepareAsyncRenderDemoRaw(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) = 0;
   };
   class Stub final : public StubInterface {
    public:
@@ -219,13 +189,6 @@ class Portal2Harness final {
     std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::LoadResponse>> PrepareAsyncLoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) {
       return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::LoadResponse>>(PrepareAsyncLoadStateRaw(context, request, cq));
     }
-    ::grpc::Status Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::portal2_harness::ActionResponse* response) override;
-    std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>> AsyncAct(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>>(AsyncActRaw(context, request, cq));
-    }
-    std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>> PrepareAsyncAct(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>>(PrepareAsyncActRaw(context, request, cq));
-    }
     ::grpc::Status ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::portal2_harness::CommandResponse* response) override;
     std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::CommandResponse>> AsyncExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) {
       return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::CommandResponse>>(AsyncExecuteCommandRaw(context, request, cq));
@@ -249,13 +212,6 @@ class Portal2Harness final {
     std::unique_ptr<  ::grpc::ClientAsyncReaderWriter< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>> PrepareAsyncAgentLoop(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq) {
       return std::unique_ptr< ::grpc::ClientAsyncReaderWriter< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>>(PrepareAsyncAgentLoopRaw(context, cq));
     }
-    ::grpc::Status RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::portal2_harness::RenderDemoResponse* response) override;
-    std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>> AsyncRenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>>(AsyncRenderDemoRaw(context, request, cq));
-    }
-    std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>> PrepareAsyncRenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) {
-      return std::unique_ptr< ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>>(PrepareAsyncRenderDemoRaw(context, request, cq));
-    }
     class async final :
       public StubInterface::async_interface {
      public:
@@ -269,15 +225,11 @@ class Portal2Harness final {
       void SaveState(::grpc::ClientContext* context, const ::portal2_harness::SaveRequest* request, ::portal2_harness::SaveResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
       void LoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest* request, ::portal2_harness::LoadResponse* response, std::function<void(::grpc::Status)>) override;
       void LoadState(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest* request, ::portal2_harness::LoadResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
-      void Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response, std::function<void(::grpc::Status)>) override;
-      void Act(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
       void ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response, std::function<void(::grpc::Status)>) override;
       void ExecuteCommand(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
       void Reset(::grpc::ClientContext* context, const ::portal2_harness::ResetRequest* request, ::portal2_harness::ResetResponse* response, std::function<void(::grpc::Status)>) override;
       void Reset(::grpc::ClientContext* context, const ::portal2_harness::ResetRequest* request, ::portal2_harness::ResetResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
       void AgentLoop(::grpc::ClientContext* context, ::grpc::ClientBidiReactor< ::portal2_harness::AgentMessage,::portal2_harness::EnvironmentMessage>* reactor) override;
-      void RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response, std::function<void(::grpc::Status)>) override;
-      void RenderDemo(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response, ::grpc::ClientUnaryReactor* reactor) override;
      private:
       friend class Stub;
       explicit async(Stub* stub): stub_(stub) { }
@@ -299,8 +251,6 @@ class Portal2Harness final {
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::SaveResponse>* PrepareAsyncSaveStateRaw(::grpc::ClientContext* context, const ::portal2_harness::SaveRequest& request, ::grpc::CompletionQueue* cq) override;
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::LoadResponse>* AsyncLoadStateRaw(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) override;
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::LoadResponse>* PrepareAsyncLoadStateRaw(::grpc::ClientContext* context, const ::portal2_harness::LoadRequest& request, ::grpc::CompletionQueue* cq) override;
-    ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>* AsyncActRaw(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) override;
-    ::grpc::ClientAsyncResponseReader< ::portal2_harness::ActionResponse>* PrepareAsyncActRaw(::grpc::ClientContext* context, const ::portal2_harness::ActionRequest& request, ::grpc::CompletionQueue* cq) override;
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::CommandResponse>* AsyncExecuteCommandRaw(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) override;
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::CommandResponse>* PrepareAsyncExecuteCommandRaw(::grpc::ClientContext* context, const ::portal2_harness::CommandRequest& request, ::grpc::CompletionQueue* cq) override;
     ::grpc::ClientAsyncResponseReader< ::portal2_harness::ResetResponse>* AsyncResetRaw(::grpc::ClientContext* context, const ::portal2_harness::ResetRequest& request, ::grpc::CompletionQueue* cq) override;
@@ -308,18 +258,14 @@ class Portal2Harness final {
     ::grpc::ClientReaderWriter< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* AgentLoopRaw(::grpc::ClientContext* context) override;
     ::grpc::ClientAsyncReaderWriter< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* AsyncAgentLoopRaw(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq, void* tag) override;
     ::grpc::ClientAsyncReaderWriter< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>* PrepareAsyncAgentLoopRaw(::grpc::ClientContext* context, ::grpc::CompletionQueue* cq) override;
-    ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>* AsyncRenderDemoRaw(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) override;
-    ::grpc::ClientAsyncResponseReader< ::portal2_harness::RenderDemoResponse>* PrepareAsyncRenderDemoRaw(::grpc::ClientContext* context, const ::portal2_harness::RenderDemoRequest& request, ::grpc::CompletionQueue* cq) override;
     const ::grpc::internal::RpcMethod rpcmethod_InitialHandshake_;
     const ::grpc::internal::RpcMethod rpcmethod_Observe_;
     const ::grpc::internal::RpcMethod rpcmethod_Raycast_;
     const ::grpc::internal::RpcMethod rpcmethod_SaveState_;
     const ::grpc::internal::RpcMethod rpcmethod_LoadState_;
-    const ::grpc::internal::RpcMethod rpcmethod_Act_;
     const ::grpc::internal::RpcMethod rpcmethod_ExecuteCommand_;
     const ::grpc::internal::RpcMethod rpcmethod_Reset_;
     const ::grpc::internal::RpcMethod rpcmethod_AgentLoop_;
-    const ::grpc::internal::RpcMethod rpcmethod_RenderDemo_;
   };
   static std::unique_ptr<Stub> NewStub(const std::shared_ptr< ::grpc::ChannelInterface>& channel, const ::grpc::StubOptions& options = ::grpc::StubOptions());
 
@@ -336,18 +282,12 @@ class Portal2Harness final {
     // Atomic .p2sav savestate capture and restore
     virtual ::grpc::Status SaveState(::grpc::ServerContext* context, const ::portal2_harness::SaveRequest* request, ::portal2_harness::SaveResponse* response);
     virtual ::grpc::Status LoadState(::grpc::ServerContext* context, const ::portal2_harness::LoadRequest* request, ::portal2_harness::LoadResponse* response);
-    // Send an action to be executed in the next game tick
-    virtual ::grpc::Status Act(::grpc::ServerContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response);
     // Execute an arbitrary console command (DANGEROUS - testing only)
     virtual ::grpc::Status ExecuteCommand(::grpc::ServerContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response);
     // Reset the episode: restart level, wait for warmup, return initial state
     virtual ::grpc::Status Reset(::grpc::ServerContext* context, const ::portal2_harness::ResetRequest* request, ::portal2_harness::ResetResponse* response);
     // Bidirectional stream for high-performance agent loop
     virtual ::grpc::Status AgentLoop(::grpc::ServerContext* context, ::grpc::ServerReaderWriter< ::portal2_harness::EnvironmentMessage, ::portal2_harness::AgentMessage>* stream);
-    // First-class endpoint to render a demo file end-to-end.
-    // Initiates playback and blocks internally until rollout conversion
-    // concludes.
-    virtual ::grpc::Status RenderDemo(::grpc::ServerContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response);
   };
   template <class BaseClass>
   class WithAsyncMethod_InitialHandshake : public BaseClass {
@@ -450,32 +390,12 @@ class Portal2Harness final {
     }
   };
   template <class BaseClass>
-  class WithAsyncMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithAsyncMethod_Act() {
-      ::grpc::Service::MarkMethodAsync(5);
-    }
-    ~WithAsyncMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    void RequestAct(::grpc::ServerContext* context, ::portal2_harness::ActionRequest* request, ::grpc::ServerAsyncResponseWriter< ::portal2_harness::ActionResponse>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(5, context, request, response, new_call_cq, notification_cq, tag);
-    }
-  };
-  template <class BaseClass>
   class WithAsyncMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithAsyncMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodAsync(6);
+      ::grpc::Service::MarkMethodAsync(5);
     }
     ~WithAsyncMethod_ExecuteCommand() override {
       BaseClassMustBeDerivedFromService(this);
@@ -486,7 +406,7 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestExecuteCommand(::grpc::ServerContext* context, ::portal2_harness::CommandRequest* request, ::grpc::ServerAsyncResponseWriter< ::portal2_harness::CommandResponse>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(6, context, request, response, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncUnary(5, context, request, response, new_call_cq, notification_cq, tag);
     }
   };
   template <class BaseClass>
@@ -495,7 +415,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithAsyncMethod_Reset() {
-      ::grpc::Service::MarkMethodAsync(7);
+      ::grpc::Service::MarkMethodAsync(6);
     }
     ~WithAsyncMethod_Reset() override {
       BaseClassMustBeDerivedFromService(this);
@@ -506,7 +426,7 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestReset(::grpc::ServerContext* context, ::portal2_harness::ResetRequest* request, ::grpc::ServerAsyncResponseWriter< ::portal2_harness::ResetResponse>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(7, context, request, response, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncUnary(6, context, request, response, new_call_cq, notification_cq, tag);
     }
   };
   template <class BaseClass>
@@ -515,7 +435,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithAsyncMethod_AgentLoop() {
-      ::grpc::Service::MarkMethodAsync(8);
+      ::grpc::Service::MarkMethodAsync(7);
     }
     ~WithAsyncMethod_AgentLoop() override {
       BaseClassMustBeDerivedFromService(this);
@@ -526,30 +446,10 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestAgentLoop(::grpc::ServerContext* context, ::grpc::ServerAsyncReaderWriter< ::portal2_harness::EnvironmentMessage, ::portal2_harness::AgentMessage>* stream, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncBidiStreaming(8, context, stream, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncBidiStreaming(7, context, stream, new_call_cq, notification_cq, tag);
     }
   };
-  template <class BaseClass>
-  class WithAsyncMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithAsyncMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodAsync(9);
-    }
-    ~WithAsyncMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    void RequestRenderDemo(::grpc::ServerContext* context, ::portal2_harness::RenderDemoRequest* request, ::grpc::ServerAsyncResponseWriter< ::portal2_harness::RenderDemoResponse>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(9, context, request, response, new_call_cq, notification_cq, tag);
-    }
-  };
-  typedef WithAsyncMethod_InitialHandshake<WithAsyncMethod_Observe<WithAsyncMethod_Raycast<WithAsyncMethod_SaveState<WithAsyncMethod_LoadState<WithAsyncMethod_Act<WithAsyncMethod_ExecuteCommand<WithAsyncMethod_Reset<WithAsyncMethod_AgentLoop<WithAsyncMethod_RenderDemo<Service > > > > > > > > > > AsyncService;
+  typedef WithAsyncMethod_InitialHandshake<WithAsyncMethod_Observe<WithAsyncMethod_Raycast<WithAsyncMethod_SaveState<WithAsyncMethod_LoadState<WithAsyncMethod_ExecuteCommand<WithAsyncMethod_Reset<WithAsyncMethod_AgentLoop<Service > > > > > > > > AsyncService;
   template <class BaseClass>
   class WithCallbackMethod_InitialHandshake : public BaseClass {
    private:
@@ -686,45 +586,18 @@ class Portal2Harness final {
       ::grpc::CallbackServerContext* /*context*/, const ::portal2_harness::LoadRequest* /*request*/, ::portal2_harness::LoadResponse* /*response*/)  { return nullptr; }
   };
   template <class BaseClass>
-  class WithCallbackMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithCallbackMethod_Act() {
-      ::grpc::Service::MarkMethodCallback(5,
-          new ::grpc::internal::CallbackUnaryHandler< ::portal2_harness::ActionRequest, ::portal2_harness::ActionResponse>(
-            [this](
-                   ::grpc::CallbackServerContext* context, const ::portal2_harness::ActionRequest* request, ::portal2_harness::ActionResponse* response) { return this->Act(context, request, response); }));}
-    void SetMessageAllocatorFor_Act(
-        ::grpc::MessageAllocator< ::portal2_harness::ActionRequest, ::portal2_harness::ActionResponse>* allocator) {
-      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(5);
-      static_cast<::grpc::internal::CallbackUnaryHandler< ::portal2_harness::ActionRequest, ::portal2_harness::ActionResponse>*>(handler)
-              ->SetMessageAllocator(allocator);
-    }
-    ~WithCallbackMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    virtual ::grpc::ServerUnaryReactor* Act(
-      ::grpc::CallbackServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/)  { return nullptr; }
-  };
-  template <class BaseClass>
   class WithCallbackMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithCallbackMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodCallback(6,
+      ::grpc::Service::MarkMethodCallback(5,
           new ::grpc::internal::CallbackUnaryHandler< ::portal2_harness::CommandRequest, ::portal2_harness::CommandResponse>(
             [this](
                    ::grpc::CallbackServerContext* context, const ::portal2_harness::CommandRequest* request, ::portal2_harness::CommandResponse* response) { return this->ExecuteCommand(context, request, response); }));}
     void SetMessageAllocatorFor_ExecuteCommand(
         ::grpc::MessageAllocator< ::portal2_harness::CommandRequest, ::portal2_harness::CommandResponse>* allocator) {
-      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(6);
+      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(5);
       static_cast<::grpc::internal::CallbackUnaryHandler< ::portal2_harness::CommandRequest, ::portal2_harness::CommandResponse>*>(handler)
               ->SetMessageAllocator(allocator);
     }
@@ -745,13 +618,13 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithCallbackMethod_Reset() {
-      ::grpc::Service::MarkMethodCallback(7,
+      ::grpc::Service::MarkMethodCallback(6,
           new ::grpc::internal::CallbackUnaryHandler< ::portal2_harness::ResetRequest, ::portal2_harness::ResetResponse>(
             [this](
                    ::grpc::CallbackServerContext* context, const ::portal2_harness::ResetRequest* request, ::portal2_harness::ResetResponse* response) { return this->Reset(context, request, response); }));}
     void SetMessageAllocatorFor_Reset(
         ::grpc::MessageAllocator< ::portal2_harness::ResetRequest, ::portal2_harness::ResetResponse>* allocator) {
-      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(7);
+      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(6);
       static_cast<::grpc::internal::CallbackUnaryHandler< ::portal2_harness::ResetRequest, ::portal2_harness::ResetResponse>*>(handler)
               ->SetMessageAllocator(allocator);
     }
@@ -772,7 +645,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithCallbackMethod_AgentLoop() {
-      ::grpc::Service::MarkMethodCallback(8,
+      ::grpc::Service::MarkMethodCallback(7,
           new ::grpc::internal::CallbackBidiHandler< ::portal2_harness::AgentMessage, ::portal2_harness::EnvironmentMessage>(
             [this](
                    ::grpc::CallbackServerContext* context) { return this->AgentLoop(context); }));
@@ -789,34 +662,7 @@ class Portal2Harness final {
       ::grpc::CallbackServerContext* /*context*/)
       { return nullptr; }
   };
-  template <class BaseClass>
-  class WithCallbackMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithCallbackMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodCallback(9,
-          new ::grpc::internal::CallbackUnaryHandler< ::portal2_harness::RenderDemoRequest, ::portal2_harness::RenderDemoResponse>(
-            [this](
-                   ::grpc::CallbackServerContext* context, const ::portal2_harness::RenderDemoRequest* request, ::portal2_harness::RenderDemoResponse* response) { return this->RenderDemo(context, request, response); }));}
-    void SetMessageAllocatorFor_RenderDemo(
-        ::grpc::MessageAllocator< ::portal2_harness::RenderDemoRequest, ::portal2_harness::RenderDemoResponse>* allocator) {
-      ::grpc::internal::MethodHandler* const handler = ::grpc::Service::GetHandler(9);
-      static_cast<::grpc::internal::CallbackUnaryHandler< ::portal2_harness::RenderDemoRequest, ::portal2_harness::RenderDemoResponse>*>(handler)
-              ->SetMessageAllocator(allocator);
-    }
-    ~WithCallbackMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    virtual ::grpc::ServerUnaryReactor* RenderDemo(
-      ::grpc::CallbackServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/)  { return nullptr; }
-  };
-  typedef WithCallbackMethod_InitialHandshake<WithCallbackMethod_Observe<WithCallbackMethod_Raycast<WithCallbackMethod_SaveState<WithCallbackMethod_LoadState<WithCallbackMethod_Act<WithCallbackMethod_ExecuteCommand<WithCallbackMethod_Reset<WithCallbackMethod_AgentLoop<WithCallbackMethod_RenderDemo<Service > > > > > > > > > > CallbackService;
+  typedef WithCallbackMethod_InitialHandshake<WithCallbackMethod_Observe<WithCallbackMethod_Raycast<WithCallbackMethod_SaveState<WithCallbackMethod_LoadState<WithCallbackMethod_ExecuteCommand<WithCallbackMethod_Reset<WithCallbackMethod_AgentLoop<Service > > > > > > > > CallbackService;
   typedef CallbackService ExperimentalCallbackService;
   template <class BaseClass>
   class WithGenericMethod_InitialHandshake : public BaseClass {
@@ -904,29 +750,12 @@ class Portal2Harness final {
     }
   };
   template <class BaseClass>
-  class WithGenericMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithGenericMethod_Act() {
-      ::grpc::Service::MarkMethodGeneric(5);
-    }
-    ~WithGenericMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-  };
-  template <class BaseClass>
   class WithGenericMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithGenericMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodGeneric(6);
+      ::grpc::Service::MarkMethodGeneric(5);
     }
     ~WithGenericMethod_ExecuteCommand() override {
       BaseClassMustBeDerivedFromService(this);
@@ -943,7 +772,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithGenericMethod_Reset() {
-      ::grpc::Service::MarkMethodGeneric(7);
+      ::grpc::Service::MarkMethodGeneric(6);
     }
     ~WithGenericMethod_Reset() override {
       BaseClassMustBeDerivedFromService(this);
@@ -960,30 +789,13 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithGenericMethod_AgentLoop() {
-      ::grpc::Service::MarkMethodGeneric(8);
+      ::grpc::Service::MarkMethodGeneric(7);
     }
     ~WithGenericMethod_AgentLoop() override {
       BaseClassMustBeDerivedFromService(this);
     }
     // disable synchronous version of this method
     ::grpc::Status AgentLoop(::grpc::ServerContext* /*context*/, ::grpc::ServerReaderWriter< ::portal2_harness::EnvironmentMessage, ::portal2_harness::AgentMessage>* /*stream*/)  override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-  };
-  template <class BaseClass>
-  class WithGenericMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithGenericMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodGeneric(9);
-    }
-    ~WithGenericMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
       abort();
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
@@ -1089,32 +901,12 @@ class Portal2Harness final {
     }
   };
   template <class BaseClass>
-  class WithRawMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithRawMethod_Act() {
-      ::grpc::Service::MarkMethodRaw(5);
-    }
-    ~WithRawMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    void RequestAct(::grpc::ServerContext* context, ::grpc::ByteBuffer* request, ::grpc::ServerAsyncResponseWriter< ::grpc::ByteBuffer>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(5, context, request, response, new_call_cq, notification_cq, tag);
-    }
-  };
-  template <class BaseClass>
   class WithRawMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodRaw(6);
+      ::grpc::Service::MarkMethodRaw(5);
     }
     ~WithRawMethod_ExecuteCommand() override {
       BaseClassMustBeDerivedFromService(this);
@@ -1125,7 +917,7 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestExecuteCommand(::grpc::ServerContext* context, ::grpc::ByteBuffer* request, ::grpc::ServerAsyncResponseWriter< ::grpc::ByteBuffer>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(6, context, request, response, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncUnary(5, context, request, response, new_call_cq, notification_cq, tag);
     }
   };
   template <class BaseClass>
@@ -1134,7 +926,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawMethod_Reset() {
-      ::grpc::Service::MarkMethodRaw(7);
+      ::grpc::Service::MarkMethodRaw(6);
     }
     ~WithRawMethod_Reset() override {
       BaseClassMustBeDerivedFromService(this);
@@ -1145,7 +937,7 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestReset(::grpc::ServerContext* context, ::grpc::ByteBuffer* request, ::grpc::ServerAsyncResponseWriter< ::grpc::ByteBuffer>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(7, context, request, response, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncUnary(6, context, request, response, new_call_cq, notification_cq, tag);
     }
   };
   template <class BaseClass>
@@ -1154,7 +946,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawMethod_AgentLoop() {
-      ::grpc::Service::MarkMethodRaw(8);
+      ::grpc::Service::MarkMethodRaw(7);
     }
     ~WithRawMethod_AgentLoop() override {
       BaseClassMustBeDerivedFromService(this);
@@ -1165,27 +957,7 @@ class Portal2Harness final {
       return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
     }
     void RequestAgentLoop(::grpc::ServerContext* context, ::grpc::ServerAsyncReaderWriter< ::grpc::ByteBuffer, ::grpc::ByteBuffer>* stream, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncBidiStreaming(8, context, stream, new_call_cq, notification_cq, tag);
-    }
-  };
-  template <class BaseClass>
-  class WithRawMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithRawMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodRaw(9);
-    }
-    ~WithRawMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    void RequestRenderDemo(::grpc::ServerContext* context, ::grpc::ByteBuffer* request, ::grpc::ServerAsyncResponseWriter< ::grpc::ByteBuffer>* response, ::grpc::CompletionQueue* new_call_cq, ::grpc::ServerCompletionQueue* notification_cq, void *tag) {
-      ::grpc::Service::RequestAsyncUnary(9, context, request, response, new_call_cq, notification_cq, tag);
+      ::grpc::Service::RequestAsyncBidiStreaming(7, context, stream, new_call_cq, notification_cq, tag);
     }
   };
   template <class BaseClass>
@@ -1299,34 +1071,12 @@ class Portal2Harness final {
       ::grpc::CallbackServerContext* /*context*/, const ::grpc::ByteBuffer* /*request*/, ::grpc::ByteBuffer* /*response*/)  { return nullptr; }
   };
   template <class BaseClass>
-  class WithRawCallbackMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithRawCallbackMethod_Act() {
-      ::grpc::Service::MarkMethodRawCallback(5,
-          new ::grpc::internal::CallbackUnaryHandler< ::grpc::ByteBuffer, ::grpc::ByteBuffer>(
-            [this](
-                   ::grpc::CallbackServerContext* context, const ::grpc::ByteBuffer* request, ::grpc::ByteBuffer* response) { return this->Act(context, request, response); }));
-    }
-    ~WithRawCallbackMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    virtual ::grpc::ServerUnaryReactor* Act(
-      ::grpc::CallbackServerContext* /*context*/, const ::grpc::ByteBuffer* /*request*/, ::grpc::ByteBuffer* /*response*/)  { return nullptr; }
-  };
-  template <class BaseClass>
   class WithRawCallbackMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawCallbackMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodRawCallback(6,
+      ::grpc::Service::MarkMethodRawCallback(5,
           new ::grpc::internal::CallbackUnaryHandler< ::grpc::ByteBuffer, ::grpc::ByteBuffer>(
             [this](
                    ::grpc::CallbackServerContext* context, const ::grpc::ByteBuffer* request, ::grpc::ByteBuffer* response) { return this->ExecuteCommand(context, request, response); }));
@@ -1348,7 +1098,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawCallbackMethod_Reset() {
-      ::grpc::Service::MarkMethodRawCallback(7,
+      ::grpc::Service::MarkMethodRawCallback(6,
           new ::grpc::internal::CallbackUnaryHandler< ::grpc::ByteBuffer, ::grpc::ByteBuffer>(
             [this](
                    ::grpc::CallbackServerContext* context, const ::grpc::ByteBuffer* request, ::grpc::ByteBuffer* response) { return this->Reset(context, request, response); }));
@@ -1370,7 +1120,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithRawCallbackMethod_AgentLoop() {
-      ::grpc::Service::MarkMethodRawCallback(8,
+      ::grpc::Service::MarkMethodRawCallback(7,
           new ::grpc::internal::CallbackBidiHandler< ::grpc::ByteBuffer, ::grpc::ByteBuffer>(
             [this](
                    ::grpc::CallbackServerContext* context) { return this->AgentLoop(context); }));
@@ -1386,28 +1136,6 @@ class Portal2Harness final {
     virtual ::grpc::ServerBidiReactor< ::grpc::ByteBuffer, ::grpc::ByteBuffer>* AgentLoop(
       ::grpc::CallbackServerContext* /*context*/)
       { return nullptr; }
-  };
-  template <class BaseClass>
-  class WithRawCallbackMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithRawCallbackMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodRawCallback(9,
-          new ::grpc::internal::CallbackUnaryHandler< ::grpc::ByteBuffer, ::grpc::ByteBuffer>(
-            [this](
-                   ::grpc::CallbackServerContext* context, const ::grpc::ByteBuffer* request, ::grpc::ByteBuffer* response) { return this->RenderDemo(context, request, response); }));
-    }
-    ~WithRawCallbackMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable synchronous version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    virtual ::grpc::ServerUnaryReactor* RenderDemo(
-      ::grpc::CallbackServerContext* /*context*/, const ::grpc::ByteBuffer* /*request*/, ::grpc::ByteBuffer* /*response*/)  { return nullptr; }
   };
   template <class BaseClass>
   class WithStreamedUnaryMethod_InitialHandshake : public BaseClass {
@@ -1545,39 +1273,12 @@ class Portal2Harness final {
     virtual ::grpc::Status StreamedLoadState(::grpc::ServerContext* context, ::grpc::ServerUnaryStreamer< ::portal2_harness::LoadRequest,::portal2_harness::LoadResponse>* server_unary_streamer) = 0;
   };
   template <class BaseClass>
-  class WithStreamedUnaryMethod_Act : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithStreamedUnaryMethod_Act() {
-      ::grpc::Service::MarkMethodStreamed(5,
-        new ::grpc::internal::StreamedUnaryHandler<
-          ::portal2_harness::ActionRequest, ::portal2_harness::ActionResponse>(
-            [this](::grpc::ServerContext* context,
-                   ::grpc::ServerUnaryStreamer<
-                     ::portal2_harness::ActionRequest, ::portal2_harness::ActionResponse>* streamer) {
-                       return this->StreamedAct(context,
-                         streamer);
-                  }));
-    }
-    ~WithStreamedUnaryMethod_Act() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable regular version of this method
-    ::grpc::Status Act(::grpc::ServerContext* /*context*/, const ::portal2_harness::ActionRequest* /*request*/, ::portal2_harness::ActionResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    // replace default version of method with streamed unary
-    virtual ::grpc::Status StreamedAct(::grpc::ServerContext* context, ::grpc::ServerUnaryStreamer< ::portal2_harness::ActionRequest,::portal2_harness::ActionResponse>* server_unary_streamer) = 0;
-  };
-  template <class BaseClass>
   class WithStreamedUnaryMethod_ExecuteCommand : public BaseClass {
    private:
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithStreamedUnaryMethod_ExecuteCommand() {
-      ::grpc::Service::MarkMethodStreamed(6,
+      ::grpc::Service::MarkMethodStreamed(5,
         new ::grpc::internal::StreamedUnaryHandler<
           ::portal2_harness::CommandRequest, ::portal2_harness::CommandResponse>(
             [this](::grpc::ServerContext* context,
@@ -1604,7 +1305,7 @@ class Portal2Harness final {
     void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
    public:
     WithStreamedUnaryMethod_Reset() {
-      ::grpc::Service::MarkMethodStreamed(7,
+      ::grpc::Service::MarkMethodStreamed(6,
         new ::grpc::internal::StreamedUnaryHandler<
           ::portal2_harness::ResetRequest, ::portal2_harness::ResetResponse>(
             [this](::grpc::ServerContext* context,
@@ -1625,36 +1326,9 @@ class Portal2Harness final {
     // replace default version of method with streamed unary
     virtual ::grpc::Status StreamedReset(::grpc::ServerContext* context, ::grpc::ServerUnaryStreamer< ::portal2_harness::ResetRequest,::portal2_harness::ResetResponse>* server_unary_streamer) = 0;
   };
-  template <class BaseClass>
-  class WithStreamedUnaryMethod_RenderDemo : public BaseClass {
-   private:
-    void BaseClassMustBeDerivedFromService(const Service* /*service*/) {}
-   public:
-    WithStreamedUnaryMethod_RenderDemo() {
-      ::grpc::Service::MarkMethodStreamed(9,
-        new ::grpc::internal::StreamedUnaryHandler<
-          ::portal2_harness::RenderDemoRequest, ::portal2_harness::RenderDemoResponse>(
-            [this](::grpc::ServerContext* context,
-                   ::grpc::ServerUnaryStreamer<
-                     ::portal2_harness::RenderDemoRequest, ::portal2_harness::RenderDemoResponse>* streamer) {
-                       return this->StreamedRenderDemo(context,
-                         streamer);
-                  }));
-    }
-    ~WithStreamedUnaryMethod_RenderDemo() override {
-      BaseClassMustBeDerivedFromService(this);
-    }
-    // disable regular version of this method
-    ::grpc::Status RenderDemo(::grpc::ServerContext* /*context*/, const ::portal2_harness::RenderDemoRequest* /*request*/, ::portal2_harness::RenderDemoResponse* /*response*/) override {
-      abort();
-      return ::grpc::Status(::grpc::StatusCode::UNIMPLEMENTED, "");
-    }
-    // replace default version of method with streamed unary
-    virtual ::grpc::Status StreamedRenderDemo(::grpc::ServerContext* context, ::grpc::ServerUnaryStreamer< ::portal2_harness::RenderDemoRequest,::portal2_harness::RenderDemoResponse>* server_unary_streamer) = 0;
-  };
-  typedef WithStreamedUnaryMethod_InitialHandshake<WithStreamedUnaryMethod_Observe<WithStreamedUnaryMethod_Raycast<WithStreamedUnaryMethod_SaveState<WithStreamedUnaryMethod_LoadState<WithStreamedUnaryMethod_Act<WithStreamedUnaryMethod_ExecuteCommand<WithStreamedUnaryMethod_Reset<WithStreamedUnaryMethod_RenderDemo<Service > > > > > > > > > StreamedUnaryService;
+  typedef WithStreamedUnaryMethod_InitialHandshake<WithStreamedUnaryMethod_Observe<WithStreamedUnaryMethod_Raycast<WithStreamedUnaryMethod_SaveState<WithStreamedUnaryMethod_LoadState<WithStreamedUnaryMethod_ExecuteCommand<WithStreamedUnaryMethod_Reset<Service > > > > > > > StreamedUnaryService;
   typedef Service SplitStreamedService;
-  typedef WithStreamedUnaryMethod_InitialHandshake<WithStreamedUnaryMethod_Observe<WithStreamedUnaryMethod_Raycast<WithStreamedUnaryMethod_SaveState<WithStreamedUnaryMethod_LoadState<WithStreamedUnaryMethod_Act<WithStreamedUnaryMethod_ExecuteCommand<WithStreamedUnaryMethod_Reset<WithStreamedUnaryMethod_RenderDemo<Service > > > > > > > > > StreamedService;
+  typedef WithStreamedUnaryMethod_InitialHandshake<WithStreamedUnaryMethod_Observe<WithStreamedUnaryMethod_Raycast<WithStreamedUnaryMethod_SaveState<WithStreamedUnaryMethod_LoadState<WithStreamedUnaryMethod_ExecuteCommand<WithStreamedUnaryMethod_Reset<Service > > > > > > > StreamedService;
 };
 
 }  // namespace portal2_harness

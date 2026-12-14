@@ -18,6 +18,19 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-14) — PRE-PILOT CODEBASE DETOX (−5.1K LOC) & RECOVERABLE `DIED_ROLLBACK`
+
+Before running the Phase-2 VLM pilot, we trimmed the repo down to a clean, minimal eval harness and fixed hazard-death rollback semantics:
+
+- **Explicit Scope Cut — RL / `.hdem` / Demo-Render Pipeline Retired from Eval Harness (−~5,100 LOC):** The Phase-0 RL training stack (`py/rl/`, `py/train_rl_challenge.py`, `py/rl_challenge_env.py`, `py/vis/`), `.hdem` sidecar recording/reading (`HdemReader`/`HdemRecorder`, `py/hdem_*.py`), and demo-to-rollout rendering (`RolloutRecorder`, `RenderDemo` RPC, `py/render_demos.py`) plus unused unary `Act` RPC and the 3 leftover SAR demo hooks (`Client.cpp`, `EngineDemoRecorder.cpp`, `EngineDemoPlayer.cpp`) are removed from `yeeh`, and `pyproject.toml` is stripped to minimal eval deps. **RL / imitation work is intentionally scoped out of this minimal eval tool** — the complete Phase-0 RL + `.hdem` stack remains intact in git history at commit `a1e77163` when we revisit RL later.
+- **`MacroExecutor.cpp` Split into Cohesive `Macros/` Domain Files:** The 2,230-LOC monolith is split cleanly into `MacroExecutor.cpp` (39-LOC dispatcher) + `src/Features/Harness/Macros/{Context.{hpp,cpp}, Movement.cpp, PropManipulation.cpp, Portal.cpp}` with zero behavioral changes.
+- **Recoverable `DIED_ROLLBACK` Semantics (`bendy.py`, `runner.py`, `SKILL.md`):** On hazard death (`health <= 0`), if `max_rollbacks > 0` and rollback budget remains, `Bendy` now auto-restores the most recent saved checkpoint (fallback `'start'`), charges 1 rollback, captures a fresh restored frame, and halts the current turn cleanly via non-terminal `DIED_ROLLBACK` (uncatchable by `except ActionError:`). `max_rollbacks=0` (Ironman) or exhausted budget stays terminal `DIED`.
+- **vPhysics Entity Velocity Fix (`EntitySnapshotter.cpp`) & G7 Rolling-Sphere Hygiene (`smoke.py`):** `ReadMode::AbsVelocity` now falls back to `IPhysicsObject::GetVelocity` (`Offsets::GetVelocity`) on `SOLID_VPHYSICS` entities when `abs_velocity()` is zero (previously cubes/spheres/turrets reported `[0, 0, 0]` while falling/bouncing/rolling), and `_wait_cube_settle` + G7 sphere grab check real displacement + re-close on rolling spheres.
+- **Verification (2026-12-14):** `make proto && make -j$(nproc) && ./install.sh` clean (**0 warnings** in `Harness/`), `uv run ruff check` & `ruff format --check py/` clean, `pytest -v py/tests` **19/19 passed** (pruned to 353-LOC sandbox/driver/rollback core), live Portal 2 **`py/testchamber/smoke.py --gate all` 8/8 PASS (0 skipped)**.
+- **NEXT:** 7-chamber Phase-2 VLM pilot (`eval.py`, incl. Azorae's Stride in `obs_mode=egocentric`) to calibrate `SKILL.md` and failure modes before scaling over Workshop maps.
+
+---
+
 ## Top of mind (2026-12-13) — TESTCHAMBER (`bendy`) PHASE 2 SHIPPED & VERIFIED IN-GAME (8/8 GATES PASS)
 
 Full stock PeTI + BEEmod puzzle-element coverage from **[testchamber_phase2_elements_design.md](testchamber_phase2_elements_design.md)** + **[gate0_phase2_recon.md](gate0_phase2_recon.md)** is shipped across Gate 0 + CL1–CL4 on branch `yeeh` (preserving the locked **8 typed `MacroRequest` primitives**, zero hardcoded offsets, and full `obs_mode=egocentric` + `.p2sav` hygiene) and **verified end-to-end in live Portal 2**:

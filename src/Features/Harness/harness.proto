@@ -18,9 +18,6 @@ service Portal2Harness {
   rpc SaveState(SaveRequest) returns (SaveResponse);
   rpc LoadState(LoadRequest) returns (LoadResponse);
 
-  // Send an action to be executed in the next game tick
-  rpc Act(ActionRequest) returns (ActionResponse);
-
   // Execute an arbitrary console command (DANGEROUS - testing only)
   rpc ExecuteCommand(CommandRequest) returns (CommandResponse);
 
@@ -29,11 +26,6 @@ service Portal2Harness {
 
   // Bidirectional stream for high-performance agent loop
   rpc AgentLoop(stream AgentMessage) returns (stream EnvironmentMessage);
-
-  // First-class endpoint to render a demo file end-to-end.
-  // Initiates playback and blocks internally until rollout conversion
-  // concludes.
-  rpc RenderDemo(RenderDemoRequest) returns (RenderDemoResponse);
 }
 
 // --- Shared Types ---
@@ -460,11 +452,6 @@ message ActionRequest {
   float mouse_dy = 14;
 }
 
-message ActionResponse {
-  bool success = 1;
-  string error_message = 2;
-}
-
 // --- Command Messages ---
 
 message CommandRequest {
@@ -505,36 +492,4 @@ message HandshakeResponse {
   int32 shm_size = 5;
   string shm_name = 6;
   PhysicsConstants physics = 7;
-}
-
-// --- Rollout Recorder Messages ---
-
-message RolloutHeader {
-  string map_name = 1;
-  int32 shm_width = 2;
-  int32 shm_height = 3;
-  float tickrate = 4;
-  string shm_name = 5;
-}
-
-message RolloutStep {
-  GameState state = 1;
-  ActionRequest action = 2;
-  bytes image_data = 3;
-}
-
-// --- Render Demo Messages ---
-
-message RenderDemoRequest {
-  string demo_path = 1;
-  string output_path = 2;
-  bool capture_pixels = 3;
-}
-
-message RenderDemoResponse {
-  bool success = 1;
-  string error_message = 2;
-  string final_output_path = 3;
-  int32 recorded_ticks = 4;
-  int64 total_bytes = 5;
 }

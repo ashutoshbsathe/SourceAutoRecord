@@ -1,16 +1,8 @@
-"""Census portalable white-tile panels: single- vs multi-tile prevalence across the BSP corpus.
+"""Census portalable white-tile panels across the BSP corpus.
 
-Reads the ``*.geo.json`` emitted by ``dump_ents.py --geometry``, material-filters portalable faces
-to white tile (the bare ``portalable`` flag is ~89% false-positive -- squarebeams, tools, grates,
-glass, goo all read portalable), quantizes each face to 128u cells on its plane, connected-components
-the cells into panels, and reports the per-map and corpus single-vs-multi-tile histogram.
-
-A high multi-tile fraction means most portalable panels span several tiles, so naming a panel does
-not pin a portal position; single-tile-dominant means naming the panel suffices. Cross-checked
-against the in-engine ``sar_harness_portal_surface_census`` command.
-
-Caveat: worldspawn geometry misses func_brush / brush-entity panels, so func_brush-heavy maps
-undercount -- the runtime command is the ground-truth on those.
+Reads the ``*.geo.json`` emitted by ``dump_ents.py --geometry``, filters
+portalable faces to white tile, quantizes each face to 128u cells on its plane,
+runs connected components into panels, and reports single- vs multi-tile counts.
 """
 
 import argparse
@@ -24,16 +16,19 @@ TILE = 128.0
 
 
 def load(path):
+    """Load JSON from disk."""
     with open(path) as fh:
         return json.load(fh)
 
 
 def is_white_tile(material):
+    """Return True if a BSP material name represents a white portalable tile."""
     m = material.lower()
     return 'white' in m and 'tile' in m
 
 
 def cross(a, b):
+    """Return the 3D cross product a x b."""
     return (
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -42,15 +37,18 @@ def cross(a, b):
 
 
 def dot(a, b):
+    """Return the 3D dot product a . b."""
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
 def normalize(a):
+    """Normalize a 3D vector to unit length."""
     n = math.sqrt(dot(a, a)) or 1.0
     return (a[0] / n, a[1] / n, a[2] / n)
 
 
 def plane_axes(normal):
+    """Construct orthonormal in-plane basis vectors (u, v) for a plane normal."""
     up = (0.0, 0.0, 1.0) if abs(normal[2]) < 0.9 else (1.0, 0.0, 0.0)
     u = normalize(cross(normal, up))
     v = normalize(cross(normal, u))
@@ -58,11 +56,12 @@ def plane_axes(normal):
 
 
 def plane_key(normal, dist):
-    # PeTI planes are axis-aligned; round to fold float jitter and the upper/lower-case dup.
+    """Return a quantized (nx, ny, nz, dist) grouping key for coplanar faces."""
     return (round(normal[0], 2), round(normal[1], 2), round(normal[2], 2), round(dist))
 
 
 def face_cells(verts, u, v):
+    """Quantize face vertices into 128u in-plane grid cells."""
     us = [dot(p, u) for p in verts]
     vs = [dot(p, v) for p in verts]
     cu0, cu1 = math.floor(min(us) / TILE), math.floor((max(us) - 1e-3) / TILE)
@@ -71,6 +70,7 @@ def face_cells(verts, u, v):
 
 
 def connected_components(cells):
+    """Group 4-connected grid cells into contiguous panel components."""
     seen = set()
     panels = []
     for start in cells:
@@ -93,7 +93,7 @@ def connected_components(cells):
 
 
 def census_map(geo_path):
-    """Return the list of panel sizes (in 128u cells) for one map's white-tile surfaces."""
+    """Return panel sizes (in 128u cells) for one map's white-tile surfaces."""
     by_plane = collections.defaultdict(list)
     for fa in load(geo_path).get('faces', []):
         if not fa.get('portalable'):
@@ -114,6 +114,7 @@ def census_map(geo_path):
 
 
 def plane_point(uc, vc, u, v, dist, n):
+    """Map in-plane coordinates (uc, vc) back to 3D world space."""
     return [uc * u[i] + vc * v[i] + dist * n[i] for i in range(3)]
 
 
@@ -169,6 +170,7 @@ def enumerate_panels(geo_path):
 
 
 def helper_count(geo_path):
+    """Return the count of info_placement_helper entities for a map."""
     ent_path = geo_path[: -len('.geo.json')] + '.json'
     try:
         return (
@@ -179,6 +181,7 @@ def helper_count(geo_path):
 
 
 def main():
+    """Run panel clustering census or emit per-map panel sidecars."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
         '--recon', default='artifacts/bsp_recon', help='dir of <id>/<map>.geo.json'
