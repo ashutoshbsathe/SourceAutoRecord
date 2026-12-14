@@ -87,6 +87,12 @@ class _StubTransport:
     def get_shm_pixels(self) -> np.ndarray:
         return self._frame
 
+    def raycast(
+        self, yaw: float, pitch: float, *, ignore_transparent: bool = False
+    ) -> pb.RaycastResponse:
+        del yaw, pitch, ignore_transparent
+        return pb.RaycastResponse(hit=True, dist=100.0, portalable=True)
+
 
 class _ScriptedBackend:
     """Scripted ChatBackend for testing driver.run_episode control flow."""
@@ -236,6 +242,20 @@ def test_driver_nudge_solve_limits_and_jsonl(tmp_path: Path) -> None:
                 text='```bendycode\nbendy.look(90)\n```',
                 thinking='scan first',
                 usage={'input': 10, 'output': 5},
+                events=(
+                    {'kind': 'thought', 'step': 1, 'text': 'scan first'},
+                    {
+                        'kind': 'tool_call',
+                        'name': 'write_file',
+                        'args': {'path': 'notes.md'},
+                    },
+                    {
+                        'kind': 'tool_result',
+                        'name': 'write_file',
+                        'result': 'ok',
+                        'error': '',
+                    },
+                ),
             ),
             '```bendycode\nbendy.wait(99)\n```',
         ]
@@ -246,7 +266,9 @@ def test_driver_nudge_solve_limits_and_jsonl(tmp_path: Path) -> None:
     )
     assert res.stop_reason == 'SOLVED'
     assert res.turns == 2
-    assert backend.received[0][2] and 'name: bendy' in backend.received[0][2]
+    assert backend.received[0][2] and backend.received[0][2].startswith(
+        '# TestChamber (`bendy`) Skill'
+    )
     assert 'No ```bendycode``` block' in backend.received[1][0]
 
     records = [json.loads(line) for line in traj.read_text().splitlines()]
@@ -257,7 +279,18 @@ def test_driver_nudge_solve_limits_and_jsonl(tmp_path: Path) -> None:
         'turn',
         'summary',
     ]
+    assert records[0]['system_prompt'].startswith('# TestChamber (`bendy`) Skill')
     assert records[2]['thinking'] == 'scan first'
+    assert records[2]['prompt_text']
+    assert records[2]['sdk_events'][1]['name'] == 'write_file'
+
+    from testchamber import vis
+
+    html = vis.render_html(traj)
+    assert 'System Prompt' in html
+    assert 'Prompt Sent to Model' in html
+    assert 'SDK Tool Calls (1)' in html
+    assert 'write_file' in html
 
     res_no_code = run_episode(
         Bendy(_StubTransport()),
@@ -285,7 +318,28 @@ def test_portable_skill_md_and_claude_symlink() -> None:
     assert skill_md == DEFAULT_SKILL_PATH and skill_md.is_file()
     assert symlink.is_symlink()
     assert os.readlink(symlink) == '../../.agents/skills/bendy'
-    assert load_skill_prompt().startswith('---\nname: bendy\n')
+    assert skill_md.read_text(encoding='utf-8').startswith('---\nname: bendy\n')
+    assert load_skill_prompt().startswith('# TestChamber (`bendy`) Skill')
+
+
+def test_prompt_hygiene_delta_ckpt_and_sweep_folding() -> None:
+    """Bare obs_ckpt emits compact pose+delta and sweeps fold in to_prompt_text."""
+    bendy = _make_bendy()
+    rep = run_turn(
+        bendy,
+        (
+            'bendy.obs_ckpt(label="c1")\n'
+            'for _ in range(5):\n'
+            '    bendy.look_at([10, 0, 0])\n'
+            '    bendy.raycast(0.0, 0.0)\n'
+            'bendy.obs_ckpt(label="c2")\n'
+        ),
+    )
+    assert rep.stop_reason == 'COMPLETED'
+    assert 'entities:' not in rep.ckpts[0].text
+    assert 'entities:' not in rep.ckpts[1].text
+    prompt = rep.to_prompt_text()
+    assert '[sweep]' in prompt and '10 OK' in prompt
 
 
 def test_died_auto_rollback_and_ironman(tmp_path: Path) -> None:

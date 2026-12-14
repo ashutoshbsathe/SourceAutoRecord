@@ -40,6 +40,7 @@ _PORTAL_MOVE_RE = re.compile(
 )
 _PORTAL_OFF_RE = re.compile(r'^portal\.(blue|orange):\s+inactive')
 _BEAM_END_RE = re.compile(rf'^~\s+beam\[(\d+)\]\s+endpoint\s+{_VEC3}\s*->\s*{_VEC3}')
+_PANEL_ADD_RE = re.compile(rf'^\+\s+panel\s+S(\d+)\s+(\S+)\s+center={_VEC3}')
 _PANELS_SEEN_RE = re.compile(r'^panels newly seen:\s*\[([^\]]+)\]')
 
 _SWEEP_METHODS = frozenset({'look_at', 'raycast'})
@@ -444,7 +445,8 @@ _JS = """
     cards.forEach(c => {
       const show = mode === 'all'
         || (mode === 'err' && c.dataset.err === '1')
-        || (mode === 'key' && c.dataset.key === '1');
+        || (mode === 'key' && c.dataset.key === '1')
+        || (mode === 'tools' && c.dataset.tools === '1');
       c.classList.toggle('hidden', !show);
     });
   }));
@@ -460,6 +462,20 @@ _JS = """
       thinkBtn.textContent = thinkOpen
         ? 'Collapse Thinking'
         : 'Expand All Thinking';
+    });
+  }
+
+  const promptBtn = document.getElementById('toggle-prompts');
+  let promptOpen = false;
+  if (promptBtn) {
+    promptBtn.addEventListener('click', () => {
+      promptOpen = !promptOpen;
+      document.querySelectorAll('details.prompt-box').forEach(d => {
+        d.open = promptOpen;
+      });
+      promptBtn.textContent = promptOpen
+        ? 'Collapse Prompts'
+        : 'Expand All Prompts';
     });
   }
 
@@ -675,6 +691,17 @@ def _build_timeline_data(
                     beams[bid]['x1'] = float(be.group(5))
                     beams[bid]['y1'] = float(be.group(6))
                 continue
+            pa = _PANEL_ADD_RE.match(line)
+            if pa:
+                pid = int(pa.group(1))
+                panels[pid] = {
+                    'id': pid,
+                    'kind': pa.group(2),
+                    'x': float(pa.group(3)),
+                    'y': float(pa.group(4)),
+                    'z': float(pa.group(5)),
+                }
+                continue
             pns = _PANELS_SEEN_RE.match(line)
             if pns:
                 for m in panel_stdout_re.finditer(t.get('stdout', '') or ''):
@@ -808,6 +835,8 @@ def _turn_milestones(t: dict[str, Any]) -> tuple[list[str], bool]:
         icons.append('⌖')
     if any(a.get('method') in ('save', 'load', 'auto_rollback') for a in tr):
         icons.append('⤺')
+    if any(ev.get('kind') == 'tool_call' for ev in t.get('sdk_events', [])):
+        icons.append('⚙')
 
     is_key = bool(
         stop != 'COMPLETED'
@@ -890,6 +919,50 @@ def _thinking_preview(thinking: str) -> str:
         if s:
             return s[:110] + ('…' if len(s) > 110 else '')
     return ''
+
+
+def _render_sdk_events(events: list[dict[str, Any]]) -> str:
+    """Render chronological AGY SDK brain events when tool calls occurred."""
+    tool_calls = [ev for ev in events if ev.get('kind') == 'tool_call']
+    if not tool_calls:
+        return ''
+    parts: list[str] = []
+    for ev in events:
+        kind = ev.get('kind', '')
+        if kind == 'thought':
+            txt = str(ev.get('text', '')).strip()
+            if txt:
+                prev = _esc(_thinking_preview(txt))
+                parts.append(
+                    f'<details><summary>Thought'
+                    f'<span class="think-prev">{prev}</span></summary>'
+                    f'<pre>{_esc(txt)}</pre></details>'
+                )
+        elif kind == 'tool_call':
+            args_s = json.dumps(ev.get('args', {}), ensure_ascii=False, indent=2)
+            parts.append(
+                f'<details open><summary>Tool Call: {_esc(ev.get("name", ""))}'
+                f'</summary><pre>{_esc(args_s)}</pre></details>'
+            )
+        elif kind == 'tool_result':
+            err = ev.get('error') or ev.get('exception')
+            badge = (
+                '<span class="badge err">ERR</span>'
+                if err
+                else '<span class="badge ok">OK</span>'
+            )
+            body = err if err else ev.get('result', '')
+            parts.append(
+                f'<details><summary>Tool Result: {_esc(ev.get("name", ""))} '
+                f'{badge}</summary><pre>{_esc(body)}</pre></details>'
+            )
+    names = ', '.join(str(tc.get('name', '?')) for tc in tool_calls)
+    return (
+        f'<details class="tool-box"><summary>SDK Tool Calls ({len(tool_calls)}): '
+        f'<span class="think-prev">{_esc(names)}</span></summary>'
+        + ''.join(parts)
+        + '</details>'
+    )
 
 
 def render_html(
@@ -1003,6 +1076,21 @@ def render_html(
             )
             frames_html = f'<div class="frames-grid">{items}</div>'
 
+        prompt_text = t.get('prompt_text', '') or ''
+        prompt_block = ''
+        if prompt_text:
+            prompt_block = (
+                f'<details class="prompt-box"><summary>'
+                f'Prompt Sent to Model ({len(prompt_text):,} chars)</summary>'
+                f'<pre>{_esc(prompt_text)}</pre></details>'
+            )
+
+        sdk_events = t.get('sdk_events', []) or []
+        tools_block = _render_sdk_events(sdk_events)
+        has_tools = (
+            '1' if any(ev.get('kind') == 'tool_call' for ev in sdk_events) else '0'
+        )
+
         thinking = t.get('thinking', '') or ''
         thinking_block = ''
         if thinking:
@@ -1036,7 +1124,7 @@ def render_html(
         key_flag = '1' if is_key else '0'
         turn_cards.append(
             f'<div class="card" id="turn-{tnum}" data-turn="{tnum}" '
-            f'data-err="{has_err}" data-key="{key_flag}">'
+            f'data-err="{has_err}" data-key="{key_flag}" data-tools="{has_tools}">'
             f'<div class="card-hdr">'
             f'<div><strong>Turn {tnum:02d}</strong> '
             f'<span class="badge {tcls}">{_esc(tstop)}</span></div>'
@@ -1047,9 +1135,18 @@ def render_html(
             f'tokens={int(usage.get("total_tokens", 0)):,} '
             f'(think={int(usage.get("thinking_tokens", 0)):,}, '
             f'cached={int(usage.get("cached_tokens", 0)):,})</div></div>'
-            f'{err_line}{thinking_block}{code_block}'
+            f'{err_line}{prompt_block}{tools_block}{thinking_block}{code_block}'
             f'{trace_tbl}{stdout_block}{diff_block}{frames_html}</div>'
         )
+
+    sys_prompt = header.get('system_prompt', '') or ''
+    sys_prompt_html = (
+        '<div class="panel" style="margin-bottom:14px">'
+        f'<details><summary>System Prompt ({len(sys_prompt):,} chars)</summary>'
+        f'<pre>{_esc(sys_prompt)}</pre></details></div>'
+        if sys_prompt
+        else ''
+    )
 
     scratch_html = ''
     if scratch_dir is not None and scratch_dir.is_dir():
@@ -1102,7 +1199,7 @@ def render_html(
         f'<div class="pills">{action_pills}{err_pills}</div>'
         '<div class="rail-wrap">'
         '<h3>Timeline Rail (click to scrub · ←/→ or j/k to step · ◎ portal · '
-        '■ manip · ⌖ raycast sweep · ⤺ save/load · × error)</h3>'
+        '■ manip · ⌖ raycast sweep · ⤺ save/load · ⚙ tool call · × error)</h3>'
         f'<div class="rail">{"".join(rail_chips)}</div></div>'
         '<div class="dash">'
         '<div class="panel">'
@@ -1136,12 +1233,14 @@ def render_html(
         '<div id="stage-frames" class="stage-frames"></div>'
         '<div id="stage-meta" class="stage-meta"></div>'
         '</div></div>'
-        f'{scratch_html}'
+        f'{sys_prompt_html}{scratch_html}'
         '<div class="toolbar">'
         '<button class="btn on" data-filter="all">All Turns</button>'
         '<button class="btn" data-filter="key">Key State Changes</button>'
         '<button class="btn" data-filter="err">Errors Only</button>'
+        '<button class="btn" data-filter="tools">Tool Calls</button>'
         '<button class="btn" id="toggle-think">Expand All Thinking</button>'
+        '<button class="btn" id="toggle-prompts">Expand All Prompts</button>'
         '</div>' + '\n'.join(turn_cards) + '</div>'
         '<div id="lightbox" class="lightbox">'
         '<img id="lb-img" alt="zoomed frame"/><div id="lb-cap" class="lb-cap"></div>'

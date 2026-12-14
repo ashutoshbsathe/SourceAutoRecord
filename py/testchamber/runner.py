@@ -5,6 +5,7 @@ import builtins
 import io
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any
@@ -27,6 +28,7 @@ MAX_STDOUT_BYTES = 16_384
 _BENDYCODE_FILENAME = '<bendycode>'
 _BENDYCODE_BLOCK_RE = re.compile(r'```bendycode[ \t]*\r?\n(.*?)```', re.DOTALL)
 _ALLOWED_IMPORTS = frozenset({'numpy', 'math'})
+_SWEEP_TRACE_METHODS = frozenset({'look_at', 'raycast'})
 
 _BASE_SAFE_BUILTINS: dict[str, Any] = {
     'None': None,
@@ -149,13 +151,34 @@ class TurnReport:
 
         if self.trace:
             lines.append('Trace:')
-            for rec in self.trace:
+            i = 0
+            while i < len(self.trace):
+                if self.trace[i].ok and self.trace[i].method in _SWEEP_TRACE_METHODS:
+                    j = i
+                    while (
+                        j < len(self.trace)
+                        and self.trace[j].ok
+                        and self.trace[j].method in _SWEEP_TRACE_METHODS
+                    ):
+                        j += 1
+                    if j - i >= 4:
+                        chunk = self.trace[i:j]
+                        cnt = Counter(r.method for r in chunk)
+                        ticks = sum(r.ticks for r in chunk)
+                        summary = ', '.join(f'{k}×{v}' for k, v in cnt.most_common())
+                        lines.append(
+                            f'  [sweep] {summary} -> {len(chunk)} OK [{ticks}t]'
+                        )
+                        i = j
+                        continue
+                rec = self.trace[i]
                 sym = 'OK' if rec.ok else 'ERR'
                 detail = f' ({rec.detail})' if rec.detail else ''
                 lines.append(
                     f'  {rec.method}({rec.args}) -> {sym} {rec.code}'
                     f'{detail} [{rec.ticks}t]'
                 )
+                i += 1
 
         if self.ckpts:
             lines.append('Checkpoints:')

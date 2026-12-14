@@ -71,8 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         '--compaction-threshold',
         type=int,
-        default=0,
-        help='optional token threshold for history compaction (0 = SDK default)',
+        default=600_000,
+        help='token threshold for compaction (default: 600000; 0 = SDK default)',
     )
     parser.add_argument(
         '--out-dir',

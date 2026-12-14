@@ -82,6 +82,55 @@ def build_agent_config(
     )
 
 
+_MAX_TOOL_RESULT_CHARS = 4096
+
+
+def _clip(value: Any, limit: int = _MAX_TOOL_RESULT_CHARS) -> str:
+    text = '' if value is None else str(value)
+    if len(text) <= limit:
+        return text
+    return text[:limit] + f' ...({len(text) - limit} chars truncated)'
+
+
+def _serialize_events(chunks: Sequence[Any]) -> tuple[dict[str, Any], ...]:
+    """Build chronological brain/tool events from resolved SDK stream chunks."""
+    events: list[dict[str, Any]] = []
+    for c in chunks:
+        if isinstance(c, types.Thought):
+            if events and events[-1]['kind'] == 'thought':
+                events[-1]['text'] += c.text
+            else:
+                events.append({'kind': 'thought', 'step': c.step_index, 'text': c.text})
+        elif isinstance(c, types.Text):
+            if events and events[-1]['kind'] == 'text':
+                events[-1]['text'] += c.text
+            else:
+                events.append({'kind': 'text', 'step': c.step_index, 'text': c.text})
+        elif isinstance(c, types.ToolCall):
+            events.append(
+                {
+                    'kind': 'tool_call',
+                    'name': c.name,
+                    'args': c.args,
+                    'id': c.id,
+                    'step_id': c.step_id,
+                }
+            )
+        elif isinstance(c, types.ToolResult):
+            events.append(
+                {
+                    'kind': 'tool_result',
+                    'name': c.name,
+                    'id': c.id,
+                    'step_id': c.step_id,
+                    'result': _clip(c.result),
+                    'error': _clip(c.error) if c.error else '',
+                    'exception': _clip(c.exception) if c.exception else '',
+                }
+            )
+    return tuple(events)
+
+
 def _usage_dict(usage: types.UsageMetadata | None) -> dict[str, int]:
     """Convert UsageMetadata to a plain JSON-serializable int dict."""
     if usage is None:
@@ -138,12 +187,14 @@ class AntigravityBackend:
         """Tear down agent connection and event loop."""
         self.close()
 
+    def effective_system(self, system: str | None) -> str:
+        """Return the exact system instructions sent to the Antigravity SDK."""
+        return (system or '') + (_SCRATCHPAD_NOTE if self._scratchpad_note else '')
+
     async def _ensure_started(self, system: str | None) -> Agent:
         if self._agent is not None:
             return self._agent
-        instructions = (system or '') + (
-            _SCRATCHPAD_NOTE if self._scratchpad_note else ''
-        )
+        instructions = self.effective_system(system)
         cfg = build_agent_config(
             system_instructions=instructions,
             scratch_dir=self.scratch_dir,
@@ -178,6 +229,7 @@ class AntigravityBackend:
             text=reply_text,
             thinking=thinking,
             usage=_usage_dict(response.usage_metadata),
+            events=_serialize_events(chunks),
         )
 
     def send(

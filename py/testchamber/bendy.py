@@ -1215,8 +1215,8 @@ class Bendy:
             return 'bridges: none'
         return '\n'.join(self._format_bridge(br) for br in self.world.bridges)
 
-    def _format_scene_summary(self) -> str:
-        """Build a compact scene summary for obs_ckpt(None) and episode init."""
+    def _format_pose_line(self) -> str:
+        """Build a 1-line player pose/status header for checkpoints and summaries."""
         snap = self.world
         me = snap.me
         extra = ''
@@ -1226,11 +1226,16 @@ class Bendy:
             extra += f' paint={me.paint_power}'
         if not me.on_ground:
             extra += ' on_ground=False'
-        lines = [
+        return (
             f'tick={snap.tick} pos={_fmt_vec(me.pos)} eye={_fmt_vec(me.eye_pos)} '
             f'yaw={me.yaw:.1f} pitch={me.pitch:.1f} health={me.health} '
-            f'held={me.held_mark}{extra}',
-        ]
+            f'held={me.held_mark}{extra}'
+        )
+
+    def _format_scene_summary(self) -> str:
+        """Build a full textual summary for episode init and obs_ckpt('full')."""
+        snap = self.world
+        lines = [self._format_pose_line()]
         if snap.entities:
             lines.append('entities:')
             for ent in snap.entities:
@@ -1256,9 +1261,16 @@ class Bendy:
     def _format_ckpt_thing(self, thing: Any) -> str:
         """Format any supported obs_ckpt target (single item or nested iterable)."""
         if thing is None:
-            return self._format_scene_summary()
+            pose = self._format_pose_line()
+            diff = semantic_diff(self._last_diff_snapshot, self.world)
+            self._last_diff_snapshot = self.world
+            if diff and diff != '(no state change)':
+                return f'{pose}\n{diff}'
+            return pose
         if isinstance(thing, str):
             key = thing.strip().lower()
+            if key == 'full':
+                return self._format_scene_summary()
             if key == 'diff':
                 diff = semantic_diff(self._last_diff_snapshot, self.world)
                 self._last_diff_snapshot = self.world

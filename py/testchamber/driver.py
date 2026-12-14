@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -29,6 +30,9 @@ _NUDGE_PROMPT = (
 )
 
 
+_FRONTMATTER_RE = re.compile(r'\A---\r?\n.*?\r?\n---\r?\n*', re.DOTALL)
+
+
 @dataclass(frozen=True)
 class ModelReply:
     """One model response returned by a ChatBackend."""
@@ -36,6 +40,7 @@ class ModelReply:
     text: str
     thinking: str = ''
     usage: dict[str, int] = field(default_factory=dict)
+    events: tuple[dict[str, Any], ...] = ()
 
 
 class ChatBackend(Protocol):
@@ -64,9 +69,10 @@ class EpisodeResult:
 
 
 def load_skill_prompt(skill_path: str | Path | None = None) -> str:
-    """Load the portable SKILL.md instruction text."""
+    """Load the portable SKILL.md instruction text without YAML frontmatter."""
     path = Path(skill_path) if skill_path is not None else DEFAULT_SKILL_PATH
-    return path.read_text(encoding='utf-8')
+    raw = path.read_text(encoding='utf-8')
+    return _FRONTMATTER_RE.sub('', raw, count=1)
 
 
 def _normalize_reply(raw: ModelReply | str) -> ModelReply:
@@ -81,6 +87,7 @@ def _serialize_report(
     reply: ModelReply,
     code: str,
     *,
+    prompt_text: str = '',
     embed_frames_b64: bool = False,
 ) -> dict[str, Any]:
     """Convert one executed turn into a JSON-serializable trajectory record."""
@@ -99,8 +106,10 @@ def _serialize_report(
     record: dict[str, Any] = {
         'type': 'turn',
         'turn': report.turn,
+        'prompt_text': prompt_text,
         'raw_reply': reply.text,
         'thinking': reply.thinking,
+        'sdk_events': list(reply.events),
         'usage': dict(reply.usage),
         'code': code,
         'stop_reason': report.stop_reason,
@@ -160,11 +169,18 @@ def run_episode(
 
     def _log(record: dict[str, Any]) -> None:
         if traj_file is not None:
-            traj_file.write(json.dumps(record, sort_keys=True) + '\n')
+            traj_file.write(json.dumps(record, sort_keys=True, default=str) + '\n')
             traj_file.flush()
 
     reports: list[TurnReport] = []
     stop_reason = 'TURN_LIMIT'
+
+    effective_system_fn = getattr(backend, 'effective_system', None)
+    logged_system = (
+        effective_system_fn(system_text)
+        if callable(effective_system_fn)
+        else system_text
+    )
 
     try:
         _log(
@@ -175,6 +191,8 @@ def run_episode(
                 'max_turns': max_turns,
                 'max_rollbacks': bendy.ledger.max_rollbacks,
                 'physics': asdict(bendy.physics),
+                'system_prompt': logged_system,
+                'initial_prompt': initial_prompt,
                 'initial_summary': initial_summary,
                 'initial_frame_bytes': (
                     len(initial_png) if initial_png is not None else 0
@@ -182,8 +200,9 @@ def run_episode(
             }
         )
 
+        cur_prompt_text = initial_prompt
         reply = _normalize_reply(
-            backend.send(initial_prompt, initial_images, system=system_text)
+            backend.send(cur_prompt_text, initial_images, system=system_text)
         )
 
         for turn_idx in range(1, max_turns + 1):
@@ -199,7 +218,8 @@ def run_episode(
                         'raw_reply': reply.text,
                     }
                 )
-                reply = _normalize_reply(backend.send(_NUDGE_PROMPT, ()))
+                cur_prompt_text = _NUDGE_PROMPT
+                reply = _normalize_reply(backend.send(cur_prompt_text, ()))
                 blocks = extract_bendycode(reply.text)
 
             if not blocks:
@@ -218,7 +238,11 @@ def run_episode(
             reports.append(report)
             _log(
                 _serialize_report(
-                    report, reply, code, embed_frames_b64=embed_frames_b64
+                    report,
+                    reply,
+                    code,
+                    prompt_text=cur_prompt_text,
+                    embed_frames_b64=embed_frames_b64,
                 )
             )
             if on_turn is not None:
@@ -231,9 +255,8 @@ def run_episode(
                 stop_reason = 'TURN_LIMIT'
                 break
 
-            reply = _normalize_reply(
-                backend.send(report.to_prompt_text(), report.frames())
-            )
+            cur_prompt_text = report.to_prompt_text()
+            reply = _normalize_reply(backend.send(cur_prompt_text, report.frames()))
 
         _log(
             {

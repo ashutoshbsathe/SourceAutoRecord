@@ -902,13 +902,12 @@ def semantic_diff(before: WorldSnapshot | None, after: WorldSnapshot) -> str:
         if not b.seen and a.seen:
             lines.append(f'~ [{mark}] {a.cls} newly seen')
 
-    newly_seen_panels = [
-        p.id
-        for p in after.panels
-        if p.seen and (before.panels.get(p.id) is None or not before.panels[p.id].seen)
-    ]
-    if newly_seen_panels:
-        lines.append(f'panels newly seen: {newly_seen_panels}')
+    for p in after.panels:
+        if p.seen and (before.panels.get(p.id) is None or not before.panels[p.id].seen):
+            lines.append(
+                f'+ panel S{p.id} {p.kind} center={_fmt_xyz(p.center)} '
+                f'n=({p.normal[0]:.1f},{p.normal[1]:.1f},{p.normal[2]:.1f})'
+            )
 
     for color in ('blue', 'orange'):
         bp = before.portals[color]

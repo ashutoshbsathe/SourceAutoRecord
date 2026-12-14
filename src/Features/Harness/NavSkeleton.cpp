@@ -183,12 +183,41 @@ void NavSkeleton::Flood(const std::vector<Vector>& seeds) {
     return (uint32_t)cells_.size() - 1;
   };
 
-  for (const Vector& s : seeds) {
-    int cx = (int)std::floor(s.x / kCell), cy = (int)std::floor(s.y / kCell);
+  auto seedAt = [&](int cx, int cy, float fromZ) {
     float z, nz;
     uint32_t g;
-    if (!probe(cx, cy, s.z, &z, &nz, &g)) continue;
+    if (!probe(cx, cy, fromZ, &z, &nz, &g)) return false;
     if (CellAt(cx, cy, z) == kNoCell) add(cx, cy, z, nz, g);
+    return true;
+  };
+
+  for (size_t si = 0; si < seeds.size(); ++si) {
+    const Vector& s = seeds[si];
+    int cx = (int)std::floor(s.x / kCell), cy = (int)std::floor(s.y / kCell);
+    if (seedAt(cx, cy, s.z)) continue;
+    // In egocentric mode seeds holds only the player's origin; if their cell
+    // center clips a nearby wall/prop, fall back to reachable 8-neighbors.
+    if (si != 0) continue;
+    for (int dy = -1; dy <= 1; ++dy) {
+      for (int dx = -1; dx <= 1; ++dx) {
+        if (!dx && !dy) continue;
+        int nx = cx + dx, ny = cy + dy;
+        float z, nz;
+        uint32_t g;
+        if (!probe(nx, ny, s.z, &z, &nz, &g)) continue;
+        float dz = s.z - z;
+        if (dz < -kStepClimb || dz > kMaxDrop) continue;
+        float checkZ = std::max(s.z, z) + 36.0f;
+        CGameTrace los;
+        if (engine->TraceHull(Vector{s.x, s.y, checkZ},
+                              Vector{center(nx), center(ny), checkZ},
+                              Vector{-2.0f, -2.0f, -2.0f},
+                              Vector{2.0f, 2.0f, 2.0f}, MASK_PLAYERSOLID,
+                              filter, los))
+          continue;
+        if (CellAt(nx, ny, z) == kNoCell) add(nx, ny, z, nz, g);
+      }
+    }
   }
 
   static const int DX[4] = {1, -1, 0, 0}, DY[4] = {0, 0, 1, -1};
