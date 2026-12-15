@@ -67,6 +67,10 @@ def build_agent_config(
             enable_subagents=False,
         ),
         'policies': [policy.deny('run_command'), policy.allow_all()],
+        'retry_config': types.RetryConfig(
+            api_retry=types.RetryConfig.benchmark().api_retry,
+            model_output_retry=types.ModelOutputRetryConfig(max_retries=5),
+        ),
     }
     if model:
         kwargs['model'] = model

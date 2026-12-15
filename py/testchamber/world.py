@@ -612,6 +612,10 @@ class EntityCollection:
 
     def __getitem__(self, mark: int) -> Entity:
         """Return entity with the given integer mark, or raise KeyError."""
+        if mark not in self._by_mark:
+            raise KeyError(
+                f'entity mark {mark} not found (valid marks: {sorted(self._by_mark)})'
+            )
         return self._by_mark[mark]
 
     def __contains__(self, item: object) -> bool:
@@ -699,6 +703,11 @@ class PanelCollection:
 
     def __getitem__(self, panel_id: int) -> Panel:
         """Return panel with the given integer id, or raise KeyError."""
+        if panel_id not in self._by_id:
+            raise KeyError(
+                f'panel id {panel_id} not found '
+                f'(valid 1-based ids: {sorted(self._by_id)})'
+            )
         return self._by_id[panel_id]
 
     def __contains__(self, item: object) -> bool:

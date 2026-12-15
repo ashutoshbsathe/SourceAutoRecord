@@ -315,6 +315,7 @@ class Bendy:
         self._episode_map = ''
 
         self._action_seq = 0
+        self._last_server_tick = -1
         self._terminal_abort: _HarnessAbort | None = None
         self._turn_stop: _TurnStop | None = None
         self._last_save_tag: str | None = None
@@ -566,6 +567,7 @@ class Bendy:
         if will_clear:
             snap = self._clear_peti_airlock(snap, copy_pixels=copy_pixels)
         self._last_diff_snapshot = snap
+        self._last_server_tick = snap.tick
 
         if auto_save_start and self._save_dir:
             save_resp = self._transport.save_state(self._save_dir, 'start')
@@ -580,6 +582,7 @@ class Bendy:
         """Handshake if needed and pull a fresh observation without resetting."""
         self._ensure_handshake()
         snap = self._ingest(self._transport.observe(copy_pixels=copy_pixels))
+        self._last_server_tick = snap.tick
         if self._last_diff_snapshot is None:
             self._last_diff_snapshot = snap
         return snap
@@ -677,7 +680,7 @@ class Bendy:
                 f'ticks {self._ledger.total_ticks}/{self._ledger.max_ticks}',
             )
 
-    def _try_death_rollback(self) -> None:
+    def _try_death_rollback(self, *, reason: str = 'player died') -> None:
         """Auto-restore the latest checkpoint on death when rollback budget remains."""
         tag = self._last_save_tag
         if (
@@ -694,6 +697,7 @@ class Bendy:
         self._action_seq += 1
         self._world.reset()
         restored = self._ingest(resp.state)
+        self._last_server_tick = restored.tick
         if restored.me.health <= 0:
             return
         used = self._ledger.rollbacks_used
@@ -711,7 +715,7 @@ class Bendy:
         self._check_budget()
         halt = _TurnStop(
             'DIED_ROLLBACK',
-            f'player died; auto-restored {tag!r} ({used}/{cap})',
+            f'{reason}; auto-restored {tag!r} ({used}/{cap})',
         )
         self._turn_stop = halt
         raise halt
@@ -720,9 +724,22 @@ class Bendy:
         """Check solved, death, and budget termination conditions in priority order."""
         if snap.solved:
             self._abort('SOLVED', f'exit_signal_mask={snap.exit_signal_mask}')
-        if snap.me.health <= 0:
-            self._try_death_rollback()
-            self._abort('DIED', 'player health reached 0')
+        reloaded = self._last_server_tick > 0 and snap.tick < self._last_server_tick
+        if snap.me.health <= 0 or reloaded:
+            reason = (
+                'player died'
+                if snap.me.health <= 0
+                else (
+                    f'engine reloaded on death '
+                    f'(tick {self._last_server_tick}->{snap.tick})'
+                )
+            )
+            self._try_death_rollback(reason=reason)
+            self._abort(
+                'DIED',
+                'player health reached 0' if snap.me.health <= 0 else reason,
+            )
+        self._last_server_tick = snap.tick
         self._check_budget()
 
     def _resolve_point(self, pos_or_obj: Any) -> np.ndarray:
@@ -1026,6 +1043,7 @@ class Bendy:
         self._last_save_tag = clean_tag
         self._world.reset()
         snap = self._ingest(resp.state)
+        self._last_server_tick = snap.tick
         self._turn_trace.append(
             ActionRecord(
                 method='load',

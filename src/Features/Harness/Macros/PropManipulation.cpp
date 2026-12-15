@@ -35,8 +35,15 @@ constexpr float kCorridorSlack = 8.0f;
 constexpr float kEyeLineSlack = 8.0f;
 constexpr float kOccupancyLift = 2.0f;
 
+struct TraceSkip2 : public CTraceFilterSimple {
+  const void* skip2 = nullptr;
+  bool ShouldHitEntity(void* ent, int mask) override {
+    return CTraceFilterSimple::ShouldHitEntity(ent, mask) && ent != skip2;
+  }
+};
+
 bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
-                        ServerEnt* player, Vector* out,
+                        ServerEnt* player, const void* skipProp, Vector* out,
                         bool hasAvoidYaw = false, float avoidYaw = 0.0f) {
   ICollideable& pcoll = player->collision();
   Vector pmin = pcoll.OBBMins(), pmax = pcoll.OBBMaxs();
@@ -44,8 +51,9 @@ bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
   Vector curPos = player->abs_origin();
   float feetZ = curPos.z;
 
-  CTraceFilterSimple filter;
+  TraceSkip2 filter;
   filter.SetPassEntity(player);
+  filter.skip2 = skipProp;
   auto findBest = [&](bool respectAvoid) -> bool {
     bool found = false;
     float bestDistSq = 1e30f;
@@ -90,13 +98,6 @@ bool FindPlayerStandoff(const Vector& ringCenter, float footprintHalfW,
   if (hasAvoidYaw && findBest(true)) return true;
   return findBest(false);
 }
-
-struct TraceSkip2 : public CTraceFilterSimple {
-  const void* skip2 = nullptr;
-  bool ShouldHitEntity(void* ent, int mask) override {
-    return CTraceFilterSimple::ShouldHitEntity(ent, mask) && ent != skip2;
-  }
-};
 
 struct Fairness {
   bool reach = false;
@@ -355,6 +356,21 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
                           ? std::max(std::min(HalfWidthXY(SE(hitEnt)), 52.0f),
                                      HalfWidthXY(held.ent))
                           : HalfWidthXY(held.ent);
+        Vector pf = pl->abs_origin();
+        float gapXY = Vector{pre->seatCenter.x - pf.x, pre->seatCenter.y - pf.y,
+                             0}
+                          .Length2D();
+        float overlapR =
+            HalfWidthXY(pl) + HalfWidthXY(held.ent) + kStandoffMargin;
+        if (pre->selfOnSeat || gapXY < overlapR) {
+          Vector standoff;
+          if (!FindPlayerStandoff(pre->seatOrigin, pre->clearR, pl, held.ent,
+                                  &standoff, hasYaw, pre->targetYaw)) {
+            pre->code = p2h::NOT_SEATED;
+            pre->detail = "player blocks seat with no standoff";
+            return;
+          }
+        }
       }))
     return ctx.Cancelled();
 
@@ -402,7 +418,7 @@ p2h::MacroResult PlaceHeldProp(ExecCtx& ctx, const p2h::PlaceCmd& cmd) {
         float overlapR = HalfWidthXY(pl) + HalfWidthXY(cube) + kStandoffMargin;
         if (pre->selfOnSeat || gapXY < overlapR) {
           Vector standoff;
-          if (!FindPlayerStandoff(seatOrigin, pre->clearR, pl, &standoff,
+          if (!FindPlayerStandoff(seatOrigin, pre->clearR, pl, cube, &standoff,
                                   hasYaw, pre->targetYaw)) {
             step->noStandoff = true;
             return;

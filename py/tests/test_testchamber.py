@@ -405,3 +405,52 @@ def test_died_auto_rollback_and_ironman(tmp_path: Path) -> None:
     assert rep2.stop_reason == 'DIED'
     assert rep2.is_terminal
     assert bendy_cap.ledger.rollbacks_used == 1
+
+
+def test_driver_runs_last_nonempty_block_and_catches_death_reload(
+    tmp_path: Path,
+) -> None:
+    """Self-corrected replies run only the last non-empty block; tick rewind -> RB."""
+    # 1. Self-corrected duplicate bendycode blocks: run ONLY the final non-empty one.
+    stub = _StubTransport()
+    bendy = Bendy(stub, save_dir=tmp_path / 's1')
+    reply = (
+        '```bendycode\nprint("stale_first")\nbendy.wait(1)\n```\n'
+        '```bendycode\n\n```\n'
+        'Wait, rewrite cleanly:\n'
+        '```bendycode\nprint("final_clean")\nbendy.wait(1)\n```'
+    )
+    ep = run_episode(
+        bendy,
+        _ScriptedBackend([reply]),
+        map_name='m1',
+        max_turns=1,
+        skill_prompt='test',
+    )
+    assert ep.reports[0].stdout.strip() == 'final_clean'
+    assert len(ep.reports[0].trace) == 1
+
+    # 2. Involuntary tick drop (engine death reload) triggers DIED_ROLLBACK.
+    def _reload_on_move(
+        req: pb.MacroRequest, state: pb.GameState
+    ) -> tuple[pb.MacroResult, pb.GameState]:
+        nxt = pb.GameState()
+        nxt.CopyFrom(state)
+        if req.WhichOneof('cmd') == 'move':
+            nxt.server_tick = 10
+        else:
+            nxt.server_tick += 500
+        return pb.MacroResult(ok=True, code=pb.OK, ticks_elapsed=1), nxt
+
+    stub2 = _StubTransport(macro_fn=_reload_on_move)
+    stub2.state.server_tick = 1000
+    b2 = Bendy(stub2, save_dir=tmp_path / 's2', max_rollbacks=1)
+    b2.start_episode('m1')
+    rep = run_turn(b2, "bendy.move('forward', 10)")
+    assert rep.stop_reason == 'DIED_ROLLBACK'
+    assert 'engine reloaded on death' in rep.error_detail
+    assert stub2.loaded_tags == ['start']
+
+    # 3. Descriptive KeyError on 0-indexed panel lookup.
+    with pytest.raises(KeyError, match='valid 1-based ids'):
+        _ = b2.panels[0]

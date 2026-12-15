@@ -206,7 +206,7 @@ def run_episode(
         )
 
         for turn_idx in range(1, max_turns + 1):
-            blocks = extract_bendycode(reply.text)
+            blocks = [b for b in extract_bendycode(reply.text) if b.strip()]
             nudges = 0
             while not blocks and nudges < max_nudges_per_turn:
                 nudges += 1
@@ -220,7 +220,7 @@ def run_episode(
                 )
                 cur_prompt_text = _NUDGE_PROMPT
                 reply = _normalize_reply(backend.send(cur_prompt_text, ()))
-                blocks = extract_bendycode(reply.text)
+                blocks = [b for b in extract_bendycode(reply.text) if b.strip()]
 
             if not blocks:
                 stop_reason = 'NO_CODE'
@@ -233,7 +233,7 @@ def run_episode(
                 )
                 break
 
-            code = '\n\n'.join(blocks)
+            code = blocks[-1]
             report = run_turn(bendy, code, max_loads_per_script=max_loads_per_script)
             reports.append(report)
             _log(
