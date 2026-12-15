@@ -206,7 +206,13 @@ def test_runner_abort_uncatchable_even_by_bare_except(tmp_path: Path) -> None:
     assert r.is_terminal is True
     assert stub.calls[calls_before:] == ['step_macro', 'observe']
 
-    r_give = run_turn(_make_bendy(), 'bendy.give_up("trapped")\n')
+    r_disabled = run_turn(_make_bendy(), 'bendy.give_up("trapped")\n')
+    assert r_disabled.stop_reason == 'ACTION_ERROR'
+    assert 'GIVE_UP_DISABLED' in r_disabled.error_detail
+
+    b_allow = Bendy(_StubTransport(), allow_give_up=True)
+    b_allow.start_episode('m1', auto_save_start=False, skip_airlock=False)
+    r_give = run_turn(b_allow, 'bendy.give_up("trapped")\n')
     assert r_give.stop_reason == 'GIVE_UP'
     assert r_give.error_detail == 'trapped'
 
@@ -454,3 +460,163 @@ def test_driver_runs_last_nonempty_block_and_catches_death_reload(
     # 3. Descriptive KeyError on 0-indexed panel lookup.
     with pytest.raises(KeyError, match='valid 1-based ids'):
         _ = b2.panels[0]
+
+
+def test_turn_action_limit_and_wall_clock_timeout() -> None:
+    """Enforce per-turn action cap (uncatchable) and SIGALRM turn wall-clock timeout."""
+    bendy = _make_bendy()
+    r_act = run_turn(
+        bendy,
+        (
+            'while True:\n'
+            '    try:\n'
+            '        bendy.wait(1)\n'
+            '    except ActionError:\n'
+            '        pass\n'
+        ),
+        max_actions_per_turn=5,
+    )
+    assert r_act.stop_reason == 'TURN_ACTION_LIMIT'
+    assert not r_act.is_terminal
+    assert len(r_act.trace) == 5
+
+    r_ray = run_turn(
+        bendy,
+        'while True:\n    bendy.raycast(0.0, 0.0)\n',
+        max_actions_per_turn=4,
+    )
+    assert r_ray.stop_reason == 'TURN_ACTION_LIMIT'
+    assert len(r_ray.trace) == 4
+
+    r_to = run_turn(bendy, 'while True:\n    pass\n', turn_timeout_s=0.05)
+    assert r_to.stop_reason == 'TURN_TIMEOUT'
+    assert not r_to.is_terminal
+    assert '0.05s' in r_to.error_detail
+
+
+def test_agy_backend_api_timeout_cancels_conversation(tmp_path: Path) -> None:
+    """AntigravityBackend cancels stalled API calls and raises TimeoutError."""
+    import asyncio
+
+    from testchamber.agy_backend import AntigravityBackend
+
+    cancelled = False
+
+    class _FakeConv:
+        async def cancel(self) -> None:
+            nonlocal cancelled
+            cancelled = True
+
+    class _SlowAgent:
+        conversation = _FakeConv()
+
+        async def chat(self, _prompt: Any) -> Any:
+            await asyncio.sleep(1.0)
+            raise AssertionError('unreachable')
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    with AntigravityBackend(work_dir=tmp_path, api_timeout_s=0.05) as backend:
+        backend._agent = _SlowAgent()  # type: ignore[assignment]
+        with pytest.raises(TimeoutError, match='timed out'):
+            backend.send('hello')
+    assert cancelled is True
+
+
+def test_batch_loader_resume_and_scorecard_pass_at_k(tmp_path: Path) -> None:
+    """Test batch map loading/resume checks and scorecard pass@k + comparison tables."""
+    from testchamber import batch
+    from testchamber import scorecard
+
+    assert scorecard.pass_at_k(4, 0, 1) == 0.0
+    assert scorecard.pass_at_k(4, 1, 1) == pytest.approx(0.25)
+    assert scorecard.pass_at_k(4, 1, 2) == pytest.approx(0.5)
+    assert scorecard.pass_at_k(4, 1, 4) == 1.0
+    assert scorecard.pass_at_k(2, 1, 4) is None
+
+    suite = tmp_path / 'suite.json'
+    suite.write_text(
+        json.dumps(
+            {
+                'maps': [
+                    {'id': 'easy_1', 'map': 'workshop/1/a', 'tier': 'Easy'},
+                    {'id': 'hard_1', 'map': 'workshop/2/b', 'tier': 'Hard-Tricky'},
+                ]
+            }
+        ),
+        encoding='utf-8',
+    )
+    entries = batch.load_map_entries(str(suite))
+    assert [e['id'] for e in entries] == ['easy_1', 'hard_1']
+    assert len(batch.load_map_entries('workshop/1/a, workshop/2/b')) == 2
+
+    def _write_sweep(name: str, hard_solves: int) -> Path:
+        run_dir = tmp_path / name
+        (run_dir / 'manifest.json').parent.mkdir(parents=True, exist_ok=True)
+        (run_dir / 'manifest.json').write_text(
+            json.dumps({'maps': entries, 'k': 4}), encoding='utf-8'
+        )
+        for mid, tier, solves in (
+            ('easy_1', 'Easy', 4),
+            ('hard_1', 'Hard-Tricky', hard_solves),
+        ):
+            for t in range(4):
+                ep = run_dir / 'episodes' / f'{mid}__t{t}'
+                ep.mkdir(parents=True, exist_ok=True)
+                solved = t < solves
+                (ep / 'result.json').write_text(
+                    json.dumps(
+                        {
+                            'status': 'done',
+                            'map': mid,
+                            'id': mid,
+                            'tier': tier,
+                            'trial': t,
+                            'stop_reason': 'SOLVED' if solved else 'TURN_LIMIT',
+                            'turns': 3 if solved else 20,
+                            'total_tokens': 50_000,
+                            'ledger': {
+                                'total_actions': 10,
+                                'total_ticks': 600,
+                                'rollbacks_used': 0,
+                            },
+                        }
+                    ),
+                    encoding='utf-8',
+                )
+                (ep / 'episode.trajectory').write_text(
+                    json.dumps(
+                        {
+                            'type': 'turn',
+                            'usage': {
+                                'prompt_tokens': 40_000,
+                                'cached_tokens': 30_000,
+                                'total_tokens': 50_000,
+                            },
+                            'trace': [
+                                {'method': 'goto', 'ok': False, 'code': 'NO_ROUTE'}
+                            ],
+                        }
+                    )
+                    + '\n',
+                    encoding='utf-8',
+                )
+        err_ep = run_dir / 'episodes' / 'broken__t0'
+        err_ep.mkdir(parents=True, exist_ok=True)
+        (err_ep / 'result.json').write_text(
+            json.dumps({'status': 'infra_error', 'error': 'boom'}), encoding='utf-8'
+        )
+        assert batch.is_job_done(run_dir / 'episodes' / 'easy_1__t0') is True
+        assert batch.is_job_done(err_ep) is False
+        return run_dir
+
+    sw_a = scorecard.load_sweep(_write_sweep('run_low', hard_solves=1))
+    sw_b = scorecard.load_sweep(_write_sweep('run_high', hard_solves=3))
+    single_md = scorecard.format_single_report(sw_a)
+    assert '5/8 solved' in single_md
+    assert 'infra_errors=1' in single_md
+    assert 'goto:NO_ROUTE' in single_md
+    cmp_md = scorecard.format_compare_report([sw_a, sw_b])
+    assert '`run_low`' in cmp_md and '`run_high`' in cmp_md
+    assert '| `hard_1` | 1/4 | 3/4 |' in cmp_md

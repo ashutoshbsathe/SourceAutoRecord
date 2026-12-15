@@ -71,10 +71,13 @@ class P2Harness:
 
         return resp
 
-    def observe(self, copy_pixels: bool = False) -> harness_pb2.GameState:
+    def observe(
+        self, copy_pixels: bool = False, timeout: float = 30.0
+    ) -> harness_pb2.GameState:
         """Call Observe RPC to fetch the current game state."""
         return self.stub.Observe(
-            harness_pb2.ObserveRequest(copy_pixels_to_shm=copy_pixels)
+            harness_pb2.ObserveRequest(copy_pixels_to_shm=copy_pixels),
+            timeout=timeout,
         )
 
     def raycast(
@@ -131,6 +134,7 @@ class P2Harness:
         map_name: str = '',
         obs_mode: int = 0,
         copy_pixels: bool = False,
+        timeout: float = 60.0,
     ) -> harness_pb2.ResetResponse:
         """Call Reset RPC to restart the level or load a map."""
         self.stop_agent_loop()
@@ -139,7 +143,7 @@ class P2Harness:
             obs_mode=obs_mode,
             copy_pixels_to_shm=copy_pixels,
         )
-        return self.stub.Reset(req)
+        return self.stub.Reset(req, timeout=timeout)
 
     def _private_action_generator(self):
         """Yield queued AgentMessages for the bidirectional gRPC stream."""

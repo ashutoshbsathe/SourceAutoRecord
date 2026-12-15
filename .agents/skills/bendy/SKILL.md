@@ -68,11 +68,11 @@ Write one fenced ```` ```bendycode ... ``` ```` Python block per turn to inspect
 - **Excursion funnels:** Player cruise speed caps near `~125 u/s` (`wait()` coasts smoothly along `f.flow_dir`); steer/exit via `look()` + `move()`; `goto()` fails fast with `NOT_GROUND` while floating (`me.in_funnel`); drop held cubes into funnels with `look_at(pt)` + `use()` (not `place()`).
 - **Hard light bridges:** `b.kind == 'floor'` is walkable via `goto(b.uv(u, v))` and supports `place()`; `b.kind == 'wall'` blocks movement/bullets; portals and lasers pass through bridges.
 - **Faith plates (`trigger_catapult`):** `goto(plate.pos)` halts immediately on launch preserving momentum — follow with `wait()` to coast to landing or `move()` for air steering.
-- **Turrets (`npc_portal_turret_floor`):** `place()` stands held turrets back upright — disable a grabbed turret by dropping via `use()` (while moving or looking down), `traverse(color, drop=turret)`, or `place(..., yaw=wall_yaw)` facing a wall. Held cubes shield turret fire.
+- **Turrets (`npc_portal_turret_floor`):** `place()` stands held turrets back upright — disable a grabbed turret by dropping via `use()` while moving or looking level/slightly up (avoid steep downward pitch, which wedges props into the floor), `traverse(color, drop=turret)`, or `place(..., yaw=wall_yaw)` facing a wall. Held cubes shield turret fire.
 - **Moving platforms & pistons (`func_movelinear`):** ride with `wait()`; `goto()` and `place()` track moving supports natively.
 - **Gels & blobby white gel:** `Panel.uv()` is only a helper for rectangular white panels; `shoot(color, pos)` takes any 3D point. On irregular white-gel blobs, inspect RGB, call 0-tick `hit = bendy.raycast(yaw, pitch)` to confirm `hit.portalable` (`hit.surface == 'portal_gel'`), and call `bendy.shoot(color, hit.pos)`.
 - **Orange/Blue gel & ledge reflex:** run along orange gel and launch cleanly at a blue pad or ramp/ledge lip with `bendy.move('forward', 120, stop_on='edge_jump')` (returns mid-flight preserving momentum; follow with `wait()` or `move(..., stop_on='landed')`). Hold `crouch=True` on blue gel to suppress bounce.
-- **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Use `give_up()` only when genuinely unsolvable.
+- **Solving:** the engine detects `SOLVED` when you walk through `@exit_door` into the exit corridor/airlock (`wait(180)` if the exit door/elevator sequence is finishing). Benchmark chambers are verified solvable (`give_up()` is disabled by default).
 
 ## 3-Line NumPy Spatial Recipes
 

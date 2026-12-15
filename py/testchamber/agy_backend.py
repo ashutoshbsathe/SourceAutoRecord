@@ -160,6 +160,7 @@ class AntigravityBackend:
         thinking_level: str = 'low',
         compaction_threshold: int | None = None,
         scratchpad_note: bool = True,
+        api_timeout_s: float | None = 300.0,
     ) -> None:
         """Configure an isolated Antigravity agent session."""
         load_dotenv()
@@ -168,6 +169,7 @@ class AntigravityBackend:
         self._thinking_level = thinking_level
         self._compaction_threshold = compaction_threshold
         self._scratchpad_note = scratchpad_note
+        self._api_timeout_s = api_timeout_s
 
         self._temp_dir: tempfile.TemporaryDirectory[str] | None = None
         if work_dir is None:
@@ -225,8 +227,26 @@ class AntigravityBackend:
             parts.append(from_bytes(png_bytes, 'image/png', description=label))
         prompt: Any = parts if len(parts) > 1 else text
 
-        response = await agent.chat(prompt)
-        chunks = await response.resolve()
+        async def _call() -> tuple[Any, list[Any]]:
+            response = await agent.chat(prompt)
+            return response, await response.resolve()
+
+        try:
+            if self._api_timeout_s is not None and self._api_timeout_s > 0:
+                response, chunks = await asyncio.wait_for(
+                    _call(), timeout=self._api_timeout_s
+                )
+            else:
+                response, chunks = await _call()
+        except TimeoutError:
+            try:
+                await agent.conversation.cancel()
+            except Exception:
+                pass
+            raise TimeoutError(
+                f'Antigravity API turn timed out after {self._api_timeout_s:.0f}s'
+            ) from None
+
         reply_text = ''.join(c.text for c in chunks if isinstance(c, types.Text))
         thinking = ''.join(c.text for c in chunks if isinstance(c, types.Thought))
         return ModelReply(

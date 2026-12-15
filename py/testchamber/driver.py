@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import time
 from collections.abc import Callable
 from collections.abc import Sequence
 from dataclasses import asdict
@@ -14,7 +15,9 @@ from typing import Protocol
 
 from .bendy import Bendy
 from .bendy import Ledger
+from .runner import DEFAULT_MAX_ACTIONS_PER_TURN
 from .runner import DEFAULT_MAX_LOADS_PER_SCRIPT
+from .runner import DEFAULT_TURN_TIMEOUT_S
 from .runner import TurnReport
 from .runner import extract_bendycode
 from .runner import run_turn
@@ -24,6 +27,11 @@ DEFAULT_SKILL_PATH = (
 )
 
 _NUDGE_PROMPT = (
+    'No ```bendycode``` block was found in your reply. Emit a fenced '
+    '```bendycode ... ``` Python script using `bendy` and `np` to inspect or '
+    'act in the chamber.'
+)
+_NUDGE_PROMPT_WITH_GIVE_UP = (
     'No ```bendycode``` block was found in your reply. Emit a fenced '
     '```bendycode ... ``` Python script using `bendy` and `np` to inspect or '
     "act in the chamber, or call `bendy.give_up('reason')` if stuck."
@@ -141,21 +149,32 @@ def run_episode(
     max_turns: int = 20,
     max_nudges_per_turn: int = 2,
     max_loads_per_script: int = DEFAULT_MAX_LOADS_PER_SCRIPT,
+    max_actions_per_turn: int | None = DEFAULT_MAX_ACTIONS_PER_TURN,
+    turn_timeout_s: float | None = DEFAULT_TURN_TIMEOUT_S,
     skill_prompt: str | None = None,
     trajectory_path: str | Path | None = None,
     start_episode: bool = True,
     embed_frames_b64: bool = False,
+    meta: dict[str, Any] | None = None,
     on_turn: Callable[[TurnReport, ModelReply], None] | None = None,
 ) -> EpisodeResult:
     """Drive one TestChamber episode open-loop until solved, aborted, or capped."""
+    t0 = time.monotonic()
     system_text = load_skill_prompt() if skill_prompt is None else skill_prompt
     if start_episode:
         bendy.start_episode(map_name=map_name, obs_mode=obs_mode, copy_pixels=True)
 
     initial_png = bendy.capture_frame_png()
     initial_summary = bendy.scene_summary()
+    solvable_note = (
+        ''
+        if bendy.allow_give_up
+        else 'This benchmark chamber is verified solvable (`give_up` is disabled).\n'
+    )
+    nudge_prompt = _NUDGE_PROMPT_WITH_GIVE_UP if bendy.allow_give_up else _NUDGE_PROMPT
     initial_prompt = (
         f'Episode started (map={map_name or "<current>"}, obs_mode={obs_mode}).\n'
+        f'{solvable_note}'
         f'Initial observation:\n{initial_summary}\n\n'
         'Write a ```bendycode``` script to inspect or solve the chamber.'
     )
@@ -190,6 +209,8 @@ def run_episode(
                 'obs_mode': obs_mode,
                 'max_turns': max_turns,
                 'max_rollbacks': bendy.ledger.max_rollbacks,
+                'allow_give_up': bendy.allow_give_up,
+                'meta': dict(meta) if meta else {},
                 'physics': asdict(bendy.physics),
                 'system_prompt': logged_system,
                 'initial_prompt': initial_prompt,
@@ -218,7 +239,7 @@ def run_episode(
                         'raw_reply': reply.text,
                     }
                 )
-                cur_prompt_text = _NUDGE_PROMPT
+                cur_prompt_text = nudge_prompt
                 reply = _normalize_reply(backend.send(cur_prompt_text, ()))
                 blocks = [b for b in extract_bendycode(reply.text) if b.strip()]
 
@@ -234,7 +255,13 @@ def run_episode(
                 break
 
             code = blocks[-1]
-            report = run_turn(bendy, code, max_loads_per_script=max_loads_per_script)
+            report = run_turn(
+                bendy,
+                code,
+                max_loads_per_script=max_loads_per_script,
+                max_actions_per_turn=max_actions_per_turn,
+                turn_timeout_s=turn_timeout_s,
+            )
             reports.append(report)
             _log(
                 _serialize_report(
@@ -263,6 +290,7 @@ def run_episode(
                 'type': 'summary',
                 'stop_reason': stop_reason,
                 'turns': len(reports),
+                'wall_time_s': round(time.monotonic() - t0, 3),
                 'ledger': asdict(bendy.ledger),
             }
         )

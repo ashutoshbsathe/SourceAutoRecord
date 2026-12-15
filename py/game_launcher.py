@@ -99,6 +99,7 @@ class GameInstance:
         steam_runtime_sh: str = DEFAULT_STEAM_RUNTIME_SH,
         portal2_sh: str = DEFAULT_PORTAL2_SH,
         debug: bool = False,
+        log_file_path: str | None = None,
     ):
         """Configure paths, args, and log target for one game instance."""
         self.instance_id = instance_id
@@ -108,7 +109,7 @@ class GameInstance:
         self.portal2_sh = portal2_sh
         self.debug = debug
         self.process: subprocess.Popen | None = None
-        self.log_file_path = f'portal2_instance_{self.instance_id}.log'
+        self.log_file_path = log_file_path or f'portal2_instance_{self.instance_id}.log'
 
     def start(self):
         """Build the command and spawn the subprocess."""

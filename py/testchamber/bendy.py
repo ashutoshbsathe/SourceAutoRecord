@@ -298,12 +298,14 @@ class Bendy:
         max_rollbacks: int = 5,
         max_actions: int | None = None,
         max_ticks: int | None = None,
+        allow_give_up: bool = False,
         physics: PhysicsConstants | None = None,
         off_map_dist: float = 2500.0,
     ):
         """Bind Bendy to a P2Harness (or duck-typed mock transport)."""
         self._transport = transport
         self._save_dir = str(save_dir) if save_dir is not None else None
+        self._allow_give_up = bool(allow_give_up)
         self._world = WorldView(off_map_dist=off_map_dist)
         self._physics = physics or PhysicsConstants()
         self._handshaken = physics is not None
@@ -328,6 +330,7 @@ class Bendy:
         self._turn_ckpt_bytes = 0
         self._turn_loads = 0
         self._turn_max_loads: int | None = None
+        self._turn_max_actions: int | None = None
         self._last_frame_action_seq = -1
         self._last_frame_png: bytes | None = None
 
@@ -404,6 +407,11 @@ class Bendy:
     def save_dir(self) -> str | None:
         """Configured savestate directory, or None if disabled."""
         return self._save_dir
+
+    @property
+    def allow_give_up(self) -> bool:
+        """Whether bendy.give_up() terminates the episode or raises ActionError."""
+        return self._allow_give_up
 
     def _ensure_handshake(self) -> None:
         """Fetch handshake physics constants once from the transport."""
@@ -587,7 +595,12 @@ class Bendy:
             self._last_diff_snapshot = snap
         return snap
 
-    def begin_turn(self, *, max_loads: int | None = None) -> None:
+    def begin_turn(
+        self,
+        *,
+        max_loads: int | None = None,
+        max_actions: int | None = None,
+    ) -> None:
         """Reset per-turn checkpoint, trace, and frame counters."""
         snap = self._world.snapshot
         self._turn_start_snapshot = snap
@@ -598,6 +611,7 @@ class Bendy:
         self._turn_ckpt_bytes = 0
         self._turn_loads = 0
         self._turn_max_loads = max_loads
+        self._turn_max_actions = max_actions
         self._turn_stop = None
         self._last_frame_action_seq = -1
         self._last_frame_png = None
@@ -656,9 +670,24 @@ class Bendy:
         raise exc
 
     def _guard_abort(self) -> None:
-        """Re-raise a latched terminal abort before issuing any transport call."""
+        """Re-raise a latched abort or turn stop before issuing any transport call."""
         if self._terminal_abort is not None:
             raise self._terminal_abort
+        if self._turn_stop is not None:
+            raise self._turn_stop
+
+    def _check_turn_actions(self) -> None:
+        """Halt the turn if the per-turn action cap has been reached."""
+        if (
+            self._turn_max_actions is not None
+            and len(self._turn_trace) >= self._turn_max_actions
+        ):
+            halt = _TurnStop(
+                'TURN_ACTION_LIMIT',
+                f'reached {self._turn_max_actions} actions in one turn',
+            )
+            self._turn_stop = halt
+            raise halt
 
     def _check_budget(self) -> None:
         """Abort if a terminal abort already fired or action/tick budgets ran out."""
@@ -774,6 +803,7 @@ class Bendy:
     ) -> harness_pb2.MacroResult:
         """Execute one typed MacroRequest, update state/ledger, and check errors."""
         self._check_budget()
+        self._check_turn_actions()
         result, state = self._transport.step_macro(req, copy_pixels=False)
         ticks = max(0, int(result.ticks_elapsed))
         self._ledger.total_actions += 1
@@ -950,6 +980,7 @@ class Bendy:
     ) -> RaycastHit:
         """Cast a camera-FOV-gated ray along (yaw, pitch) without advancing ticks."""
         self._guard_abort()
+        self._check_turn_actions()
         resp = self._transport.raycast(
             float(yaw), float(pitch), ignore_transparent=bool(ignore_transparent)
         )
@@ -979,6 +1010,7 @@ class Bendy:
     def save(self, tag: str) -> str:
         """Save an atomic .p2sav checkpoint under save_dir."""
         self._guard_abort()
+        self._check_turn_actions()
         clean_tag = _validate_tag(tag)
         if not self._save_dir:
             raise ActionError('NO_SAVE_DIR', 'savestates are not configured')
@@ -1001,6 +1033,7 @@ class Bendy:
     def load(self, tag: str) -> WorldSnapshot:
         """Restore a .p2sav checkpoint, enforcing rollback and per-script caps."""
         self._check_budget()
+        self._check_turn_actions()
         clean_tag = _validate_tag(tag)
         if not self._save_dir:
             raise ActionError('NO_SAVE_DIR', 'savestates are not configured')
@@ -1078,6 +1111,7 @@ class Bendy:
     ) -> WorldSnapshot:
         """Send a raw ActionRequest escape-hatch tick bundle via AgentLoop."""
         self._check_budget()
+        self._check_turn_actions()
         n_ticks = max(1, int(num_ticks))
         action = harness_pb2.ActionRequest(
             num_ticks=n_ticks,
@@ -1121,6 +1155,22 @@ class Bendy:
 
     def give_up(self, reason: str = '') -> NoReturn:
         """Terminate the episode voluntarily when stuck with no path forward."""
+        if not self._allow_give_up:
+            detail = (
+                'this benchmark chamber is verified solvable; '
+                'keep exploring or load() a checkpoint'
+            )
+            self._turn_trace.append(
+                ActionRecord(
+                    method='give_up',
+                    args=repr(reason),
+                    ok=False,
+                    code='GIVE_UP_DISABLED',
+                    detail=detail,
+                    ticks=0,
+                )
+            )
+            raise ActionError('GIVE_UP_DISABLED', detail)
         self._turn_trace.append(
             ActionRecord(
                 method='give_up',

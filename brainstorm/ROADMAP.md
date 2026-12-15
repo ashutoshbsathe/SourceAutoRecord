@@ -18,6 +18,30 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-15, evening) — PHASE-3 HARNESS POLISH, PARALLEL BATCH RUNNER & SCORECARD SHIPPED
+
+Scoped Phase 3 down to a high-signal, human-grounded benchmark (**10 golden maps:** 2 Easy, 3 Medium, 5 Hard [3 tricky + 2 large & tricky] + human `.dem` baselines via stock upstream SAR `sar_autorecord 1` + lightweight top-1k Workshop sieve), and shipped Milestones 1 & 3:
+
+- **Harness Polish & Safety Guards:**
+  - `SKILL.md`: fixed turret-drop pitch guidance (level/slightly up, matching `Context.cpp:193`) + verified-solvable policy.
+  - `give_up()` disabled by default (`--allow-give-up` off → raises catchable `ActionError('GIVE_UP_DISABLED')`, removed from nudge prompt, declares solvable in initial prompt).
+  - Hard timeouts & caps: `--turn-timeout 300` (`SIGALRM` → `TURN_TIMEOUT`), `--max-actions-per-turn 2048` (`TURN_ACTION_LIMIT`), `--api-timeout 300` (`asyncio.wait_for` + `conversation.cancel()`), gRPC timeouts on `reset(60s)` / `observe(30s)`.
+  - Optional `--record-demo` (default **off**): native Source `record`/`stop` moving `.dem` segments into `<ep_dir>/demos/` (zero pause bloat since `SetAdvancing` zeros `host_frametime`).
+- **Parallel Batch Runner & Scorecard:**
+  - `py/testchamber/batch.py`: `spawn`-isolated pool of persistent `GameInstance` workers (`--workers 8 --k 4` runs 2 maps × 4 trials in parallel), staggered boot, `SIGTERM` teardown, process recycling, atomic `result.json` resume, `.p2sav` pruning.
+  - `py/testchamber/scorecard.py`: unbiased `pass@1`/`pass@2`/`pass@4` + per-map `c/n`, tier rollups, efficiency/token/cache/rollback stats, top `ActionError`s, and side-by-side multi-sweep comparison.
+- **Verification:** `ruff check` & `ruff format --check` clean, `pytest -v py/tests` **24/24 passed**. Live 2-map × `k=2` `batch.py --record-demo` smoke ready to run.
+- **TRACKED TECH DEBT — C++ & Python Refactor / Modularization Pass:**
+  - Both sides have accumulated too many responsibilities per file and need a dedicated modularization + slimming pass before further feature growth:
+    - **Python (`py/testchamber/`):** `smoke.py` (2,543 LOC), `bendy.py` (1,421), `vis.py` (1,281), `world.py` (1,199), plus newly added/expanded `eval.py` (381), `batch.py` (382), `scorecard.py` (307) — split CLI/config/process-pool/formatting/demo-IO/reporting into smaller single-purpose modules.
+    - **C++ (`src/Features/Harness/`):** `Portal2HarnessImpl.cpp` (1,282 LOC), `PuzzleAnnotate.cpp` (959), `BspFilePanelSource.cpp` (654), `SaveState.cpp` (583), `NavSkeleton.cpp` (555), `MarkTable.cpp` (535) — break up large RPC/rendering/parsing monoliths along the same lines as the `Macros/` split.
+- **NEXT:**
+  1. Live smoke `batch.py` + `scorecard.py` on 2 local maps (`--record-demo`).
+  2. Lightweight top-1k Workshop metadata/recon sieve (once `STEAM_API_KEY` is in `.env`) to curate & lock `suite_v1.json` (10 maps) + verify any Old Aperture/Overgrown textures against `BspFilePanelSource.cpp`.
+  3. Collect human `.dem` baselines (stock SAR `sar_autorecord 1`) and run baseline + ablation sweeps (`egocentric` vs `global`, `rollbacks=0` vs `5`, `thinking=low` vs `high`).
+
+---
+
 ## Top of mind (2026-12-15) — PHASE-2 LIVE VLM ERGONOMICS VERIFIED (17 RUNS), READY FOR PHASE 3
 
 All stock PeTI puzzle mechanics are now **live-VLM verified in `obs_mode=egocentric`** across 17 runs on 16 unseen maps, closing Phase 2 with zero remaining C++ harness blockers:

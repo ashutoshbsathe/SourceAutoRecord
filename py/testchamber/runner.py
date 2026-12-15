@@ -5,7 +5,10 @@ import builtins
 import io
 import math
 import re
+import signal
+import threading
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any
@@ -23,6 +26,8 @@ from .world import semantic_diff
 
 TERMINAL_REASONS = frozenset({'SOLVED', 'DIED', 'BUDGET_EXHAUSTED', 'GIVE_UP'})
 DEFAULT_MAX_LOADS_PER_SCRIPT = 1
+DEFAULT_MAX_ACTIONS_PER_TURN = 2048
+DEFAULT_TURN_TIMEOUT_S = 300.0
 MAX_STDOUT_BYTES = 16_384
 
 _BENDYCODE_FILENAME = '<bendycode>'
@@ -100,6 +105,34 @@ class SandboxError(Exception):
         """Store violation message and offending line number."""
         self.lineno = lineno
         super().__init__(message)
+
+
+class _TurnTimeout(BaseException):
+    """Uncatchable alarm interrupting a bendycode turn that exceeds its time limit."""
+
+
+@contextmanager
+def _wall_clock_limit(seconds: float | None):
+    """Arm SIGALRM for seconds on the main thread, restoring prior state on exit."""
+    if (
+        seconds is None
+        or seconds <= 0
+        or not hasattr(signal, 'SIGALRM')
+        or threading.current_thread() is not threading.main_thread()
+    ):
+        yield
+        return
+
+    def _raise_timeout(_signum: int, _frame: Any) -> None:
+        raise _TurnTimeout()
+
+    prev_handler = signal.signal(signal.SIGALRM, _raise_timeout)
+    signal.setitimer(signal.ITIMER_REAL, float(seconds))
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0.0)
+        signal.signal(signal.SIGALRM, prev_handler)
 
 
 @dataclass(frozen=True)
@@ -283,10 +316,15 @@ def run_turn(
     code: str,
     *,
     max_loads_per_script: int = DEFAULT_MAX_LOADS_PER_SCRIPT,
+    max_actions_per_turn: int | None = DEFAULT_MAX_ACTIONS_PER_TURN,
+    turn_timeout_s: float | None = DEFAULT_TURN_TIMEOUT_S,
 ) -> TurnReport:
     """Execute one bendycode script in a restricted sandbox and return TurnReport."""
     before_snap = bendy.world
-    bendy.begin_turn(max_loads=max_loads_per_script)
+    bendy.begin_turn(
+        max_loads=max_loads_per_script,
+        max_actions=max_actions_per_turn,
+    )
 
     stdout_buf = io.StringIO()
 
@@ -313,7 +351,13 @@ def run_turn(
     try:
         tree = _validate_ast(code)
         compiled = compile(tree, _BENDYCODE_FILENAME, 'exec')
-        exec(compiled, namespace, namespace)  # noqa: S102
+        with _wall_clock_limit(turn_timeout_s):
+            exec(compiled, namespace, namespace)  # noqa: S102
+    except _TurnTimeout as exc:
+        stop_reason = 'TURN_TIMEOUT'
+        returned_early = True
+        stopped_at_line = _line_from_tb(exc.__traceback__)
+        error_detail = f'turn exceeded {turn_timeout_s:g}s wall-clock limit'
     except _HarnessAbort as abort:
         stop_reason = abort.stop_reason
         returned_early = True

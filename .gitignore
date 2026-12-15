@@ -288,3 +288,4 @@ config.mk
 
 src/Version.hpp
 copy.bat
+testchamber_smoke_out/
