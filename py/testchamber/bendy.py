@@ -2,7 +2,6 @@
 
 import io
 import re
-from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +12,10 @@ import numpy as np
 from p2harness import harness_pb2
 from PIL import Image
 
+from .airlock import clear_peti_airlock
+from .scene_fmt import fmt_vec as _fmt_vec
+from .scene_fmt import format_ckpt_thing
+from .scene_fmt import format_scene_summary
 from .world import Beam
 from .world import Bridge
 from .world import Entity
@@ -27,7 +30,6 @@ from .world import PortalsView
 from .world import RaycastHit
 from .world import WorldSnapshot
 from .world import WorldView
-from .world import semantic_diff
 
 MAX_FRAMES_PER_TURN = 6
 MAX_CKPTS_PER_TURN = 24
@@ -272,21 +274,6 @@ def _truncate_utf8(text: str, max_bytes: int) -> str:
     return trimmed + suffix.decode('ascii')
 
 
-def _fmt_vec(v: np.ndarray) -> str:
-    """Format a 3D vector concisely."""
-    return f'({v[0]:.1f},{v[1]:.1f},{v[2]:.1f})'
-
-
-_AIRLOCK_WORLDPORTAL_JUMP = 1000.0
-_AIRLOCK_MAX_APPROACH_ITERS = 10
-_AIRLOCK_APPROACH_WALK_TICKS = 40
-_AIRLOCK_APPROACH_WAIT_TICKS = 20
-_AIRLOCK_VESTIBULE_TRIGGER_TICKS = 45
-_AIRLOCK_DOOR_OPEN_WAIT_TICKS = 130
-_AIRLOCK_CHAMBER_WALK_TICKS = 140
-_AIRLOCK_SETTLE_TICKS = 35
-
-
 class Bendy:
     """Stateful Python SDK actor wrapping the Portal 2 gRPC harness."""
 
@@ -429,114 +416,13 @@ class Bendy:
         """Merge a GameState proto into the running WorldView."""
         return self._world.observe(state, self._physics)
 
-    def _step_setup_ticks(
-        self,
-        ticks: int,
-        *,
-        forward: bool = False,
-        left: bool = False,
-        right: bool = False,
-        copy_pixels: bool = False,
-    ) -> WorldSnapshot:
-        """Advance raw engine ticks in small chunks without billing the ledger."""
-        remaining = max(1, int(ticks))
-        snap: WorldSnapshot | None = None
-        while remaining > 0:
-            chunk = min(50, remaining)
-            remaining -= chunk
-            msg = harness_pb2.AgentMessage(
-                action=harness_pb2.ActionRequest(
-                    num_ticks=chunk,
-                    key_forward=forward,
-                    key_left=left,
-                    key_right=right,
-                ),
-                copy_pixels_to_shm=copy_pixels and remaining == 0,
-            )
-            env = self._transport.step_agent_loop(msg)
-            if not env.success:
-                raise RuntimeError(env.error_message or 'setup tick step failed')
-            snap = self._ingest(env.state)
-        assert snap is not None
-        return snap
-
-    def _step_setup_goto(self, target: np.ndarray) -> WorldSnapshot:
-        """Run an unbilled GoToCmd during pre-episode chamber entry."""
-        req = harness_pb2.MacroRequest(
-            goto=harness_pb2.GoToCmd(target=_vec3_pb(target), reaim_on_stop=False)
-        )
-        _, state = self._transport.step_macro(req, copy_pixels=False)
-        return self._ingest(state)
-
-    def _step_setup_look(self, target: np.ndarray) -> WorldSnapshot:
-        """Run an unbilled LookCmd during pre-episode chamber entry."""
-        req = harness_pb2.MacroRequest(look=harness_pb2.LookCmd(point=_vec3_pb(target)))
-        _, state = self._transport.step_macro(req, copy_pixels=False)
-        return self._ingest(state)
-
     def _clear_peti_airlock(
         self, snap: WorldSnapshot, *, copy_pixels: bool = False
     ) -> WorldSnapshot:
         """Walk out of the detached PeTI arrival airlock using pure physics."""
-        crossed_portal = False
-        for _ in range(_AIRLOCK_MAX_APPROACH_ITERS):
-            prev = snap.me.pos.copy()
-            snap = self._step_setup_ticks(_AIRLOCK_APPROACH_WALK_TICKS, forward=True)
-            if float(np.linalg.norm(snap.me.pos - prev)) > _AIRLOCK_WORLDPORTAL_JUMP:
-                crossed_portal = True
-                break
-            prev_wait = snap.me.pos.copy()
-            snap = self._step_setup_ticks(_AIRLOCK_APPROACH_WAIT_TICKS)
-            if (
-                float(np.linalg.norm(snap.me.pos - prev_wait))
-                > _AIRLOCK_WORLDPORTAL_JUMP
-            ):
-                crossed_portal = True
-                break
-
-        if not crossed_portal:
-            if copy_pixels:
-                return self._ingest(self._transport.observe(copy_pixels=True))
-            return snap
-
-        # Cross vestibule trigger to close airlock door and open @entrance_door.
-        snap = self._step_setup_ticks(_AIRLOCK_VESTIBULE_TRIGGER_TICKS, forward=True)
-        snap = self._step_setup_ticks(_AIRLOCK_DOOR_OPEN_WAIT_TICKS)
-
-        door = snap.entities.by_name('@entrance_door')
-        if door is None:
-            snap = self._step_setup_ticks(75, forward=True)
-            door = snap.entities.by_name('@entrance_door')
-        if door is not None:
-            yaw_rad = float(np.radians(snap.me.yaw))
-            inward = np.array([np.cos(yaw_rad), np.sin(yaw_rad), 0.0], dtype=np.float32)
-            if float(np.dot(snap.me.pos[:2] - door.pos[:2], inward[:2])) < 0.0:
-                waited_open = False
-                for _ in range(3):
-                    live_door = snap.entities.get(door.mark, door)
-                    if live_door.state.get('open', True):
-                        break
-                    waited_open = True
-                    snap = self._step_setup_ticks(30)
-                if waited_open:
-                    snap = self._step_setup_ticks(30)
-                snap = self._step_setup_goto(door.pos - inward * 64.0)
-                aim = np.array(
-                    [door.pos[0], door.pos[1], snap.me.eye_pos[2]], dtype=np.float32
-                )
-                snap = self._step_setup_look(aim)
-                dist_xy = float(np.linalg.norm(door.pos[:2] - snap.me.pos[:2]))
-                walk_ticks = max(25, min(50, int((dist_xy + 24.0) / 2.6)))
-                snap = self._step_setup_ticks(walk_ticks, forward=True)
-            snap = self._step_setup_goto(door.pos + inward * 120.0)
-        else:
-            before_r = snap.me.pos.copy()
-            snap = self._step_setup_ticks(55, right=True)
-            if float(np.linalg.norm(snap.me.pos - before_r)) < 24.0:
-                snap = self._step_setup_ticks(55, left=True)
-            snap = self._step_setup_ticks(_AIRLOCK_CHAMBER_WALK_TICKS, forward=True)
-
-        return self._step_setup_ticks(_AIRLOCK_SETTLE_TICKS, copy_pixels=copy_pixels)
+        return clear_peti_airlock(
+            self._transport, self._ingest, snap, copy_pixels=copy_pixels
+        )
 
     def start_episode(
         self,
@@ -661,7 +547,7 @@ class Bendy:
 
     def scene_summary(self) -> str:
         """Return a compact textual summary of the current world snapshot."""
-        return self._format_scene_summary()
+        return format_scene_summary(self.world)
 
     def _abort(self, stop_reason: str, detail: str = '') -> NoReturn:
         """Record and raise an uncatchable _HarnessAbort."""
@@ -1183,198 +1069,6 @@ class Bendy:
         )
         self._abort('GIVE_UP', reason)
 
-    def _format_entity(self, ent: Entity) -> str:
-        """Format an entity using its freshest live state if available."""
-        live = self.entities.get(ent.mark, ent)
-        tag = f' "{live.name}"' if live.name else ''
-        return (
-            f'[{live.mark}] {live.cls}{tag} pos={_fmt_vec(live.pos)} '
-            f'vis={live.visible} seen={live.seen} state={live.state}'
-        )
-
-    def _format_panel(self, panel: Panel) -> str:
-        """Format a panel using its freshest live state if available."""
-        live = self.panels.get(panel.id, panel)
-        return (
-            f'S{live.id} {live.kind} center={_fmt_vec(live.center)} '
-            f'n={_fmt_vec(live.normal)} vis={live.visible} seen={live.seen}'
-        )
-
-    def _format_beam(self, beam: Beam) -> str:
-        """Format a beam using its freshest live state if available."""
-        live = next(
-            (
-                b
-                for b in self.world.beams
-                if b.emitter_mark == beam.emitter_mark and b.segment == beam.segment
-            ),
-            beam,
-        )
-        src = f' src={live.source}' if live.segment > 0 else ''
-        return (
-            f'beam[{live.emitter_mark}]{src} origin={_fmt_vec(live.origin)} '
-            f'fwd={_fmt_vec(live.forward)} end={_fmt_vec(live.endpoint)} '
-            f'len={live.length:.1f}u vis={live.visible}'
-        )
-
-    def _format_funnel(self, funnel: Funnel) -> str:
-        """Format an excursion funnel segment using its freshest live state."""
-        live = next(
-            (
-                f
-                for f in self.world.funnels
-                if f.emitter_mark == funnel.emitter_mark and f.segment == funnel.segment
-            ),
-            funnel,
-        )
-        return (
-            f'funnel[{live.emitter_mark}.{live.segment}] src={live.source} '
-            f'origin={_fmt_vec(live.origin)} end={_fmt_vec(live.endpoint)} '
-            f'speed={live.speed:.0f} len={live.length:.1f}u vis={live.visible}'
-        )
-
-    def _format_bridge(self, bridge: Bridge) -> str:
-        """Format a hard light bridge quad using its freshest live state."""
-        live = next(
-            (
-                br
-                for br in self.world.bridges
-                if br.emitter_mark == bridge.emitter_mark
-                and br.segment == bridge.segment
-            ),
-            bridge,
-        )
-        return (
-            f'bridge[{live.emitter_mark}.{live.segment}] {live.kind} '
-            f'src={live.source} center={_fmt_vec(live.center)} '
-            f'n={_fmt_vec(live.normal)} vis={live.visible}'
-        )
-
-    def _format_portals(self) -> str:
-        """Format blue and orange portal slots."""
-        parts = []
-        for color in ('blue', 'orange'):
-            p = self.portals[color]
-            if not p.active:
-                parts.append(f'portal.{color}: inactive')
-            else:
-                parts.append(
-                    f'portal.{color}: center={_fmt_vec(p.center)} '
-                    f'n={_fmt_vec(p.normal)} linked={p.linked} '
-                    f'M={"yes" if p.M is not None else "no"}'
-                )
-        return '\n'.join(parts)
-
-    def _format_beams(self) -> str:
-        """Format all active laser beams."""
-        if not self.world.beams:
-            return 'beams: none'
-        return '\n'.join(self._format_beam(b) for b in self.world.beams)
-
-    def _format_funnels(self) -> str:
-        """Format all active excursion funnel segments."""
-        if not self.world.funnels:
-            return 'funnels: none'
-        return '\n'.join(self._format_funnel(f) for f in self.world.funnels)
-
-    def _format_bridges(self) -> str:
-        """Format all active hard light bridge quads."""
-        if not self.world.bridges:
-            return 'bridges: none'
-        return '\n'.join(self._format_bridge(br) for br in self.world.bridges)
-
-    def _format_pose_line(self) -> str:
-        """Build a 1-line player pose/status header for checkpoints and summaries."""
-        snap = self.world
-        me = snap.me
-        extra = ''
-        if me.in_funnel:
-            extra += ' in_funnel=True'
-        if me.paint_power is not None:
-            extra += f' paint={me.paint_power}'
-        if not me.on_ground:
-            extra += ' on_ground=False'
-        return (
-            f'tick={snap.tick} pos={_fmt_vec(me.pos)} eye={_fmt_vec(me.eye_pos)} '
-            f'yaw={me.yaw:.1f} pitch={me.pitch:.1f} health={me.health} '
-            f'held={me.held_mark}{extra}'
-        )
-
-    def _format_scene_summary(self) -> str:
-        """Build a full textual summary for episode init and obs_ckpt('full')."""
-        snap = self.world
-        lines = [self._format_pose_line()]
-        if snap.entities:
-            lines.append('entities:')
-            for ent in snap.entities:
-                lines.append('  ' + self._format_entity(ent))
-        else:
-            lines.append('entities: none')
-        if snap.panels:
-            vis_cnt = sum(1 for p in snap.panels if p.visible)
-            lines.append(f'panels ({vis_cnt}/{len(snap.panels)} visible):')
-            for panel in snap.panels:
-                lines.append('  ' + self._format_panel(panel))
-        else:
-            lines.append('panels: none')
-        lines.append(self._format_portals())
-        if snap.beams:
-            lines.append(self._format_beams())
-        if snap.funnels:
-            lines.append(self._format_funnels())
-        if snap.bridges:
-            lines.append(self._format_bridges())
-        return '\n'.join(lines)
-
-    def _format_ckpt_thing(self, thing: Any) -> str:
-        """Format any supported obs_ckpt target (single item or nested iterable)."""
-        if thing is None:
-            pose = self._format_pose_line()
-            diff = semantic_diff(self._last_diff_snapshot, self.world)
-            self._last_diff_snapshot = self.world
-            if diff and diff != '(no state change)':
-                return f'{pose}\n{diff}'
-            return pose
-        if isinstance(thing, str):
-            key = thing.strip().lower()
-            if key == 'full':
-                return self._format_scene_summary()
-            if key == 'diff':
-                diff = semantic_diff(self._last_diff_snapshot, self.world)
-                self._last_diff_snapshot = self.world
-                return diff
-            if key == 'portals':
-                return self._format_portals()
-            if key == 'beams':
-                return self._format_beams()
-            if key == 'funnels':
-                return self._format_funnels()
-            if key == 'bridges':
-                return self._format_bridges()
-            return thing
-        if isinstance(thing, Entity):
-            return self._format_entity(thing)
-        if isinstance(thing, Panel):
-            return self._format_panel(thing)
-        if isinstance(thing, Beam):
-            return self._format_beam(thing)
-        if isinstance(thing, Funnel):
-            return self._format_funnel(thing)
-        if isinstance(thing, Bridge):
-            return self._format_bridge(thing)
-        if isinstance(thing, Portal):
-            return (
-                f'portal active={thing.active} linked={thing.linked} '
-                f'center={_fmt_vec(thing.center)} n={_fmt_vec(thing.normal)}'
-            )
-        if isinstance(thing, (EntityCollection, PanelCollection)):
-            return '\n'.join(self._format_ckpt_thing(item) for item in thing)
-        if isinstance(thing, Iterable) and not isinstance(
-            thing, (bytes, bytearray, np.ndarray)
-        ):
-            return '\n'.join(self._format_ckpt_thing(item) for item in thing)
-        return str(thing)
-
     def obs_ckpt(
         self,
         thing: Any = None,
@@ -1406,7 +1100,12 @@ class Bendy:
                     f'{MAX_FRAMES_PER_TURN}/{MAX_FRAMES_PER_TURN}]'
                 )
 
-        raw_text = self._format_ckpt_thing(thing) + frame_note
+        body, consumed_diff = format_ckpt_thing(
+            self.world, self._last_diff_snapshot, thing
+        )
+        if consumed_diff:
+            self._last_diff_snapshot = self.world
+        raw_text = body + frame_note
         remaining = MAX_CKPT_TEXT_BYTES - self._turn_ckpt_bytes
         text = _truncate_utf8(raw_text, remaining)
         self._turn_ckpt_bytes += len(text.encode('utf-8'))

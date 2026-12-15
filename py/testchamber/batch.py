@@ -21,18 +21,16 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from game_launcher import DEFAULT_GAME_ARGS
-from game_launcher import DEFAULT_GAMESCOPE_ARGS
 from game_launcher import DEFAULT_STAGGER_DELAY
 from game_launcher import GameInstance
-from game_launcher import get_instance_specific_args
 from p2harness import P2Harness
 
 from .eval import EvalConfig
-from .eval import _git_sha
 from .eval import add_eval_args
 from .eval import run_single_episode
-from .smoke import wait_for_handshake
+from .session import boot_instance
+from .session import git_sha
+from .session import teardown_instance
 from .world import PhysicsConstants
 
 _SLUG_RE = re.compile(r'[^A-Za-z0-9_-]+')
@@ -87,47 +85,6 @@ def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def _boot_instance(
-    instance_id: int,
-    log_dir: Path,
-    boot_timeout: float,
-    stagger_s: float,
-    boot_lock: Any,
-    last_boot: Any,
-) -> tuple[GameInstance, P2Harness, PhysicsConstants]:
-    """Start one staggered Portal 2 instance and complete its gRPC handshake."""
-    log_dir.mkdir(parents=True, exist_ok=True)
-    instance = GameInstance(
-        instance_id=instance_id,
-        gamescope_args=DEFAULT_GAMESCOPE_ARGS.copy(),
-        game_args=DEFAULT_GAME_ARGS.copy() + get_instance_specific_args(instance_id),
-        log_file_path=str(log_dir / f'instance_{instance_id}.log'),
-    )
-    with boot_lock:
-        wait_s = stagger_s - (time.monotonic() - last_boot.value)
-        if last_boot.value > 0 and wait_s > 0:
-            time.sleep(wait_s)
-        instance.start()
-        last_boot.value = time.monotonic()
-
-    harness = P2Harness(address=f'localhost:{50000 + instance_id}')
-    try:
-        hs = wait_for_handshake(harness, instance, boot_timeout)
-        pb_phys = hs.physics if hs.HasField('physics') else None
-        return instance, harness, PhysicsConstants.from_proto(pb_phys)
-    except Exception:
-        harness.close()
-        instance.stop()
-        raise
-
-
-def _teardown(instance: GameInstance | None, harness: P2Harness | None) -> None:
-    if harness is not None:
-        harness.close()
-    if instance is not None:
-        instance.stop()
-
-
 def _worker_main(
     instance_id: int,
     job_queue: Any,
@@ -154,9 +111,14 @@ def _worker_main(
         dead = instance is None or not instance.is_alive()
         stale = recycle_every > 0 and eps_on_proc >= recycle_every
         if force_restart or dead or stale or harness is None or phys is None:
-            _teardown(instance, harness)
-            instance, harness, phys = _boot_instance(
-                instance_id, log_dir, boot_timeout, stagger_s, boot_lock, last_boot
+            teardown_instance(instance, harness)
+            instance, harness, phys = boot_instance(
+                instance_id,
+                boot_timeout=boot_timeout,
+                log_file_path=str(log_dir / f'instance_{instance_id}.log'),
+                stagger_s=stagger_s,
+                boot_lock=boot_lock,
+                last_boot=last_boot,
             )
             eps_on_proc = 0
         return harness, phys
@@ -220,7 +182,7 @@ def _worker_main(
                         f'(attempt {attempt}/{infra_retries + 1}): {last_err}',
                         flush=True,
                     )
-                    _teardown(instance, harness)
+                    teardown_instance(instance, harness)
                     instance = harness = phys = None
 
             if last_err:
@@ -237,7 +199,7 @@ def _worker_main(
                     },
                 )
     finally:
-        _teardown(instance, harness)
+        teardown_instance(instance, harness)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -317,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
             'maps': entries,
             'k': args.k,
             'workers': args.workers,
-            'git_sha': _git_sha(),
+            'git_sha': git_sha(),
             'config': asdict(base_cfg),
         },
     )

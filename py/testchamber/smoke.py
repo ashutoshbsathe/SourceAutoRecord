@@ -36,7 +36,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import grpc
 import numpy as np
 from game_launcher import DEFAULT_GAME_ARGS
 from game_launcher import DEFAULT_GAMESCOPE_ARGS
@@ -48,6 +47,7 @@ from p2harness import P2Harness
 from .bendy import ActionError
 from .bendy import Bendy
 from .bendy import ObsCkpt
+from .session import wait_for_handshake
 from .world import Entity
 from .world import Panel
 from .world import PhysicsConstants
@@ -2351,29 +2351,6 @@ def run_gates(ctx: SmokeContext, gate_names: list[str]) -> tuple[list[GateResult
         )
         print(f'  [{status}] {name} ({elapsed:.1f}s) -- {detail}')
     return results, failures
-
-
-def wait_for_handshake(
-    harness: P2Harness, instance: GameInstance | None, timeout: float
-) -> Any:
-    """Poll InitialHandshake until the server responds, the game dies, or timeout."""
-    deadline = time.monotonic() + timeout
-    attempt = 0
-    while True:
-        try:
-            return harness.handshake()
-        except grpc.RpcError as exc:
-            if instance is not None and not instance.is_alive():
-                raise RuntimeError(
-                    f'game process died during boot; see {instance.log_file_path}'
-                ) from exc
-            if time.monotonic() >= deadline:
-                raise RuntimeError(
-                    f'gRPC server not reachable after {timeout:.0f}s'
-                ) from exc
-            attempt += 1
-            print(f'  waiting for harness... (attempt {attempt})')
-            time.sleep(min(3.0, 1.0 + 0.5 * attempt))
 
 
 def build_parser() -> argparse.ArgumentParser:

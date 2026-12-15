@@ -9,18 +9,10 @@ Usage:
 """
 
 import argparse
-import os
-import shutil
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from game_launcher import DEFAULT_GAME_ARGS
-from game_launcher import DEFAULT_GAMESCOPE_ARGS
-from game_launcher import STEAM_ROOT
-from game_launcher import GameInstance
-from game_launcher import get_instance_specific_args
 from p2harness import P2Harness
 
 from .agy_backend import AntigravityBackend
@@ -31,9 +23,12 @@ from .driver import run_episode
 from .runner import DEFAULT_MAX_ACTIONS_PER_TURN
 from .runner import DEFAULT_TURN_TIMEOUT_S
 from .runner import TurnReport
-from .smoke import DEFAULT_DUAL_ROLE_MAP
-from .smoke import wait_for_handshake
+from .session import demo_recording
+from .session import git_sha
+from .session import open_harness_session
 from .world import PhysicsConstants
+
+DEFAULT_DUAL_ROLE_MAP = 'workshop/17093866141393312246/1782237070'
 
 
 @dataclass(frozen=True)
@@ -190,36 +185,6 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _git_sha() -> str:
-    try:
-        out = subprocess.check_output(
-            ['git', 'rev-parse', '--short', 'HEAD'],
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=2.0,
-        )
-        return out.strip()
-    except Exception:
-        return ''
-
-
-def _portal2_game_dir() -> Path:
-    return Path(os.path.expanduser(STEAM_ROOT)) / 'steamapps/common/Portal 2/portal2'
-
-
-def _collect_demos(prefix: str, dest_dir: Path) -> list[str]:
-    game_dir = _portal2_game_dir()
-    if not game_dir.is_dir():
-        return []
-    moved: list[str] = []
-    for src in sorted(game_dir.glob(f'{prefix}*.dem')):
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dst = dest_dir / src.name.replace(f'{prefix}', 'demo', 1)
-        shutil.move(str(src), str(dst))
-        moved.append(dst.name)
-    return moved
-
-
 def run_single_episode(
     harness: P2Harness,
     physics: PhysicsConstants,
@@ -265,52 +230,43 @@ def run_single_episode(
     )
     bendy.start_episode(map_name=cfg.map_name, obs_mode=cfg.obs_mode, copy_pixels=True)
 
-    demo_prefix = f'_p2h_demo_{instance_id}_{os.getpid()}' if cfg.record_demo else ''
-    if demo_prefix:
-        harness.execute_command(
-            f'sar_record_prefix ""; record {demo_prefix}', timeout=10.0
-        )
-
     meta = {
         'model': cfg.model,
         'thinking': cfg.thinking,
-        'git_sha': _git_sha(),
+        'git_sha': git_sha(),
         'allow_give_up': cfg.allow_give_up,
         'record_demo': cfg.record_demo,
     }
-    try:
-        with AntigravityBackend(
+    with (
+        demo_recording(
+            harness, out_dir / 'demos', enabled=cfg.record_demo, instance_id=instance_id
+        ),
+        AntigravityBackend(
             work_dir=out_dir / 'agent',
             model=cfg.model or None,
             thinking_level=cfg.thinking,
             compaction_threshold=cfg.compaction_threshold or None,
             api_timeout_s=cfg.api_timeout_s,
-        ) as backend:
-            if not quiet:
-                print(
-                    f'Starting episode: map={cfg.map_name} obs_mode={cfg.obs_mode} '
-                    f'max_turns={cfg.max_turns}'
-                )
-            result = run_episode(
-                bendy,
-                backend,
-                map_name=cfg.map_name,
-                obs_mode=cfg.obs_mode,
-                max_turns=cfg.max_turns,
-                max_actions_per_turn=cfg.max_actions_per_turn,
-                turn_timeout_s=cfg.turn_timeout_s,
-                trajectory_path=out_dir / 'episode.trajectory',
-                start_episode=False,
-                meta=meta,
-                on_turn=on_turn,
+        ) as backend,
+    ):
+        if not quiet:
+            print(
+                f'Starting episode: map={cfg.map_name} obs_mode={cfg.obs_mode} '
+                f'max_turns={cfg.max_turns}'
             )
-    finally:
-        if demo_prefix:
-            try:
-                harness.execute_command('stop', timeout=10.0)
-            except Exception:
-                pass
-            _collect_demos(demo_prefix, out_dir / 'demos')
+        result = run_episode(
+            bendy,
+            backend,
+            map_name=cfg.map_name,
+            obs_mode=cfg.obs_mode,
+            max_turns=cfg.max_turns,
+            max_actions_per_turn=cfg.max_actions_per_turn,
+            turn_timeout_s=cfg.turn_timeout_s,
+            trajectory_path=out_dir / 'episode.trajectory',
+            start_episode=False,
+            meta=meta,
+            on_turn=on_turn,
+        )
 
     return result, total_tokens
 
@@ -339,36 +295,15 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = EvalConfig.from_args(args)
     out_dir = Path(args.out_dir).resolve()
-    should_launch = not args.attach and not args.address
-    address = args.address or f'localhost:{50000 + args.instance}'
-    instance: GameInstance | None = None
-
-    try:
-        if should_launch:
-            print(f'Launching Portal 2 instance {args.instance} ...')
-            instance = GameInstance(
-                instance_id=args.instance,
-                gamescope_args=DEFAULT_GAMESCOPE_ARGS.copy(),
-                game_args=DEFAULT_GAME_ARGS.copy()
-                + get_instance_specific_args(args.instance),
-            )
-            instance.start()
-
-        print(f'Connecting to {address} ...')
-        harness = P2Harness(address=address)
-        try:
-            hs = wait_for_handshake(harness, instance, args.timeout)
-            pb_phys = hs.physics if hs.HasField('physics') else None
-            phys = PhysicsConstants.from_proto(pb_phys)
-            result, total_tokens = run_single_episode(
-                harness, phys, out_dir, cfg, instance_id=args.instance
-            )
-        finally:
-            harness.close()
-    finally:
-        if instance is not None:
-            print('Tearing down game instance ...')
-            instance.stop()
+    with open_harness_session(
+        instance_id=args.instance,
+        address=args.address,
+        attach=args.attach,
+        timeout=args.timeout,
+    ) as (harness, phys, _hs):
+        result, total_tokens = run_single_episode(
+            harness, phys, out_dir, cfg, instance_id=args.instance
+        )
 
     print(
         f'\nResult: {result.stop_reason} in {result.turns} turns '

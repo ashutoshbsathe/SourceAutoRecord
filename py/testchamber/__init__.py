@@ -8,6 +8,7 @@ from .bendy import ActionRecord
 from .bendy import Bendy
 from .bendy import Ledger
 from .bendy import ObsCkpt
+from .diff import semantic_diff
 from .driver import DEFAULT_SKILL_PATH
 from .driver import ChatBackend
 from .driver import EpisodeResult
@@ -34,7 +35,6 @@ from .world import PortalsView
 from .world import RaycastHit
 from .world import WorldSnapshot
 from .world import WorldView
-from .world import semantic_diff
 
 __all__ = [
     'ActionError',

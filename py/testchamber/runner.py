@@ -22,7 +22,7 @@ from .bendy import Ledger
 from .bendy import ObsCkpt
 from .bendy import _HarnessAbort
 from .bendy import _TurnStop
-from .world import semantic_diff
+from .diff import semantic_diff
 
 TERMINAL_REASONS = frozenset({'SOLVED', 'DIED', 'BUDGET_EXHAUSTED', 'GIVE_UP'})
 DEFAULT_MAX_LOADS_PER_SCRIPT = 1
