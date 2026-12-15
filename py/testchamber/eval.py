@@ -65,8 +65,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         '--thinking',
         choices=('none', 'minimal', 'low', 'medium', 'high', 'extra_high'),
-        default='high',
-        help='thinking level passed to LocalAgentConfig.eval()',
+        default='low',
+        help='thinking level passed to LocalAgentConfig.eval() (default: low)',
     )
     parser.add_argument(
         '--compaction-threshold',

@@ -18,6 +18,29 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-15) — PHASE-2 LIVE VLM ERGONOMICS VERIFIED (17 RUNS), READY FOR PHASE 3
+
+All stock PeTI puzzle mechanics are now **live-VLM verified in `obs_mode=egocentric`** across 17 runs on 16 unseen maps, closing Phase 2 with zero remaining C++ harness blockers:
+
+- **Harness & Observability Polish (`e5c51969`..`16d92bdc` + default `--thinking low`):**
+  - Rebuilt single-file HTML Trajectory Inspector (`py/testchamber/vis.py`: WebP q=88, deduplicated frame pool, interactive Z-colored SVG map + scrubber, token chart, full brain observability: System Prompt, Prompt Sent to Model, chronological `sdk_events` with thoughts & tool calls).
+  - Fixed `OBS_EGOCENTRIC`-only `NavSkeleton` empty-flood bug via 8-neighbor LOS seed fallback (`src/Features/Harness/NavSkeleton.cpp`) — **0 `goto:NO_ROUTE`** across all 17 subsequent live runs.
+  - Landed 4 live-pilot bug fixes (`16d92bdc`): `driver.py` executes only the last non-empty `bendycode` fence (`blocks[-1]`); `PropManipulation.cpp` runs `FindPlayerStandoff` (skipping the held prop) before `FreeGrab()` so blocked seats preserve grip; `bendy.py` catches silent death autosave reloads via `_last_server_tick`; `world.py` raises descriptive 1-based panel/entity `KeyError`; `agy_backend.py` caps empty-output retries (`ModelOutputRetryConfig(max_retries=5)`) and defaults `--thinking low`.
+  - Prompt hygiene: delta-default `obs_ckpt()`, rich `+ panel S<id>` diffs, sweep folding, YAML frontmatter strip, `600k` compaction threshold, `SKILL.md` delta preference.
+  - Saved clean Azorae's Stride egocentric trace + evergreen deepdive: [`noteworthy_trajectories/testchamber_azorae_ego_20261214_deepdive.md`](../noteworthy_trajectories/testchamber_azorae_ego_20261214_deepdive.md) (`.trajectory` + `.trajectory.html`).
+- **Live VLM Element Coverage (egocentric, zero scripted cheating):**
+  - **Proven live:** portals (`shoot` + `traverse`), cubes/spheres, floor/cube/ball/pedestal buttons, fizzlers, lasers, savestates & `DIED_ROLLBACK`, **hard light bridges** (11 hits), **faith plates** (13 hits, 4-plate aerial chains), **excursion funnels** (10 rides + 15 ops + caught falling blue gel), **white conversion gel** (`portal_gel` raycast + shoot + traverse), **`edge_jump`/`landed` reflex** (4/4 hits incl. while carrying a cube), **moving pistons** (`func_movelinear` + `place()` on top, `drift=0.4–0.5u`), and **live turret flank + grab + tip-kill** (`alive: True -> False`).
+  - **Two minor notes parked for Phase 3 prompt/skill polish (no C++ bugs):**
+    1. `SKILL.md` turret tip note says *"looking down"*, whereas Source refuses `+use` drop at steep downward pitch (`Context.cpp:193`); adjust when tuning Phase-3 prompt/skill.
+    2. Under `--thinking low`, models hit `bendy.give_up()` prematurely (6/6 runs vs 1/9 on `high`); decide eval `give_up()` prompt policy for Phase 3 runs.
+- **Verification:** `sar.so` rebuilt/installed (`0` warnings in `Harness/`), `ruff check` & `ruff format --check` clean, `pytest -v py/tests` **21/21 passed**, live Portal 2 `smoke.py --gate all` **8/8 PASS** (re-verified `g2,g7` after `16d92bdc`).
+- **NEXT (Phase 3 — Workshop Scale-Up & Benchmark Science):**
+  1. **Scrape Portal 2 Steam Workshop at scale** — target top ~10,000 maps via Steam Web API / `IPublishedFileService` + download + offline BSP recon/metadata pipeline.
+  2. **Curate & stratify the benchmark suite** — clean single-player PeTI maps (auto-filter co-op `info_coop_spawn`, broken non-PeTI airlocks, custom VScript gimmicks, and contamination) across difficulty/mechanic tiers (T1/T2/T3).
+  3. **Minimal resumable parallel batch eval runner + scorecard** over `GameInstance` (`instance_id=0..K-1`, `K=9` proven) for pass@k, token/tick efficiency, ablations (`global` vs `egocentric`, rollback budget, thinking level), and failure-mode taxonomy.
+
+---
+
 ## Top of mind (2026-12-14) — PRE-PILOT CODEBASE DETOX (−5.1K LOC) & RECOVERABLE `DIED_ROLLBACK`
 
 Before running the Phase-2 VLM pilot, we trimmed the repo down to a clean, minimal eval harness and fixed hazard-death rollback semantics:

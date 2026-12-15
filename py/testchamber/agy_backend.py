@@ -50,7 +50,7 @@ def build_agent_config(
     app_data_dir: Path,
     model: str | None = None,
     api_key: str | None = None,
-    thinking_level: str = 'high',
+    thinking_level: str = 'low',
     compaction_threshold: int | None = None,
 ) -> LocalAgentConfig:
     """Build an isolated LocalAgentConfig for one TestChamber episode."""
@@ -157,7 +157,7 @@ class AntigravityBackend:
         work_dir: str | Path | None = None,
         model: str | None = None,
         api_key: str | None = None,
-        thinking_level: str = 'high',
+        thinking_level: str = 'low',
         compaction_threshold: int | None = None,
         scratchpad_note: bool = True,
     ) -> None:
