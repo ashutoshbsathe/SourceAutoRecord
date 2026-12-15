@@ -30,15 +30,14 @@ Scoped Phase 3 down to a high-signal, human-grounded benchmark (**10 golden maps
 - **Parallel Batch Runner & Scorecard:**
   - `py/testchamber/batch.py`: `spawn`-isolated pool of persistent `GameInstance` workers (`--workers 8 --k 4` runs 2 maps × 4 trials in parallel), staggered boot, `SIGTERM` teardown, process recycling, atomic `result.json` resume, `.p2sav` pruning.
   - `py/testchamber/scorecard.py`: unbiased `pass@1`/`pass@2`/`pass@4` + per-map `c/n`, tier rollups, efficiency/token/cache/rollback stats, top `ActionError`s, and side-by-side multi-sweep comparison.
-- **Verification:** `ruff check` & `ruff format --check` clean, `pytest -v py/tests` **24/24 passed**. Live 2-map × `k=2` `batch.py --record-demo` smoke ready to run.
-- **TRACKED TECH DEBT — C++ & Python Refactor / Modularization Pass:**
-  - Both sides have accumulated too many responsibilities per file and need a dedicated modularization + slimming pass before further feature growth:
-    - **Python (`py/testchamber/`):** `smoke.py` (2,543 LOC), `bendy.py` (1,421), `vis.py` (1,281), `world.py` (1,199), plus newly added/expanded `eval.py` (381), `batch.py` (382), `scorecard.py` (307) — split CLI/config/process-pool/formatting/demo-IO/reporting into smaller single-purpose modules.
-    - **C++ (`src/Features/Harness/`):** `Portal2HarnessImpl.cpp` (1,282 LOC), `PuzzleAnnotate.cpp` (959), `BspFilePanelSource.cpp` (654), `SaveState.cpp` (583), `NavSkeleton.cpp` (555), `MarkTable.cpp` (535) — break up large RPC/rendering/parsing monoliths along the same lines as the `Macros/` split.
+- **Modularization Pass (Pass A Python `b1bffdcb` + Pass B C++):**
+  - **Python (`py/testchamber/`):** extracted `session.py` (shared instance boot/teardown/demo capture; decouples `eval.py`/`batch.py` from `smoke.py`), `airlock.py`, `scene_fmt.py`, `diff.py`, and `assets/vis.{css,js}` (`bendy.py` `1421 → 1120`, `world.py` `1199 → 1015`, `vis.py` `1281 → 837`, `eval.py` `383 → 318`, `batch.py` `382 → 344`).
+  - **C++ (`src/Features/Harness/`):** split `Portal2HarnessImpl.cpp` (`1282 → 408`) into `ObserveBuilder.cpp` + `HarnessRaycast.{hpp,cpp}` (+ `IsHarnessOffMainThread` in `HarnessThread.hpp`), and split `PuzzleAnnotate.cpp` (`959 → 415`) into `SeenTracker.{hpp,cpp}` + `FieldCollector.cpp`.
+  - *Remaining optional refactor backlog:* `smoke.py` (2,520 LOC — low churn since Phase 2 is closed).
+- **Verification:** `make -j$(nproc) && ./install.sh` (**0 warnings** in `Harness/`), `ruff check` & `ruff format --check` clean (23 files), `pytest -v py/tests` **24/24 passed**, live `batch.py` (`4/4` episodes `infra_errors=0`, `2/2` Dual-Role solves, `0` premature `give_up` on `--thinking low`, `--record-demo` verified), and full live Portal 2 **`smoke.py --gate all` 8/8 PASS (0 skipped)**.
 - **NEXT:**
-  1. Live smoke `batch.py` + `scorecard.py` on 2 local maps (`--record-demo`).
-  2. Lightweight top-1k Workshop metadata/recon sieve (once `STEAM_API_KEY` is in `.env`) to curate & lock `suite_v1.json` (10 maps) + verify any Old Aperture/Overgrown textures against `BspFilePanelSource.cpp`.
-  3. Collect human `.dem` baselines (stock SAR `sar_autorecord 1`) and run baseline + ablation sweeps (`egocentric` vs `global`, `rollbacks=0` vs `5`, `thinking=low` vs `high`).
+  1. Lightweight top-1k Workshop metadata + BSP recon sieve (`STEAM_API_KEY` ready in `.env`) to curate & lock `suite_v1.json` (10 maps) + verify any Old Aperture/Overgrown textures against `BspFilePanelSource.cpp`.
+  2. Collect human `.dem` baselines (stock SAR `sar_autorecord 1`) and run baseline + ablation sweeps (`egocentric` vs `global`, `rollbacks=0` vs `5`, `thinking=low` vs `high`).
 
 ---
 

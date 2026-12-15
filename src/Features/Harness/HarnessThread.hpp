@@ -48,3 +48,5 @@ inline bool RunOnMainThreadSync(grpc::ServerContext* context, F&& fn) {
   }
   return true;
 }
+
+bool IsHarnessOffMainThread();
