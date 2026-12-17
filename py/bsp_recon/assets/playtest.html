@@ -76,8 +76,9 @@
 
   <div class="card">
     <div class="filters">
-      <button id="poolShort" class="active">Shortlist</button>
-      <button id="poolAll">All Clean (505)</button>
+      <button id="poolPlayed">My Played</button>
+      <button id="poolShort">Shortlist</button>
+      <button id="poolAll">All Clean</button>
       <select id="bucketFilter">
         <option value="ALL">All buckets</option>
         <option value="Easy">Easy</option>
@@ -280,11 +281,20 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function setPool(nextPool) {
+  pool = nextPool;
+  $('poolPlayed').classList.toggle('active', pool === 'played');
+  $('poolShort').classList.toggle('active', pool === 'short');
+  $('poolAll').classList.toggle('active', pool === 'all');
+  applyFilters();
+}
+
 function applyFilters() {
   const bf = $('bucketFilter').value;
   const sf = $('statusFilter').value;
   const q = $('searchBox').value.trim().toLowerCase();
   filtered = allMaps.filter((m) => {
+    if (pool === 'played' && !m.played && !m.upvoted) return false;
     if (pool === 'short' && !m.shortlist) return false;
     if (bf !== 'ALL' && m.bucket !== bf) return false;
     const v = (reviews[m.id] || {}).verdict || '';
@@ -298,9 +308,10 @@ function applyFilters() {
   sel.innerHTML = '';
   filtered.forEach((m) => {
     const v = (reviews[m.id] || {}).verdict || '';
+    const hist = `${m.upvoted ? '👍 ' : ''}${m.played ? '★ ' : ''}`;
     const opt = document.createElement('option');
     opt.value = m.id;
-    opt.textContent = `${VERDICT_ICON[v]}[${m.bucket}] ${m.title} — ★${m.score.toFixed(3)} (${m.votes_up.toLocaleString()}) · ${m.elements_text}`;
+    opt.textContent = `${VERDICT_ICON[v]}${hist}[${m.bucket}] ${m.title} — ★${m.score.toFixed(3)} (${m.votes_up.toLocaleString()}) · ${m.elements_text}`;
     sel.appendChild(opt);
   });
   if (!filtered.length) { selectedId = null; return; }
@@ -311,10 +322,9 @@ function applyFilters() {
 
 function jumpToMap(id) {
   if (!filtered.some((m) => m.id === id)) {
-    pool = 'all'; $('poolShort').classList.remove('active'); $('poolAll').classList.add('active');
     $('bucketFilter').value = 'ALL'; $('statusFilter').value = 'ALL'; $('searchBox').value = '';
     selectedId = id;
-    applyFilters();
+    setPool('all');
     return;
   }
   selectedId = id;
@@ -328,6 +338,8 @@ function renderSelected() {
   $('mapTitle').textContent = m.title;
   $('wsLink').href = m.workshop_url;
   $('mapMeta').innerHTML = `
+    ${m.upvoted ? '<span class="pill ok"><strong>👍 Upvoted</strong></span>' : ''}
+    ${m.played ? '<span class="pill ok"><strong>★ Played / Subscribed</strong></span>' : ''}
     <span class="pill">ID <strong>${m.id}</strong></span>
     <span class="pill">Bucket <strong>${m.bucket}</strong></span>
     <span class="pill">★<strong>${m.score.toFixed(3)}</strong> (${m.votes_up.toLocaleString()} votes)</span>
@@ -431,11 +443,14 @@ async function boot() {
   allMaps = data.maps;
   allMaps.forEach((m) => { byId[m.id] = m; });
   reviews = data.reviews || {};
+  const playedN = allMaps.filter((m) => m.played || m.upvoted).length;
+  $('poolPlayed').textContent = `My Played (${playedN})`;
   $('poolShort').textContent = `Shortlist (${allMaps.filter((m) => m.shortlist).length})`;
   $('poolAll').textContent = `All Clean (${allMaps.length})`;
 
-  $('poolShort').onclick = () => { pool = 'short'; $('poolShort').classList.add('active'); $('poolAll').classList.remove('active'); applyFilters(); };
-  $('poolAll').onclick = () => { pool = 'all'; $('poolAll').classList.add('active'); $('poolShort').classList.remove('active'); applyFilters(); };
+  $('poolPlayed').onclick = () => setPool('played');
+  $('poolShort').onclick = () => setPool('short');
+  $('poolAll').onclick = () => setPool('all');
   $('bucketFilter').onchange = applyFilters;
   $('statusFilter').onchange = applyFilters;
   $('searchBox').oninput = applyFilters;
@@ -469,7 +484,7 @@ async function boot() {
   };
 
   renderStats();
-  applyFilters();
+  setPool(playedN > 0 ? 'played' : 'short');
   pollStatus();
   setInterval(pollStatus, 1000);
 }

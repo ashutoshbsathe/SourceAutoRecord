@@ -1,0 +1,754 @@
+{
+  "3074567493": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T06:56:29",
+        "duration_s": 318.4,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "3074567493_20261216_065629_2.dem",
+            "bytes": 2464387
+          }
+        ]
+      },
+      {
+        "started_at": "2026-12-16T16:28:12",
+        "duration_s": 269.8,
+        "exit_code": 134,
+        "demos": [
+          {
+            "name": "3074567493_20261216_162812_2.dem",
+            "bytes": 2330622
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Medium",
+    "solved": false,
+    "rating": 4,
+    "tags": [
+      "clever-aha",
+      "clean-visuals",
+      "execution-heavy"
+    ],
+    "notes": "lots of clever portal switches, pretty minimal. have to try out a risky thing before the solution becomes clearer. it is very easy to give up on this map thinking its impossible ",
+    "updated_at": "2026-12-16T18:28:11"
+  },
+  "885607481": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T18:28:17",
+        "duration_s": 400.4,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "885607481_20261216_182817_2.dem",
+            "bytes": 4080507
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [
+      "clever-aha",
+      "clean-visuals"
+    ],
+    "notes": "fun puzzle",
+    "updated_at": "2026-12-16T20:13:58"
+  },
+  "237739201": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T18:35:27",
+        "duration_s": 220.2,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "237739201_20261216_183527_2.dem",
+            "bytes": 1417012
+          },
+          {
+            "name": "237739201_20261216_183527_3.dem",
+            "bytes": 874449
+          },
+          {
+            "name": "237739201_20261216_183527_4.dem",
+            "bytes": 325512
+          }
+        ]
+      }
+    ],
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "confusing portal funnel mechanics (ab) use",
+    "updated_at": "2026-12-16T18:39:22"
+  },
+  "2074282478": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T18:39:29",
+        "duration_s": 75.5,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "2074282478_20261216_183929_2.dem",
+            "bytes": 909312
+          }
+        ]
+      }
+    ],
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "uses vaccume  tubes",
+    "updated_at": "2026-12-16T18:40:54"
+  },
+  "1163779105": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T18:41:51",
+        "duration_s": 397.5,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "1163779105_20261216_184151_2.dem",
+            "bytes": 4103204
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": null,
+    "tags": [
+      "clever-aha",
+      "timing-heavy",
+      "execution-heavy"
+    ],
+    "notes": "good tricky puzzle, requires clever portal swaps in a certain order ",
+    "updated_at": "2026-12-16T18:49:01"
+  },
+  "71634423": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T18:49:08",
+        "duration_s": 1159.7,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "71634423_20261216_184908_2.dem",
+            "bytes": 10534936
+          }
+        ]
+      }
+    ],
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [
+      "execution-heavy"
+    ],
+    "notes": "",
+    "updated_at": "2026-12-16T19:10:58"
+  },
+  "68462287": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T19:11:38",
+        "duration_s": 88.6,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "68462287_20261216_191138_2.dem",
+            "bytes": 1105688
+          }
+        ]
+      }
+    ]
+  },
+  "1383035230": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T20:14:13",
+        "duration_s": 219.5,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "1383035230_20261216_201413_2.dem",
+            "bytes": 2400256
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Medium",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "simple trick but somewhat hard to execute",
+    "updated_at": "2026-12-16T20:18:06"
+  },
+  "92958960": {
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "bhop practice -- skill movements rather than puzzle",
+    "updated_at": "2026-12-16T20:18:27"
+  },
+  "536104918": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T20:18:30",
+        "duration_s": 578.7,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "536104918_20261216_201830_2.dem",
+            "bytes": 5812224
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "it was kinda hard to figure out the funnel swaps cleanlty",
+    "updated_at": "2026-12-16T20:28:26"
+  },
+  "2897508714": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-16T20:28:30",
+        "duration_s": 44.5,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "2897508714_20261216_202830_2.dem",
+            "bytes": 561152
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Medium",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T19:01:48"
+  },
+  "2057494469": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:01:53",
+        "duration_s": 648.6,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "2057494469_20261217_190152_2.dem",
+            "bytes": 7023015
+          },
+          {
+            "name": "2057494469_20261217_190152_3.dem",
+            "bytes": 263164
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "execution-heavy",
+      "obscure-panel"
+    ],
+    "notes": "very tricky, also custom visuals unsure if our systems will work first class? but its incredibly fun. devilishly small puzzle with tricky angles, all about alignment, you literally have to align laser cube across THREE axes",
+    "updated_at": "2026-12-17T19:17:56"
+  },
+  "68466161": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:18:05",
+        "duration_s": 169.7,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "68466161_20261217_191805_2.dem",
+            "bytes": 1983824
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Easy",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha"
+    ],
+    "notes": "nice, easy, fun puzzle",
+    "updated_at": "2026-12-17T19:21:18"
+  },
+  "2880248920": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:21:30",
+        "duration_s": 339.8,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "2880248920_20261217_192130_2.dem",
+            "bytes": 4202854
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "execution-heavy"
+    ],
+    "notes": "very fun very tricky map (i'd imagine for an agent, anyway), kinda finicky to get the cube through the portal WITH the laser, but i suppose that's really the test anyway isn't it? with the dexterity out of the way, can you play with pure reason. still somewhat clever and tricky maneauvering",
+    "updated_at": "2026-12-17T19:31:09"
+  },
+  "919828200": {
+    "verdict": "reject",
+    "tier": "Medium",
+    "solved": false,
+    "rating": null,
+    "tags": [
+      "execution-heavy"
+    ],
+    "notes": "execution heavy imo",
+    "updated_at": "2026-12-17T19:35:28",
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:31:40",
+        "duration_s": 231.6,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "919828200_20261217_193140_2.dem",
+            "bytes": 1807550
+          }
+        ]
+      }
+    ]
+  },
+  "1142224381": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:35:57",
+        "duration_s": 433.4,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "1142224381_20261217_193557_2.dem",
+            "bytes": 4337664
+          }
+        ]
+      }
+    ],
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "execution-heavy"
+    ],
+    "notes": "this is a VERY cool level but maybe very difficult for agent to figure out on its own / in a short turn horizon anyway",
+    "updated_at": "2026-12-17T19:43:43"
+  },
+  "1345065247": {
+    "verdict": "reject",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 3,
+    "tags": [],
+    "notes": "possibly too hard",
+    "updated_at": "2026-12-17T19:44:36"
+  },
+  "3747216632": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:44:42",
+        "duration_s": 41.0,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "3747216632_20261217_194442_2.dem",
+            "bytes": 583916
+          }
+        ]
+      }
+    ],
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "trivial",
+    "updated_at": "2026-12-17T19:45:30"
+  },
+  "3747221535": {
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "trivial",
+    "updated_at": "2026-12-17T19:45:38"
+  },
+  "3750451721": {
+    "verdict": "reject",
+    "tier": "Easy",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "trivial",
+    "updated_at": "2026-12-17T19:45:48"
+  },
+  "99963239": {
+    "verdict": "maybe",
+    "tier": "No-Elements",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "execution-heavy",
+      "timing-heavy"
+    ],
+    "notes": "possibly too difficult for agents",
+    "updated_at": "2026-12-17T19:46:42"
+  },
+  "129438766": {
+    "verdict": "include",
+    "tier": "Medium",
+    "solved": false,
+    "rating": 4,
+    "tags": [],
+    "notes": "very good no-elements level. must include imo",
+    "updated_at": "2026-12-17T19:47:01"
+  },
+  "129438874": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:47:11",
+        "duration_s": 141.9,
+        "exit_code": 139,
+        "demos": [
+          {
+            "name": "129438874_20261217_194711_2.dem",
+            "bytes": 1641009
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Medium",
+    "solved": false,
+    "rating": 5,
+    "tags": [],
+    "notes": "very fun, the agent needs to know portal funneling. could be something you add to SKILL.md perhaps",
+    "updated_at": "2026-12-17T19:49:56"
+  },
+  "68459208": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:50:18",
+        "duration_s": 115.7,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "68459208_20261217_195018_2.dem",
+            "bytes": 1373523
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Medium",
+    "solved": false,
+    "rating": 4,
+    "tags": [
+      "clever-aha",
+      "clean-visuals",
+      "execution-heavy"
+    ],
+    "notes": "p good",
+    "updated_at": "2026-12-17T19:53:20"
+  },
+  "68457918": {
+    "verdict": "include",
+    "tier": "Medium",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha"
+    ],
+    "notes": "simple ish map but very cool",
+    "updated_at": "2026-12-17T19:56:18"
+  },
+  "103109678": {
+    "play_sessions": [
+      {
+        "started_at": "2026-12-17T19:57:45",
+        "duration_s": 342.2,
+        "exit_code": -15,
+        "demos": [
+          {
+            "name": "103109678_20261217_195745_2.dem",
+            "bytes": 2469888
+          }
+        ]
+      }
+    ],
+    "verdict": "include",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "execution-heavy"
+    ],
+    "notes": "somewhat tricky exuection. need to shoot blind but very cool otherwise",
+    "updated_at": "2026-12-17T20:03:37"
+  },
+  "2004870001": {
+    "verdict": "include",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 4,
+    "tags": [],
+    "notes": "has 2 subchambers -- first introduces the mechanic, the other tests the application",
+    "updated_at": "2026-12-17T20:05:55"
+  },
+  "1860304337": {
+    "verdict": "include",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha"
+    ],
+    "notes": "classic demon arisen. gg",
+    "updated_at": "2026-12-17T20:12:08"
+  },
+  "99649190": {
+    "verdict": "maybe",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 4,
+    "tags": [
+      "execution-heavy"
+    ],
+    "notes": "pretty difficult to execute",
+    "updated_at": "2026-12-17T20:14:29"
+  },
+  "72335472": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:16:17"
+  },
+  "72089123": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:16:51"
+  },
+  "73348095": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:16:55"
+  },
+  "473347653": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:16:57"
+  },
+  "72420067": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:16:58"
+  },
+  "719154746": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:17:00"
+  },
+  "1916587649": {
+    "verdict": "maybe",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 5,
+    "tags": [],
+    "notes": "this is an incredible map with a MATH exercise attached tro it. we should probably keep it around but not for human testing lol",
+    "updated_at": "2026-12-17T20:18:27"
+  },
+  "1467351253": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:18:40"
+  },
+  "98012865": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:18:54"
+  },
+  "94594953": {
+    "verdict": "maybe",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "execution-heavy",
+      "timing-heavy",
+      "clever-aha"
+    ],
+    "notes": "clever puzzle, wonder if too difficult for the harness",
+    "updated_at": "2026-12-17T20:19:22"
+  },
+  "106379655": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:19:24"
+  },
+  "1874353966": {
+    "verdict": "reject",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "execution-heavy",
+      "clever-aha"
+    ],
+    "notes": "likely too difficult for agents and harness both (jumping into portal WITH cube in hand etc.) very nice map otherwise",
+    "updated_at": "2026-12-17T20:22:01"
+  },
+  "1255125461": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:22:04"
+  },
+  "1160446943": {
+    "verdict": "",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": null,
+    "tags": [],
+    "notes": "",
+    "updated_at": "2026-12-17T20:22:57"
+  },
+  "103218343": {
+    "verdict": "reject",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 2,
+    "tags": [],
+    "notes": "This test was pure annoyance everywhere. Was very tedious and completely unforgiving. I messed up Had to redo that part at least 5-10 times to get it correct. Even at the finish, I had to do a lot of finicky movement to Not sure if I'm just dumb or this is how its supposed to be. The unforgivingness reduced the satisfyingness of the great puzzles. Still had a lot of fun. ",
+    "updated_at": "2026-12-17T20:23:35"
+  },
+  "414698676": {
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "execution-heavy"
+    ],
+    "notes": "incredible puzzle, im at the border on including it tbh but idk",
+    "updated_at": "2026-12-17T20:26:51"
+  },
+  "1985844780": {
+    "verdict": "include",
+    "tier": "Hard-Large",
+    "solved": false,
+    "rating": 5,
+    "tags": [],
+    "notes": "lower end of hard-large imo but worth including. first room teaches the trick, second exploits to the fullest",
+    "updated_at": "2026-12-17T20:29:16"
+  },
+  "1349853768": {
+    "verdict": "",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "clever-aha"
+    ],
+    "notes": "azorae's stride -- our resident difficult map",
+    "updated_at": "2026-12-17T20:30:33"
+  },
+  "722242106": {
+    "verdict": "maybe",
+    "tier": "Hard-Tricky",
+    "solved": false,
+    "rating": 5,
+    "tags": [
+      "execution-heavy"
+    ],
+    "notes": "",
+    "updated_at": "2026-12-17T20:31:54"
+  }
+}

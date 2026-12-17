@@ -9,6 +9,7 @@ import collections
 import datetime
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -26,18 +27,57 @@ from game_launcher import DEFAULT_STEAM_RUNTIME_SH
 from game_launcher import STEAM_ROOT
 
 from .sieve import classify_bucket
+from .workshop import read_steam_ugc_history
 
 BUCKETS = ('Easy', 'No-Elements', 'Medium', 'Hard-Tricky', 'Hard-Large')
 DEFAULT_RECON = Path('artifacts/workshop/recon.jsonl')
+DEFAULT_LOCAL_RECON = Path('artifacts/workshop/local_recon.jsonl')
+DEFAULT_CATALOG = Path('artifacts/workshop/catalog.jsonl')
+DEFAULT_UPVOTED = Path('artifacts/workshop/upvoted_ids.txt')
 DEFAULT_REVIEWS = Path('artifacts/workshop/playtest_reviews.json')
 DEFAULT_SUITE = Path('artifacts/workshop/suite_v1.json')
 _ASSETS_DIR = Path(__file__).resolve().parent / 'assets'
 _WORKSHOP_URL = 'https://steamcommunity.com/sharedfiles/filedetails/?id='
+_URL_ID_RE = re.compile(r'[?&]id=(\d+)')
+_BARE_ID_RE = re.compile(r'^\s*(\d+)\s*$')
+
+
+def default_steam_root() -> Path:
+    """Return expanded STEAM_ROOT path."""
+    return Path(os.path.expanduser(STEAM_ROOT))
 
 
 def default_game_dir() -> Path:
     """Return the active Portal 2 game directory (<STEAM_ROOT>/.../portal2)."""
-    return Path(os.path.expanduser(STEAM_ROOT)) / 'steamapps/common/Portal 2/portal2'
+    return default_steam_root() / 'steamapps/common/Portal 2/portal2'
+
+
+def load_upvoted_ids(path: Path | None) -> set[str]:
+    """Extract Workshop IDs from an optional file of IDs or Workshop URLs."""
+    if path is None or not path.is_file():
+        return set()
+    ids: set[str] = set()
+    for line in path.read_text(encoding='utf-8', errors='ignore').splitlines():
+        ids.update(_URL_ID_RE.findall(line))
+        m = _BARE_ID_RE.match(line)
+        if m:
+            ids.add(m.group(1))
+    return ids
+
+
+def _load_catalog_handles(catalog_path: Path | None) -> dict[str, str]:
+    if catalog_path is None or not catalog_path.is_file():
+        return {}
+    out: dict[str, str] = {}
+    for line in catalog_path.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        it = json.loads(line)
+        pid = str(it.get('publishedfileid', ''))
+        hc = str(it.get('hcontent_file', ''))
+        if pid and hc:
+            out[pid] = hc
+    return out
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
@@ -47,15 +87,41 @@ def _write_json_atomic(path: Path, payload: Any) -> None:
     os.replace(tmp, path)
 
 
-def load_candidates(
-    recon_path: Path, *, shortlist_per_bucket: int = 8
+def _iter_recon_records(
+    recon_path: Path, local_recon_path: Path | None
 ) -> list[dict[str, Any]]:
-    """Load clean PeTI candidates from recon.jsonl with calibrated buckets."""
-    by_bucket: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
-    for line in recon_path.read_text(encoding='utf-8').splitlines():
-        if not line.strip():
+    by_id: dict[str, dict[str, Any]] = {}
+    for path in (recon_path, local_recon_path):
+        if path is None or not path.is_file():
             continue
-        rec = json.loads(line)
+        for line in path.read_text(encoding='utf-8').splitlines():
+            if not line.strip():
+                continue
+            rec = json.loads(line)
+            mid = str(rec.get('id', ''))
+            if mid:
+                by_id[mid] = rec
+    return list(by_id.values())
+
+
+def load_candidates(
+    recon_path: Path,
+    *,
+    local_recon_path: Path | None = None,
+    catalog_path: Path | None = None,
+    steam_root: Path | None = None,
+    upvoted_path: Path | None = None,
+    shortlist_per_bucket: int = 8,
+) -> list[dict[str, Any]]:
+    """Load clean PeTI candidates prioritized by upvoted and played Steam history."""
+    subscribed, consumed = (
+        read_steam_ugc_history(steam_root) if steam_root is not None else ({}, set())
+    )
+    upvoted = load_upvoted_ids(upvoted_path)
+    cat_handles = _load_catalog_handles(catalog_path)
+
+    by_bucket: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for rec in _iter_recon_records(recon_path, local_recon_path):
         if not rec.get('clean_peti'):
             continue
         bucket = classify_bucket(rec)
@@ -64,13 +130,20 @@ def load_candidates(
         ws = rec.get('workshop') or {}
         elems = {k: v for k, v in (rec.get('elements') or {}).items() if v > 0}
         mid = str(rec['id'])
+        hc = str(rec.get('hcontent_file') or cat_handles.get(mid, ''))
+        is_sub = mid in subscribed
+        is_played = is_sub or (bool(hc) and hc in consumed)
         by_bucket[bucket].append(
             {
                 'id': mid,
                 'title': ws.get('title') or mid,
                 'bucket': bucket,
                 'shortlist': False,
-                'map_cmd': f'workshop/sieve/{mid}',
+                'played': is_played,
+                'subscribed': is_sub,
+                'upvoted': mid in upvoted,
+                'time_subscribed': subscribed.get(mid, 0),
+                'map_cmd': rec.get('map_cmd') or f'workshop/sieve/{mid}',
                 'workshop_url': f'{_WORKSHOP_URL}{mid}',
                 'score': round(float(ws.get('score', 0.0)), 4),
                 'votes_up': int(ws.get('votes_up', 0)),
@@ -88,10 +161,28 @@ def load_candidates(
     candidates: list[dict[str, Any]] = []
     for bucket in BUCKETS:
         items = by_bucket[bucket]
-        items.sort(key=lambda r: (r['score'], r['votes_up']), reverse=True)
+        items.sort(
+            key=lambda r: (
+                r['upvoted'],
+                r['played'],
+                r['score'],
+                r['votes_up'],
+            ),
+            reverse=True,
+        )
         for idx, item in enumerate(items):
             item['shortlist'] = idx < shortlist_per_bucket
         candidates.extend(items)
+    candidates.sort(
+        key=lambda r: (
+            r['upvoted'],
+            r['played'],
+            -BUCKETS.index(r['bucket']),
+            r['score'],
+            r['votes_up'],
+        ),
+        reverse=True,
+    )
     return candidates
 
 
@@ -445,6 +536,10 @@ def build_parser() -> argparse.ArgumentParser:
     """Build CLI parser for the playtest curation web server."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--recon', type=Path, default=DEFAULT_RECON)
+    ap.add_argument('--local-recon', type=Path, default=DEFAULT_LOCAL_RECON)
+    ap.add_argument('--catalog', type=Path, default=DEFAULT_CATALOG)
+    ap.add_argument('--upvoted', type=Path, default=DEFAULT_UPVOTED)
+    ap.add_argument('--steam-root', type=Path, default=default_steam_root())
     ap.add_argument('--reviews', type=Path, default=DEFAULT_REVIEWS)
     ap.add_argument('--suite', type=Path, default=DEFAULT_SUITE)
     ap.add_argument('--game-dir', type=Path, default=default_game_dir())
@@ -458,14 +553,27 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     """Start the local playtest curation UI server."""
     args = build_parser().parse_args(argv)
-    if not args.recon.is_file():
+    if not args.recon.is_file() and not args.local_recon.is_file():
         print(f'error: recon file not found: {args.recon}', file=sys.stderr)
         return 1
-    candidates = load_candidates(args.recon, shortlist_per_bucket=args.shortlist)
+    candidates = load_candidates(
+        args.recon,
+        local_recon_path=args.local_recon,
+        catalog_path=args.catalog,
+        steam_root=args.steam_root,
+        upvoted_path=args.upvoted,
+        shortlist_per_bucket=args.shortlist,
+    )
+    played_n = sum(1 for c in candidates if c['played'])
+    upvoted_n = sum(1 for c in candidates if c['upvoted'])
     state = PlaytestState(candidates, args.reviews, args.suite, args.game_dir)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(state))
     url = f'http://{args.host}:{args.port}/'
-    print(f'TestChamber Playtester ({len(candidates)} maps) -> {url}', flush=True)
+    print(
+        f'TestChamber Playtester ({len(candidates)} maps, '
+        f'{played_n} played, {upvoted_n} upvoted) -> {url}',
+        flush=True,
+    )
     if not args.no_open:
         threading.Timer(0.25, webbrowser.open, args=(url,)).start()
     try:

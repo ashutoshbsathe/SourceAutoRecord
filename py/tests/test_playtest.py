@@ -118,3 +118,70 @@ def test_candidates_reviews_and_batch_compatible_export(tmp_path: Path) -> None:
     assert entries[0]['id'] == '202'
     assert entries[0]['map'] == 'workshop/sieve/202'
     assert entries[0]['tier'] == 'Medium'
+
+
+def test_steam_history_and_upvoted_priority_ordering(tmp_path: Path) -> None:
+    """Prioritize upvoted > played/subscribed > unplayed and merge local_recon."""
+    recon = _sample_recon(tmp_path)
+    local_recon = tmp_path / 'local_recon.jsonl'
+    local_recon.write_text(
+        json.dumps(
+            {
+                'id': '303',
+                'clean_peti': True,
+                'entity_count': 600,
+                'delta_z': 128.0,
+                'span_xy': 512.0,
+                'white_tile_faces': 30,
+                'other_portalable_faces': 0,
+                'total_puzzle_ents': 6,
+                'distinct_mechanics': 2,
+                'elements': {'cubes': 1, 'floor_buttons': 1, 'fizzlers': 1},
+                'style': 'clean',
+                'hcontent_file': '777777',
+                'map_cmd': 'workshop/777777/1580000000',
+                'workshop': {'title': 'Local Banger', 'score': 0.85, 'votes_up': 200},
+            }
+        )
+        + '\n',
+        encoding='utf-8',
+    )
+    ugc = tmp_path / 'steam/userdata/12345/ugc'
+    ugc.mkdir(parents=True)
+    (ugc / '620_subscriptions.vdf').write_text(
+        '"subscribedfiles"\n{\n  "0"\n  {\n'
+        '    "publishedfileid" "303"\n'
+        '    "time_subscribed" "1700000000"\n  }\n}\n',
+        encoding='utf-8',
+    )
+    (ugc / 'consumed.vdf').write_text(
+        '"consumed"\n{\n  "620"\n  {\n    "0" "999888"\n  }\n}\n',
+        encoding='utf-8',
+    )
+    catalog = tmp_path / 'catalog.jsonl'
+    catalog.write_text(
+        json.dumps({'publishedfileid': '202', 'hcontent_file': '999888'}) + '\n',
+        encoding='utf-8',
+    )
+    upvoted = tmp_path / 'upvoted.txt'
+    upvoted.write_text(
+        'https://steamcommunity.com/sharedfiles/filedetails/?id=101\n',
+        encoding='utf-8',
+    )
+
+    cands = playtest.load_candidates(
+        recon,
+        local_recon_path=local_recon,
+        catalog_path=catalog,
+        steam_root=tmp_path / 'steam',
+        upvoted_path=upvoted,
+        shortlist_per_bucket=1,
+    )
+    # Order: upvoted (101) > subscribed Easy (303) > consumed Medium (202).
+    assert [c['id'] for c in cands] == ['101', '303', '202']
+    by_id = {c['id']: c for c in cands}
+    assert by_id['101']['upvoted'] is True
+    assert by_id['303']['played'] is True
+    assert by_id['303']['map_cmd'] == 'workshop/777777/1580000000'
+    assert by_id['202']['played'] is True
+    assert by_id['202']['subscribed'] is False

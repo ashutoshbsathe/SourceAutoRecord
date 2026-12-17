@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -29,6 +30,7 @@ from dotenv import load_dotenv
 
 _REPO = Path(__file__).resolve().parents[2]
 _QUERY_URL = 'https://api.steampowered.com/IPublishedFileService/QueryFiles/v1/'
+_DETAILS_URL = 'https://api.steampowered.com/IPublishedFileService/GetDetails/v1/'
 _SORT_TYPES = {
     'vote': 0,
     'recent': 1,
@@ -152,6 +154,55 @@ def fetch_catalog(
 
     print(f'Wrote {written} items to {out_path}')
     return written
+
+
+def fetch_details(
+    file_ids: list[str], *, api_key: str | None = None
+) -> list[dict[str, Any]]:
+    """Fetch normalized Steam Workshop metadata for explicit publishedfileids."""
+    key = api_key or _load_api_key()
+    unique_ids = list(dict.fromkeys(str(i).strip() for i in file_ids if str(i).strip()))
+    items: list[dict[str, Any]] = []
+    for start in range(0, len(unique_ids), 100):
+        chunk = unique_ids[start : start + 100]
+        params: list[tuple[str, Any]] = [
+            ('key', key),
+            ('includevotes', 'true'),
+            ('includetags', 'true'),
+            ('includemetadata', 'true'),
+            ('short_description', 'true'),
+        ]
+        params.extend((f'publishedfileids[{i}]', pid) for i, pid in enumerate(chunk))
+        url = f'{_DETAILS_URL}?{urllib.parse.urlencode(params)}'
+        raw_items = _http_get_json(url).get('response', {}).get('publishedfiledetails')
+        for raw in raw_items or []:
+            if raw.get('result', 1) == 1 and raw.get('publishedfileid'):
+                items.append(normalize_item(raw))
+    return items
+
+
+def read_steam_ugc_history(steam_root: Path) -> tuple[dict[str, int], set[str]]:
+    """Read local Portal 2 Workshop subscriptions and played UGC handles from Steam."""
+    subscribed: dict[str, int] = {}
+    consumed: set[str] = set()
+    userdata = steam_root / 'userdata'
+    if not userdata.is_dir():
+        return subscribed, consumed
+
+    sub_re = re.compile(
+        r'"publishedfileid"\s+"(\d+)"(?:\s+"time_subscribed"\s+"(\d+)")?'
+    )
+    for sub_path in userdata.glob('*/ugc/620_subscriptions.vdf'):
+        text = sub_path.read_text(encoding='utf-8', errors='ignore')
+        for pid, ts in sub_re.findall(text):
+            subscribed[pid] = max(subscribed.get(pid, 0), int(ts or 0))
+
+    for cons_path in userdata.glob('*/ugc/consumed.vdf'):
+        text = cons_path.read_text(encoding='utf-8', errors='ignore')
+        m = re.search(r'"620"\s*\{([^}]*)\}', text, re.S)
+        if m:
+            consumed.update(re.findall(r'"\d+"\s+"(\d+)"', m.group(1)))
+    return subscribed, consumed
 
 
 def _extract_bsp_bytes(raw: bytes) -> bytes | None:

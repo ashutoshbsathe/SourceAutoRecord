@@ -428,6 +428,81 @@ def scan_dir(
     return records
 
 
+def scan_local_workshop(
+    steam_root: Path,
+    out_path: Path,
+    *,
+    jobs: int = 0,
+    api_key: str | None = None,
+) -> list[dict[str, Any]]:
+    """Scan locally downloaded Portal 2 subscribed Workshop BSPs into recon JSONL."""
+    try:
+        from .workshop import fetch_details
+        from .workshop import read_steam_ugc_history
+    except ImportError:
+        from workshop import fetch_details
+        from workshop import read_steam_ugc_history
+
+    subscribed, _ = read_steam_ugc_history(steam_root)
+    if not subscribed:
+        print(f'No 620_subscriptions.vdf entries found under {steam_root}')
+        return []
+    ws_dir = steam_root / 'steamapps/common/Portal 2/portal2/maps/workshop'
+    local_by_handle: dict[str, Path] = {}
+    if ws_dir.is_dir():
+        for bsp in sorted(ws_dir.glob('*/*.bsp')):
+            if bsp.parent.name != 'sieve':
+                local_by_handle[bsp.parent.name] = bsp
+
+    details = fetch_details(list(subscribed), api_key=api_key)
+    matched: list[tuple[dict[str, Any], Path]] = []
+    for it in details:
+        hc = it.get('hcontent_file', '')
+        bsp = local_by_handle.get(hc)
+        if bsp is not None:
+            matched.append((it, bsp))
+
+    workers = jobs if jobs > 0 else min(12, os.cpu_count() or 4)
+    records: list[dict[str, Any]] = []
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        fut_to_meta = {pool.submit(analyze_bsp, bsp): (it, bsp) for it, bsp in matched}
+        for idx, fut in enumerate(as_completed(fut_to_meta), 1):
+            it, bsp = fut_to_meta[fut]
+            rec = fut.result()
+            hc = it['hcontent_file']
+            rec['id'] = it['publishedfileid']
+            rec['hcontent_file'] = hc
+            rec['map_cmd'] = f'workshop/{hc}/{bsp.stem}'
+            rec['workshop'] = {
+                'title': it.get('title', ''),
+                'creator': it.get('creator', ''),
+                'votes_up': it.get('votes_up', 0),
+                'score': it.get('score', 0.0),
+                'subscriptions': it.get('subscriptions', 0),
+                'lifetime_playtime': it.get('lifetime_playtime', 0),
+                'time_created': it.get('time_created', 0),
+            }
+            rec['bucket'] = classify_bucket(rec)
+            records.append(rec)
+            if idx % 25 == 0 or idx == len(fut_to_meta):
+                print(
+                    f'  scanned {idx}/{len(fut_to_meta)} local bsps...',
+                    file=sys.stderr,
+                    flush=True,
+                )
+
+    records.sort(key=lambda r: r['id'])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open('w', encoding='utf-8') as fh:
+        for rec in records:
+            fh.write(json.dumps(rec, ensure_ascii=False) + '\n')
+    clean = sum(1 for r in records if r.get('clean_peti'))
+    print(
+        f'Wrote {len(records)} local recon records ({clean} clean PeTI) to {out_path}'
+    )
+    return records
+
+
 def format_report(records: list[dict[str, Any]], *, top_n: int = 12) -> str:
     """Format candidate shortlist tables grouped by curation bucket."""
     by_bucket: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
@@ -499,6 +574,20 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument('--out', type=Path, default=Path('artifacts/workshop/recon.jsonl'))
     s.add_argument('--jobs', type=int, default=0)
 
+    sl = sub.add_parser(
+        'scan-local',
+        help='scan locally subscribed Portal 2 Workshop BSPs to compact JSONL',
+    )
+    sl.add_argument(
+        '--steam-root',
+        type=Path,
+        default=Path(os.path.expanduser(os.environ.get('STEAM_ROOT', '~/.steam/root'))),
+    )
+    sl.add_argument(
+        '--out', type=Path, default=Path('artifacts/workshop/local_recon.jsonl')
+    )
+    sl.add_argument('--jobs', type=int, default=0)
+
     r = sub.add_parser(
         'report', help='print candidate shortlist tables from recon JSONL'
     )
@@ -512,6 +601,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.cmd == 'scan':
         scan_dir(args.bsp_dir, args.out, catalog_path=args.catalog, jobs=args.jobs)
+    elif args.cmd == 'scan-local':
+        scan_local_workshop(args.steam_root, args.out, jobs=args.jobs)
     else:
         recs = [
             json.loads(line)

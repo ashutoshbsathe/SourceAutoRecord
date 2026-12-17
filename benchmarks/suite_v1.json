@@ -1,0 +1,146 @@
+{
+  "generated_at": "2026-12-17T20:31:56",
+  "maps": [
+    {
+      "id": "885607481",
+      "map": "workshop/96105264964646636/1489660997",
+      "title": "Reiteration",
+      "tier": "Easy",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=885607481",
+      "rating": null,
+      "solved": false,
+      "tags": [
+        "clever-aha",
+        "clean-visuals"
+      ],
+      "notes": "fun puzzle"
+    },
+    {
+      "id": "68466161",
+      "map": "workshop/594718282691281377/1336503089",
+      "title": "Some Logic Required",
+      "tier": "Easy",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=68466161",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha"
+      ],
+      "notes": "nice, easy, fun puzzle"
+    },
+    {
+      "id": "68457918",
+      "map": "workshop/559815385583746273/1335239655",
+      "title": "Gate",
+      "tier": "Medium",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=68457918",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha"
+      ],
+      "notes": "simple ish map but very cool"
+    },
+    {
+      "id": "129438766",
+      "map": "workshop/596996616964103777/1361778957",
+      "title": "No Elements 01: Intro",
+      "tier": "Medium",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=129438766",
+      "rating": 4,
+      "solved": false,
+      "tags": [],
+      "notes": "very good no-elements level. must include imo"
+    },
+    {
+      "id": "129438874",
+      "map": "workshop/596996616964120905/1361778970",
+      "title": "No Elements 03: Build",
+      "tier": "Medium",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=129438874",
+      "rating": 5,
+      "solved": false,
+      "tags": [],
+      "notes": "very fun, the agent needs to know portal funneling. could be something you add to SKILL.md perhaps"
+    },
+    {
+      "id": "68459208",
+      "map": "workshop/487825736991559048/1333342242",
+      "title": "Simplified",
+      "tier": "Medium",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=68459208",
+      "rating": 4,
+      "solved": false,
+      "tags": [
+        "clever-aha",
+        "clean-visuals",
+        "execution-heavy"
+      ],
+      "notes": "p good"
+    },
+    {
+      "id": "103109678",
+      "map": "workshop/937006532227382730/1350441433",
+      "title": "Azorae's Pinpoint",
+      "tier": "Hard-Tricky",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=103109678",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha",
+        "execution-heavy"
+      ],
+      "notes": "somewhat tricky exuection. need to shoot blind but very cool otherwise"
+    },
+    {
+      "id": "1860304337",
+      "map": "workshop/778482943133663490/1568059096",
+      "title": "Paradigm",
+      "tier": "Hard-Tricky",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1860304337",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha"
+      ],
+      "notes": "classic demon arisen. gg"
+    },
+    {
+      "id": "2057494469",
+      "map": "workshop/1016067187827024913/reliq11",
+      "title": "Reliquiae #11",
+      "tier": "Hard-Tricky",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2057494469",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha",
+        "execution-heavy",
+        "obscure-panel"
+      ],
+      "notes": "very tricky, also custom visuals unsure if our systems will work first class? but its incredibly fun. devilishly small puzzle with tricky angles, all about alignment, you literally have to align laser cube across THREE axes"
+    },
+    {
+      "id": "1985844780",
+      "map": "workshop/780747697162774465/1580585353",
+      "title": "Reliquiae #1",
+      "tier": "Hard-Large",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1985844780",
+      "rating": 5,
+      "solved": false,
+      "tags": [],
+      "notes": "lower end of hard-large imo but worth including. first room teaches the trick, second exploits to the fullest"
+    },
+    {
+      "id": "2004870001",
+      "map": "workshop/778497833086665944/1582417562",
+      "title": "Reliquiae #4",
+      "tier": "Hard-Large",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2004870001",
+      "rating": 4,
+      "solved": false,
+      "tags": [],
+      "notes": "has 2 subchambers -- first introduces the mechanic, the other tests the application"
+    }
+  ]
+}
