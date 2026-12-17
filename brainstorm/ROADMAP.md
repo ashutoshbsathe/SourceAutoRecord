@@ -18,31 +18,46 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
-## Top of mind (2026-12-15, evening) — PHASE-3 HARNESS POLISH, PARALLEL BATCH RUNNER & SCORECARD SHIPPED
+## Top of mind (2026-12-17) — PHASE-3 SUITE_V1 CURATED (12 MAPS), PORTABLE HOME-PC BRING-UP & PROBE READY
 
-Scoped Phase 3 down to a high-signal, human-grounded benchmark (**10 golden maps:** 2 Easy, 3 Medium, 5 Hard [3 tricky + 2 large & tricky] + human `.dem` baselines via stock upstream SAR `sar_autorecord 1` + lightweight top-1k Workshop sieve), and shipped Milestones 1 & 3:
+Scoped Phase 3 into a clean two-track benchmark: **(Track A)** a curated **12-map human-grounded suite** ([`benchmarks/suite_v1.json`](../benchmarks/suite_v1.json)) paired with blind human `.dem` baselines (stock upstream SAR `sar_autorecord 1` under a fixed per-map time cap, reporting both `solve rate` and `median solve time`), and **(Track B)** open community collections (e.g. *Demon Arisen*, *Azorae*, *Mikeastro*) runnable out-of-the-box with `batch.py` for broader model sweeps. Milestones 1–3 are shipped and modularized:
 
 - **Harness Polish & Safety Guards:**
   - `SKILL.md`: fixed turret-drop pitch guidance (level/slightly up, matching `Context.cpp:193`) + verified-solvable policy.
   - `give_up()` disabled by default (`--allow-give-up` off → raises catchable `ActionError('GIVE_UP_DISABLED')`, removed from nudge prompt, declares solvable in initial prompt).
   - Hard timeouts & caps: `--turn-timeout 300` (`SIGALRM` → `TURN_TIMEOUT`), `--max-actions-per-turn 2048` (`TURN_ACTION_LIMIT`), `--api-timeout 300` (`asyncio.wait_for` + `conversation.cancel()`), gRPC timeouts on `reset(60s)` / `observe(30s)`.
   - Optional `--record-demo` (default **off**): native Source `record`/`stop` moving `.dem` segments into `<ep_dir>/demos/` (zero pause bloat since `SetAdvancing` zeros `host_frametime`).
-- **Parallel Batch Runner & Scorecard:**
-  - `py/testchamber/batch.py`: `spawn`-isolated pool of persistent `GameInstance` workers (`--workers 8 --k 4` runs 2 maps × 4 trials in parallel), staggered boot, `SIGTERM` teardown, process recycling, atomic `result.json` resume, `.p2sav` pruning.
+- **Parallel Batch Runner, Scorecard & Live-Boot Probe:**
+  - `py/testchamber/batch.py`: `spawn`-isolated pool of persistent `GameInstance` workers (`--workers 2..8 --k 4`), staggered boot, `SIGTERM` teardown, process recycling, atomic `result.json` resume (100% pause/resume-safe across sessions/machines), `.p2sav` pruning.
   - `py/testchamber/scorecard.py`: unbiased `pass@1`/`pass@2`/`pass@4` + per-map `c/n`, tier rollups, efficiency/token/cache/rollback stats, top `ActionError`s, and side-by-side multi-sweep comparison.
-- **Modularization Pass (Pass A Python `b1bffdcb` + Pass B C++):**
-  - **Python (`py/testchamber/`):** extracted `session.py` (shared instance boot/teardown/demo capture; decouples `eval.py`/`batch.py` from `smoke.py`), `airlock.py`, `scene_fmt.py`, `diff.py`, and `assets/vis.{css,js}` (`bendy.py` `1421 → 1120`, `world.py` `1199 → 1015`, `vis.py` `1281 → 837`, `eval.py` `383 → 318`, `batch.py` `382 → 344`).
-  - **C++ (`src/Features/Harness/`):** split `Portal2HarnessImpl.cpp` (`1282 → 408`) into `ObserveBuilder.cpp` + `HarnessRaycast.{hpp,cpp}` (+ `IsHarnessOffMainThread` in `HarnessThread.hpp`), and split `PuzzleAnnotate.cpp` (`959 → 415`) into `SeenTracker.{hpp,cpp}` + `FieldCollector.cpp`.
+  - `py/testchamber/probe.py`: fast zero-LLM live-boot verifier (`PYTHONPATH=py uv run python -m testchamber.probe benchmarks/suite_v1.json`) — boots all 12 maps, clears arrival airlocks, checks panels/`@exit_door`, and saves initial annotated frames to `runs/probe_v1/`.
+- **Modularization Pass (Pass A Python `b1bffdcb` + Pass B C++ `55486635`):**
+  - **Python (`py/testchamber/`):** extracted `session.py`, `airlock.py`, `scene_fmt.py`, `diff.py`, and `assets/vis.{css,js}` (`bendy.py` `1421 → 1120`, `world.py` `1199 → 1015`, `vis.py` `1281 → 837`, `eval.py` `383 → 318`, `batch.py` `382 → 344`).
+  - **C++ (`src/Features/Harness/`):** split `Portal2HarnessImpl.cpp` (`1282 → 408`) into `ObserveBuilder.cpp` + `HarnessRaycast.{hpp,cpp}` (+ `IsHarnessOffMainThread` in `HarnessThread.hpp`), and `PuzzleAnnotate.cpp` (`959 → 415`) into `SeenTracker.{hpp,cpp}` + `FieldCollector.cpp`.
   - *Remaining optional refactor backlog:* `smoke.py` (2,520 LOC — low churn since Phase 2 is closed).
-- **Workshop Map-Hunting Sieve & Playtest App (`py/bsp_recon/{workshop.py,sieve.py,playtest.py}`):**
-  - `workshop.py`: cursor-paginates Portal 2 Singleplayer metadata (`IPublishedFileService/QueryFiles/v1`, direct raw `VBSP` `file_url`, Steam gameplay/vote stats) and resumably downloads `.bsp` files (top-1k run yielded **954 valid `.bsp`s**).
-  - `sieve.py`: multicore in-memory `srctools` recon (~1 KB/map, zero `.geo.json` bloat) filtering compressed panel lumps, co-op, non-PeTI exits, non-airlock `linked_portal_door`, and custom VScript gimmicks → **505 `clean_peti` maps** (`Easy: 48`, `No-Elements: 11`, `Medium: 151`, `Hard-Tricky: 134`, `Hard-Large: 161`; cubemap-stripped style detection).
-  - `playtest.py` + `assets/playtest.html`: local stdlib HTTP playtest launcher (`127.0.0.1:8765`) for human curation of `suite_v1.json` (10-map progress bar, shortlist/all-505 filters, interactive Portal 2 launch with harness-cvar reset + default-on SAR `.dem` autorecord, post-close feedback/raw-thoughts store, and `batch.py`-compatible suite export).
-  - **Curation sources for `suite_v1.json` (10 human-grounded maps) & open collections:** curate 10 maps for tight human `.dem` baselines (`2 Easy / 3 Medium / 3 Hard-Tricky / 2 Hard-Large`), while supporting community hard collections & renowned authors (e.g. **"Demon Arisen"**, **"Azorae"**, **"Mikeastro"**, etc.) for broader model sweeps.
-- **Verification:** `make -j$(nproc) && ./install.sh` (**0 warnings** in `Harness/`), `ruff check` & `ruff format --check` clean (28 files), `pytest -v py/tests` **28/28 passed**, live `batch.py` (`4/4` episodes `infra_errors=0`, `2/2` Dual-Role solves, `0` premature `give_up` on `--thinking low`, `--record-demo` verified), live 954-map Workshop sieve + live `playtest.py` verified, and full live Portal 2 **`smoke.py --gate all` 8/8 PASS (0 skipped)**.
-- **NEXT:**
-  1. Playtest candidates via `PYTHONPATH=py uv run python -m bsp_recon.playtest` to curate & lock `suite_v1.json` (10 human-grounded maps) + verify any Old Aperture/Overgrown textures against `BspFilePanelSource.cpp`.
-  2. Collect human `.dem` baselines (playtester autorecord + friends via stock SAR `sar_autorecord 1`) and run baseline + ablation sweeps (`egocentric` vs `global`, `rollbacks=0` vs `5`, `thinking=low` vs `high`).
+- **Workshop Sieve, Playtester & Curated Suite (`py/bsp_recon/`, `benchmarks/`):**
+  - `workshop.py`: cursor-paginates Workshop metadata (`QueryFiles/v1`), fetches explicit IDs (`GetDetails/v1`), parses local Steam `620_subscriptions.vdf`/`consumed.vdf`, downloads raw `VBSP` maps (954 top-1k `.bsp`s), and provides `download-suite benchmarks/suite_v1.json` for zero-Steam-login portable BSP installation.
+  - `sieve.py`: multicore in-memory `srctools` recon over both Workshop dumps (`505 clean_peti`) and local subscribed BSPs (`scan-local`: 277 local → `139 clean_peti`, **606 total clean maps**), with calibrated mechanic-family bucketing and cubemap-stripped style detection.
+  - `playtest.py` + `assets/playtest.html`: local HTTP playtest launcher (`127.0.0.1:8765`) prioritizing played/upvoted history (`My Played` / `Shortlist` / `All Clean`), harness-cvar reset + default-on SAR `.dem` autorecord, feedback store, and `batch.py`-compatible suite export.
+  - **Curated [`benchmarks/suite_v1.json`](../benchmarks/suite_v1.json) (12 maps; 48 playtest reviews + 13 `maybe` backups in [`benchmarks/playtest_reviews.json`](../benchmarks/playtest_reviews.json)):**
+    - **Easy (3):** `3750451721` *Dual-Role Laser (`testchamber_002`, author-original zero-contamination anchor)*, `885607481` *Reiteration*, `68466161` *Some Logic Required*.
+    - **Medium (4):** `68457918` *Gate*, `129438766` *No Elements 01: Intro*, `129438874` *No Elements 03: Build*, `68459208` *Simplified*.
+    - **Hard-Tricky (3):** `103109678` *Azorae's Pinpoint*, `1860304337` *Paradigm* (Demon Arisen), `2057494469` *Reliquiae #11*.
+    - **Hard-Large (2):** `1985844780` *Reliquiae #1*, `2004870001` *Reliquiae #4*.
+    - *Note:* earlier `portal2/playtest_demos/` were partial curation playtests and discarded — human baselines must come from fresh blind runs.
+- **Home Linux PC Bring-Up (zero `/opt/p2-grpc32` rebuild needed):**
+  1. `sar.so` (39 MB) is statically linked against gRPC/protobuf (only needs standard 32-bit `libc`/`libstdc++`). Copy `sar.so` → `$STEAM_ROOT/steamapps/common/Portal 2/portal2/sar.so`, `src/Features/Harness/autoexec.cfg` → `.../portal2/cfg/autoexec.cfg`, and `.env` (`STEAM_ROOT`, `STEAM_API_KEY`, `GEMINI_API_KEY`) → repo root.
+  2. `git checkout yeeh && git pull && uv sync` (ensure `Portal 2` + `gamescope` installed).
+  3. Install all 12 suite `.bsp`s cleanly: `uv run python py/bsp_recon/workshop.py download-suite benchmarks/suite_v1.json`.
+  4. Verify all 12 maps live (~60s, zero LLM cost): `PYTHONPATH=py uv run python -m testchamber.probe benchmarks/suite_v1.json`.
+  5. Run modest-PC-safe resumable sweeps (`--workers 2` or `4`, since API latency is ~95% of wall time and paused Portal 2 uses ~0% CPU):
+     `PYTHONPATH=py uv run python -m testchamber.batch --maps benchmarks/suite_v1.json --k 4 --workers 2 --obs-mode egocentric --run-dir runs/suite_v1_ego_low`
+     and inspect results with `PYTHONPATH=py uv run python -m testchamber.scorecard runs/suite_v1_ego_low`.
+- **Verification:** `make -j$(nproc) && ./install.sh` (**0 warnings** in `Harness/`), `ruff check` & `ruff format --check` clean (29 files), `pytest -v py/tests` **30/30 passed**, live `batch.py` (`4/4` episodes `infra_errors=0`, `2/2` Dual-Role solves, `0` premature `give_up` on `--thinking low`, `--record-demo` verified), live 954-map + 277-local Workshop sieve & `playtest.py` verified, and full live Portal 2 **`smoke.py --gate all` 8/8 PASS (0 skipped)**.
+- **NEXT (on home PC / after probe):**
+  1. Run `testchamber.probe benchmarks/suite_v1.json` and inspect `runs/probe_v1/` — specifically verify **`Reliquiae #11`** custom Hammer materials (`white=8`, `realworldtextures/walls/deepcharcoal=24`) against `BspFilePanelSource.cpp`'s `IsWhiteTile`, and decide whether to keep/swap any map from the 13 `maybe` backups in `benchmarks/playtest_reviews.json`.
+  2. Decide whether to add a 1-liner on **portal funneling** to `.agents/skills/bendy/SKILL.md` (flagged during *No Elements 03: Build*) or leave it for pure physics discovery.
+  3. Collect blind human `.dem` baselines (friends via stock SAR `sar_autorecord 1` under a fixed 30–45 min/map cap) and run full `batch.py` + `scorecard.py` baseline & ablation sweeps (`egocentric` vs `global`, `rollbacks=0` vs `5`, `thinking=low` vs `high`).
 
 ---
 

@@ -185,3 +185,35 @@ def test_steam_history_and_upvoted_priority_ordering(tmp_path: Path) -> None:
     assert by_id['303']['map_cmd'] == 'workshop/777777/1580000000'
     assert by_id['202']['played'] is True
     assert by_id['202']['subscribed'] is False
+
+
+def test_suite_v1_manifest_and_download_suite_cached(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Verify tracked benchmarks/suite_v1.json schema and cached download-suite."""
+    from bsp_recon import workshop
+
+    suite_path = Path(__file__).resolve().parents[2] / 'benchmarks/suite_v1.json'
+    entries = load_map_entries(str(suite_path))
+    assert len(entries) == 12
+    assert any(e['id'] == '3750451721' for e in entries)
+    assert all(e['map'].startswith('workshop/') and e.get('tier') for e in entries)
+
+    maps_dir = tmp_path / 'maps'
+    mini = tmp_path / 'mini.json'
+    mini.write_text(
+        json.dumps({'maps': [{'id': '123', 'map': 'workshop/abc/123', 'title': 'T'}]}),
+        encoding='utf-8',
+    )
+    bsp = maps_dir / 'workshop/abc/123.bsp'
+    bsp.parent.mkdir(parents=True)
+    bsp.write_bytes(b'VBSP\x15\x00\x00\x00' + b'\x00' * 32)
+    monkeypatch.setattr(
+        workshop,
+        'fetch_details',
+        lambda ids, api_key=None: [
+            {'publishedfileid': '123', 'file_url': 'https://example.invalid/123.bsp'}
+        ],
+    )
+    counts = workshop.download_suite(mini, maps_dir=maps_dir, api_key='dummy')
+    assert counts == {'cached': 1}

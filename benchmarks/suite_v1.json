@@ -2,6 +2,21 @@
   "generated_at": "2026-12-17T20:31:56",
   "maps": [
     {
+      "id": "3750451721",
+      "map": "workshop/17093866141393312246/1782237070",
+      "title": "Dual-Role Laser (testchamber_002)",
+      "tier": "Easy",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3750451721",
+      "rating": 5,
+      "solved": true,
+      "tags": [
+        "clever-aha",
+        "clean-visuals",
+        "author-original"
+      ],
+      "notes": "Original zero-contamination laser cube anchor chamber."
+    },
+    {
       "id": "885607481",
       "map": "workshop/96105264964646636/1489660997",
       "title": "Reiteration",

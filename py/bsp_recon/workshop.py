@@ -218,20 +218,15 @@ def _extract_bsp_bytes(raw: bytes) -> bytes | None:
     return None
 
 
-def _download_one(item: dict[str, Any], out_dir: Path, max_bytes: int) -> str:
-    pid = item['publishedfileid']
-    url = item.get('file_url', '')
-    size = int(item.get('file_size') or 0)
+def _download_to_path(url: str, dest: Path) -> str:
     if not url:
         return 'no_url'
-    if max_bytes > 0 and size > max_bytes:
-        return 'too_large'
-    dest = out_dir / f'{pid}.bsp'
     if dest.is_file() and dest.stat().st_size > 16:
         with dest.open('rb') as fh:
             if fh.read(4) == b'VBSP':
                 return 'cached'
 
+    dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix('.bsp.tmp')
     try:
         with urllib.request.urlopen(url, timeout=45) as resp:
@@ -245,6 +240,41 @@ def _download_one(item: dict[str, Any], out_dir: Path, max_bytes: int) -> str:
     except Exception:
         tmp.unlink(missing_ok=True)
         return 'fail'
+
+
+def _download_one(item: dict[str, Any], out_dir: Path, max_bytes: int) -> str:
+    pid = item['publishedfileid']
+    size = int(item.get('file_size') or 0)
+    if max_bytes > 0 and size > max_bytes:
+        return 'too_large'
+    return _download_to_path(item.get('file_url', ''), out_dir / f'{pid}.bsp')
+
+
+def download_suite(
+    suite_path: Path,
+    *,
+    maps_dir: Path | None = None,
+    api_key: str | None = None,
+) -> dict[str, int]:
+    """Download every BSP in a benchmark suite JSON into Portal 2 maps/."""
+    raw = json.loads(suite_path.read_text(encoding='utf-8'))
+    entries = raw['maps'] if isinstance(raw, dict) and 'maps' in raw else raw
+    load_dotenv(_REPO / '.env')
+    steam_root = Path(os.path.expanduser(os.environ.get('STEAM_ROOT', '~/.steam/root')))
+    target_maps = maps_dir or (steam_root / 'steamapps/common/Portal 2/portal2/maps')
+
+    ids = [str(e['id']) for e in entries if e.get('id')]
+    by_id = {it['publishedfileid']: it for it in fetch_details(ids, api_key=api_key)}
+    counts: dict[str, int] = {}
+    for e in entries:
+        mid = str(e['id'])
+        dest = target_maps / f'{e["map"]}.bsp'
+        url = (by_id.get(mid) or {}).get('file_url', '')
+        st = _download_to_path(url, dest)
+        counts[st] = counts.get(st, 0) + 1
+        print(f'  [{st:7s}] {e.get("title", mid)} -> {dest}')
+    print(f'Suite download complete ({suite_path}): {counts}')
+    return counts
 
 
 def download_bsps(
@@ -299,6 +329,13 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument('--max-mb', type=float, default=50.0)
     d.add_argument('--jobs', type=int, default=8)
     d.add_argument('--limit', type=int, default=0)
+
+    ds = sub.add_parser(
+        'download-suite',
+        help='install all .bsp files from a suite JSON into Portal 2 maps/',
+    )
+    ds.add_argument('suite', type=Path)
+    ds.add_argument('--maps-dir', type=Path, default=None)
     return ap
 
 
@@ -307,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.cmd == 'fetch':
         fetch_catalog(args.out, limit=args.limit, sort=args.sort, delay_s=args.delay)
+    elif args.cmd == 'download-suite':
+        download_suite(args.suite, maps_dir=args.maps_dir)
     else:
         download_bsps(
             args.catalog,
