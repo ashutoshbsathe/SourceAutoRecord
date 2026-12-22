@@ -3,16 +3,15 @@
 # Build SAR (sar.so) and install it into the Portal 2 game folder.
 #
 # Reads STEAM_ROOT from .env (if present), else the environment, else falls
-# back to ~/.steam/root. The plugin is copied to:
+# back to ~/.steam/root. Installs:
 #   $STEAM_ROOT/steamapps/common/Portal 2/portal2/sar.so
+#   $STEAM_ROOT/steamapps/common/Portal 2/portal2/addons/sar.vdf
 #
-# By default only sar.so is installed; load it from the in-game developer
-# console with:  plugin_load sar
+# Portal 2 build 10256+ removed `plugin_load` and auto-loads plugins via
+# `portal2/addons/sar.vdf` (using SAR's DeferLoad()).
 #
 # Pass --with-autoexec (-a) to ALSO install the harness autoexec.cfg
 # (src/Features/Harness/autoexec.cfg) into the game's portal2/cfg/ folder.
-# Source auto-runs cfg/autoexec.cfg on launch, and that cfg does plugin_load
-# sar itself, so the plugin loads without the manual console command.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,6 +46,8 @@ fi
 STEAM_ROOT="${STEAM_ROOT:-$HOME/.steam/root}"
 PORTAL2_DIR="$STEAM_ROOT/steamapps/common/Portal 2"
 SAR_SO_LOCATION="$PORTAL2_DIR/portal2/"
+ADDONS_LOCATION="$PORTAL2_DIR/portal2/addons/"
+SAR_VDF_SRC="$SCRIPT_DIR/docs/web/sar.vdf"
 AUTOEXEC_CFG_LOCATION="$PORTAL2_DIR/portal2/cfg/"
 AUTOEXEC_SRC="$SCRIPT_DIR/src/Features/Harness/autoexec.cfg"
 
@@ -63,6 +64,14 @@ RELEASE_BUILD=1 make -j"$(nproc --all)"
 echo "==> Installing sar.so -> $SAR_SO_LOCATION"
 cp sar.so "$SAR_SO_LOCATION"
 
+echo "==> Installing sar.vdf -> $ADDONS_LOCATION"
+mkdir -p "$ADDONS_LOCATION"
+cp "$SAR_VDF_SRC" "$ADDONS_LOCATION/sar.vdf"
+
+if [ -f "$PORTAL2_DIR/sar.so" ]; then
+    echo "warning: stale $PORTAL2_DIR/sar.so exists and may shadow portal2/sar.so; consider removing it." >&2
+fi
+
 if [ "$WITH_AUTOEXEC" -eq 1 ]; then
     if [ ! -f "$AUTOEXEC_SRC" ]; then
         echo "error: autoexec.cfg not found at $AUTOEXEC_SRC" >&2
@@ -75,9 +84,8 @@ fi
 
 echo
 if [ "$WITH_AUTOEXEC" -eq 1 ]; then
-    echo "Installed sar.so + autoexec.cfg. The autoexec runs on launch and does"
-    echo "plugin_load sar itself, so just start the game."
+    echo "Installed sar.so + addons/sar.vdf + autoexec.cfg. Portal 2 will auto-load SAR on launch."
 else
-    echo "Installed sar.so. In the Portal 2 developer console, run:  plugin_load sar"
+    echo "Installed sar.so + addons/sar.vdf. Portal 2 will auto-load SAR on launch."
     echo "(Re-run with --with-autoexec to also install the harness autoexec.cfg.)"
 fi

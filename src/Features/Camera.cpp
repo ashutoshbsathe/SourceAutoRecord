@@ -56,7 +56,6 @@ Variable sar_cam_path_sync_to_demo("sar_cam_path_sync_to_demo", "1", 0, 1,
                        "If enabled, path will be synchronized to demo in cinematic mode.\n");
 
 Variable cl_skip_player_render_in_main_view;
-Variable ss_force_primary_fullscreen;
 
 void ResetCameraRelatedCvars() {
 	cl_skip_player_render_in_main_view.SetValue(cl_skip_player_render_in_main_view.GetString());
@@ -70,7 +69,6 @@ Camera::Camera() {
 
 	//a bunch of console variables later used in a janky hack
 	cl_skip_player_render_in_main_view = Variable("cl_skip_player_render_in_main_view");
-	ss_force_primary_fullscreen = Variable("ss_force_primary_fullscreen");
 }
 
 Camera::~Camera() {
@@ -95,12 +93,23 @@ float Camera::GetCurrentPathTime() {
 //if in drive mode, checks if player wants to control the camera
 //for now it requires LMB input (as in demo drive mode)
 bool Camera::IsDriving() {
+	if (camera->controlType != Drive && camera->controlType != Follow) {
+		return false;
+	}
+	
+	bool userWantsToDrive = sar_cam_drive.GetInt() == 2 || inputSystem->IsKeyDown(ButtonCode_t::MOUSE_LEFT);
+	if (!userWantsToDrive) {
+		return false;
+	}
+
+	if (!engine->IsGameFocused() || vgui->IsUIVisible()) {
+		return false;
+	}
+
 	bool drivingInGame = sar_cam_drive.GetBool() && engine->hoststate->m_activeGame;
 	bool drivingInDemo = engine->demoplayer->IsPlaying();
-	bool wantingToDrive = sar_cam_drive.GetInt() == 2 || inputSystem->IsKeyDown(ButtonCode_t::MOUSE_LEFT);
-	bool isUI = vgui->IsUIVisible();
 
-	return (camera->controlType == Drive || camera->controlType == Follow) && wantingToDrive && (drivingInGame || drivingInDemo) && !isUI;
+	return drivingInGame || drivingInDemo;
 }
 
 //used by camera state interpolation function. all the math is here.
@@ -394,6 +403,12 @@ void Camera::OverrideView(ViewSetup *m_View) {
 	float real_frame_time = std::chrono::duration_cast<std::chrono::duration<float>>(now - last_frame).count();
 	last_frame = now;
 
+	if (tasPlayer->IsRunning() && !tasPlayer->IsUsingTools() && sar_tas_use_raw_interpolation.GetBool()) {
+		auto offset = tasControllers[GET_SLOT()]->GetExtraMouseSamplesAngles();
+		m_View->angles.x += offset.x;
+		m_View->angles.y += offset.y;
+	}
+
 	if (sar_cam_force_eye_pos.GetBool() && sv_cheats.GetBool()) {
 		Vector eyePos;
 		QAngle eyeAng;
@@ -604,17 +619,16 @@ Vector Camera::GetPosition(int slot, bool raw) {
 	return cam_pos;
 }
 
-Vector Camera::GetForwardVector(int slot, bool raw) {
+QAngle Camera::GetAngles(int slot, bool raw) {
 	bool cam_control = sar_cam_control.GetInt() == Drive;
-
 	QAngle ang = (!raw && cam_control) ? camera->currentState.angles : rawState.angles;
-	Vector view_vec = Vector{
-		cosf(DEG2RAD(ang.y)) * cosf(DEG2RAD(ang.x)),
-		sinf(DEG2RAD(ang.y)) * cosf(DEG2RAD(ang.x)),
-		-sinf(DEG2RAD(ang.x)),
-	}.Normalize();
+	return ang;
+}
 
-	return view_vec;
+float Camera::GetFieldOfView(int slot, bool raw) {
+	bool cam_control = sar_cam_control.GetInt() == Drive;
+	float fov = (!raw && cam_control) ? camera->currentState.fov : rawState.fov;
+	return fov;
 }
 
 

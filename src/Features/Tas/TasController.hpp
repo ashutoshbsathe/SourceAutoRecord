@@ -38,6 +38,10 @@ private:
 
 	bool enabled;
 
+	bool inExtraMouseSamples;
+	float extraMouseSamplesAccumulatedTime;
+	QAngle extraMouseSamplesAngles;
+
 public:
 	TasController();
 	~TasController();
@@ -59,12 +63,18 @@ public:
 	bool GetButtonState(TasControllerInput i);
 	void SetButtonState(TasControllerInput i, bool state);
 
+	QAngle GetExtraMouseSamplesAngles();
+
 	void ControllerMove(int nSlot, float flFrametime, CUserCmd *cmd);
+
+private:
+	void ApplyViewAnalog(int nSlot, CUserCmd *cmd, Vector analog);
 };
 
 extern TasController *tasControllers[2];
 
 extern Variable sar_tas_real_controller_debug;
+extern Variable sar_tas_use_raw_interpolation;
 
 extern Variable cl_pitchdown;
 extern Variable cl_pitchup;

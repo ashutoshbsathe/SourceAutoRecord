@@ -21,6 +21,8 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <Hook.hpp>
+#include <InstanceIdentifier.hpp>
 
 REDECL(EngineDemoRecorder::SetSignonState);
 REDECL(EngineDemoRecorder::StartRecording);
@@ -33,6 +35,13 @@ Variable sar_demo_overwrite_bak("sar_demo_overwrite_bak", "0", 0, "Rename demos 
 
 int EngineDemoRecorder::GetTick() {
 	return this->GetRecordingTick(this->s_ClientDemoRecorder->ThisPtr());
+}
+
+// Stop any running demo so the SAR checksum is written to the demo file
+ON_EVENT(SAR_UNLOAD) {
+	if (engine->demorecorder->isRecordingDemo) {
+		engine->demorecorder->Stop();
+	}
 }
 
 std::string EngineDemoRecorder::GetDemoFilename() {
@@ -94,7 +103,33 @@ static void RecordQueuedCommands() {
 	engine->demorecorder->queuedCommands.clear();
 }
 
+static void RecordQueuedVScriptChecksums() {
+	if (!engine->demorecorder->isRecordingDemo) return;
+	if (!engine->demorecorder->customDataReady) return;
+	if (engine->demorecorder->GetTick() < 0) return;
+
+	for (auto &queuedChecksum : engine->demorecorder->queuedVScriptChecksums) {
+		size_t nameLen = queuedChecksum.first.size();
+		size_t bufLen = nameLen + 6;
+		auto *buf = new uint8_t[bufLen];
+		buf[0] = 0x14;
+		*reinterpret_cast<uint32_t *>(buf + 1) = queuedChecksum.second;
+		strcpy(reinterpret_cast<char *>(buf + 5), queuedChecksum.first.c_str());
+		engine->demorecorder->RecordData(buf, bufLen);
+		delete[] buf;
+	}
+	engine->demorecorder->queuedVScriptChecksums.clear();
+}
+
+ON_EVENT(PRE_TICK) {
+	if (!engine->demorecorder->queuedVScriptChecksums.empty()) {
+		RecordQueuedVScriptChecksums();
+	}
+}
+
 ON_EVENT(SESSION_END) {
+	engine->demorecorder->queuedVScriptChecksums.clear();
+
 	if (*engine->demorecorder->m_bRecording && sar_autorecord.GetInt() == -1) {
 		engine->demorecorder->Stop();
 	}
@@ -161,9 +196,13 @@ DETOUR(EngineDemoRecorder::SetSignonState, int state) {
 	if (state == SIGNONSTATE_FULL && needToRecordInitialVals) {
 		needToRecordInitialVals = false;
 		RecordTimestamp();
+		SpeedrunTimer::WriteIdToDemo();  // Write speedrun ID to every demo segment
 		RecordQueuedCommands();
+		RecordQueuedVScriptChecksums();
+		SpeedrunTimer::RecordIncompleteSummary();
 		engine->ExecuteCommand("echo \"SAR " SAR_VERSION " (Built " SAR_BUILT ")\"", true);
 		AddDemoFileChecksums();
+		AddDemoVpkChecksums();
 		/*
 		RecordInitialVal("host_timescale");
 		RecordInitialVal("m_yaw");
@@ -346,6 +385,35 @@ DETOUR_COMMAND(EngineDemoRecorder::record) {
 	}
 }
 
+Memory::Patch *g_StartupDemoFile_headerNamePatch;
+Memory::Patch *g_StartupDemoHeader_headerNamePatch;
+std::string g_uniqueDemoHeaderName;
+
+void patchDemoHeaderTempFileToBeUnique() {
+	int instanceID = InstanceIdentifier::GetID();
+	if (instanceID == 0) {
+		// no need to patch if we're the only instance
+		return;
+	}
+
+	g_uniqueDemoHeaderName = Utils::ssprintf("demoheader_%d.tmp", instanceID+1);
+
+	auto uniqueDemoHeaderName = g_uniqueDemoHeaderName.c_str();
+	auto uniqueDemoHeaderNamePtr = (unsigned char *)&uniqueDemoHeaderName;
+
+	g_StartupDemoFile_headerNamePatch = new Memory::Patch();
+	auto StartupDemoFile = Memory::Scan(engine->demorecorder->Name(), Offsets::StartupDemoFile, Offsets::StartupDemoFile_HeaderName);
+	if (StartupDemoFile) {
+		g_StartupDemoFile_headerNamePatch->Execute(StartupDemoFile, uniqueDemoHeaderNamePtr, 4);
+	}
+
+	g_StartupDemoHeader_headerNamePatch = new Memory::Patch();
+	auto StartupDemoHeader = Memory::Scan(engine->demorecorder->Name(), Offsets::StartupDemoHeader, Offsets::StartupDemoHeader_HeaderName);
+	if (StartupDemoHeader) {
+		g_StartupDemoHeader_headerNamePatch->Execute(StartupDemoHeader, uniqueDemoHeaderNamePtr, 4);
+	}
+}
+
 bool EngineDemoRecorder::Init() {
 	auto disconnect = engine->cl->Original(Offsets::Disconnect);
 	auto demorecorder = Memory::DerefDeref<void *>(disconnect + Offsets::demorecorder);
@@ -363,6 +431,8 @@ bool EngineDemoRecorder::Init() {
 		this->m_bRecording = reinterpret_cast<bool *>((uintptr_t)demorecorder + Offsets::m_bRecording);
 
 		engine->net_time = Memory::Deref<double *>((uintptr_t)this->GetRecordingTick + Offsets::net_time);
+
+		patchDemoHeaderTempFileToBeUnique();
 	}
 
 	Command::Hook("stop", EngineDemoRecorder::stop_callback_hook, EngineDemoRecorder::stop_callback);
@@ -371,6 +441,9 @@ bool EngineDemoRecorder::Init() {
 	return this->hasLoaded = this->s_ClientDemoRecorder;
 }
 void EngineDemoRecorder::Shutdown() {
+	SAFE_DELETE(g_StartupDemoFile_headerNamePatch);
+	SAFE_DELETE(g_StartupDemoHeader_headerNamePatch);
+
 	Interface::Delete(this->s_ClientDemoRecorder);
 	Command::Unhook("stop", EngineDemoRecorder::stop_callback);
 	Command::Unhook("record", EngineDemoRecorder::record_callback);
@@ -432,6 +505,12 @@ ON_EVENT(PRE_TICK) {
 
 ON_EVENT(CM_FLAGS) {
 	if (engine->demorecorder->isRecordingDemo && event.end) {
+		// LPHUB autosubmit only supports singleplayer; capture eligibility before the session changes.
+		std::optional<int> portals;
+		if (!engine->IsCoop() && !sar.game->Is(SourceGame_Portal2_2011)) {
+			auto player = server->GetPlayer(1);
+			if (player) portals = server->GetPortals(player);
+		}
 		char data[2] = {0x06, (char)event.slot};
 		engine->demorecorder->RecordData(data, sizeof data);
 
@@ -477,7 +556,7 @@ ON_EVENT(CM_FLAGS) {
 					}
 				}
 
-				AutoSubmit::FinishRun(event.time, demoFile.c_str(), rename_if_pb, replay_append_if_pb);
+				AutoSubmit::FinishRun(event.time, demoFile.c_str(), rename_if_pb, replay_append_if_pb, portals);
 			}
 		});
 	}

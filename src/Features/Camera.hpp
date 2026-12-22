@@ -22,7 +22,6 @@ extern Variable sar_cam_path_interp;
 extern Variable sar_cam_path_sync_to_demo;
 
 extern Variable cl_skip_player_render_in_main_view;
-extern Variable ss_force_primary_fullscreen;
 
 
 struct CameraState {
@@ -83,7 +82,8 @@ public:
 	void OverrideMovement(CUserCmd *cmd);
 
 	Vector GetPosition(int slot, bool raw = true);
-	Vector GetForwardVector(int slot, bool raw = true);
+	QAngle GetAngles(int slot, bool raw = true);
+	float GetFieldOfView(int slot, bool raw = true);
 
 	template <bool serverside>
 	void TransformThroughPortal(int slot, Vector &eyePos, QAngle &eyeAng) {

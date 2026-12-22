@@ -27,6 +27,8 @@
 #define READ_LE32(arr, i) \
 	(((uint32_t)arr[i + 0] << 0) | ((uint32_t)arr[i + 1] << 8) | ((uint32_t)arr[i + 2] << 16) | ((uint32_t)arr[i + 3] << 24))
 
+static constexpr uint8_t SAR_MSG_VSCRIPT_RUNTIME_CHECKSUM = 0x14;
+
 // clang-format off
 static const uint32_t crcTable[256] = {
 	0x00000000, 0x77073096, 0xEE0E612C, 0x990951BA,
@@ -235,10 +237,198 @@ bool AddDemoChecksum(const char *filename) {
 static std::thread g_sumthreads[NUM_FILE_SUM_THREADS];
 static std::map<std::string, uint32_t> g_filesums[NUM_FILE_SUM_THREADS];
 
+static const uint32_t g_vpkWhitelist[] = {
+	// Portal 2 (10097)
+	3250756559,  // portal2/pak01_dir.vpk
+	3017906285, // portal2_dlc1/pak01_dir.vpk
+	4033723710, // portal2_dlc2/pak01_dir.vpk
+	// Portal 2 (9568)
+	2990582453,	// /portal2_german/pak01_dir.vpk
+	2395721311, // /portal2_french/pak01_dir.vpk
+	4278372139, // /portal2_spanish/pak01_dir.vpk
+	2760172248, // /portal2_russian/pak01_dir.vpk
+	921300496,	// /portal2_dlc1_german/pak01_dir.vpk
+	3206151772, // /portal2_dlc1_french/pak01_dir.vpk
+	1845659002, // /portal2_dlc1_spanish/pak01_dir.vpk
+	859382253,	// /portal2_dlc1_russian/pak01_dir.vpk
+	2331752929, // /portal 2/update/pak01_dir.vpk
+	// Portal 2 (4554)
+	865491316,	// /portal2/pak01_dir.vpk
+	// Mel (Current)
+	89568034, 	// /portal stories mel/portal2/pak01_dir.vpk
+	1561002964, // /portal stories mel/portal_stories/pak01_dir.vpk
+	// Mel (day1version)
+	2936548813, // /Portal Stories Mel/portal2/pak01_dir.vpk
+	3212253386, // /Portal Stories Mel/portal_stories/pak01_dir.vpk
+	// Reloaded Current
+	1409821692,	// /portal reloaded/portal2/pak01_dir.vpk
+	1998161362,	// /portal reloaded/portal2_dlc1/pak01_dir.vpk
+	177648256,	// /portal reloaded/portal2_dlc2/pak01_dir.vpk
+	2391749182, // /portal reloaded/portalreloaded/pak01_dir.vpk
+	3928273112, // /portal reloaded/update/pak01_dir.vpk	
+	// Reloaded 1.0.0
+	128738477, 	// /portal reloaded/portalreloaded/pak01_dir.vpk
+	// Reloaded 1.1.0 Precoop
+	1759389097, // /portal reloaded/portalreloaded/pak01_dir.vpk
+	// Aperture Tag
+	2223744882, // /Aperture Tag/aperturetag/pak01_dir.vpk
+	// Thinking With Time Machine
+	3563670858,	// /Thinking with Time Machine/portal2/pak01_dir.vpk
+	2936956689,	// /Thinking with Time Machine/TWTM/pak01_dir.vpk
+	2463630959,	// /Thinking with Time Machine/TWTM/pak02_dir.vpk
+	// Infra Current
+	237409403,  // /infra/pak01_dir.vpk
+	2160779363, // /infra/pak02_dir.vpk
+	3785856412, // /infra_czech/pak01_dir.vpk
+	338580486,  // /infra_german/pak01_dir.vpk
+	353209958,  // /infra_japanese/pak01_dir.vpk
+	2573505813, // /infra_korean/pak01_dir.vpk
+	272729950,  // /infra_russian/pak01_dir.vpk
+	3858909985, // /infra_spanish/pak01_dir.vpk
+	// Infra 2.0.7
+	2492326855, // /infra/pak01_dir.vpk
+	2092064301, // /infra/pak02_dir.vpk
+	// Infra 2.2.0
+	2679513866, // /infra/pak01_dir.vpk
+	2280946892, // /infra/pak02_dir.vpk
+	// Infra 2.3.3
+	2608842457, // /infra/pak01_dir.vpk
+	4287173375, // /infra/pak02_dir.vpk
+	// Infra 3.0.9
+	11407449,  	// /infra/pak01_dir.vpk
+	2701752449,	// /infra/pak02_dir.vpk
+	// Infra 3.1.0
+	71818742,  	// /infra/pak01_dir.vpk
+	99389966,  	// /infra/pak02_dir.vpk
+	// Infra 3.2.0
+	360022013,  // /infra/pak01_dir.vpk
+	419137519,  // /infra/pak02_dir.vpk
+	// Infra 3.3.1
+	2017730589, // /infra/pak01_dir.vpk
+	1372826882, // /infra/pak02_dir.vpk
+	4157558183, // /infra_russian/pak01_dir.vpk
+	3295097349, // /infra_spanish/pak01_dir.vpk
+	// Infra 3.3.2
+	4061596441, // /infra/pak01_dir.vpk
+	1926672917, // /infra/pak02_dir.vpk
+	1861439287, // /infra_russian/pak01_dir.vpk
+};
+static const size_t g_vpkWhitelistSize = sizeof(g_vpkWhitelist) / sizeof(g_vpkWhitelist[0]);
+
+struct VpkFileEntry {
+    std::string internalPath;
+    uint32_t crc;
+};
+
+struct VpkInternalData {
+    std::string vpkPath;
+    uint32_t wholeFileCrc;
+    std::vector<VpkFileEntry> entries;
+};
+
+static std::vector<VpkInternalData> g_vpkInternals;
+static std::thread g_vpkThread;
+
+static bool parseVpkDirectoryTree(const std::string &vpkPath, VpkInternalData *out) {
+	FILE *fp = fopen(vpkPath.c_str(), "rb");
+	if (!fp) return false;
+
+	uint32_t signature;
+	uint32_t version;
+	uint32_t treeSize;
+
+	if (fread(&signature, 4, 1, fp) != 1 ||
+		fread(&version, 4, 1, fp) != 1 ||
+		fread(&treeSize, 4, 1, fp) != 1) {
+		fclose(fp);
+		return false;
+	}
+
+	if (signature != 0x55AA1234) {
+		fclose(fp);
+		return false;
+	}
+
+	if (version == 2) {
+		// Skip v2 extra header fields
+		uint32_t dummy[4];
+		if (fread(dummy, 4, 4, fp) != 4) {
+			fclose(fp);
+			return false;
+		}
+	} else if (version != 1) {
+		fclose(fp);
+		return false;
+	}
+
+	out->vpkPath = vpkPath;
+	out->entries.clear();
+
+	auto readString = [&](std::string &s) -> bool {
+		s.clear();
+		int c;
+		while ((c = fgetc(fp)) != EOF) {
+			if (c == '\0') return true;
+			s += (char)c;
+		}
+		return false;
+	};
+
+	std::string ext, dirpath, filename;
+
+	while (true) {
+		if (!readString(ext) || ext.empty()) break;
+
+		while (true) {
+			if (!readString(dirpath) || dirpath.empty()) break;
+
+			while (true) {
+				if (!readString(filename) || filename.empty()) break;
+
+				uint32_t fileCrc;
+				uint16_t preloadBytes;
+				uint16_t archiveIndex;
+				uint32_t entryOffset;
+				uint32_t entryLength;
+				uint16_t terminator;
+
+				if (fread(&fileCrc, 4, 1, fp) != 1 ||
+					fread(&preloadBytes, 2, 1, fp) != 1 ||
+					fread(&archiveIndex, 2, 1, fp) != 1 ||
+					fread(&entryOffset, 4, 1, fp) != 1 ||
+					fread(&entryLength, 4, 1, fp) != 1 ||
+					fread(&terminator, 2, 1, fp) != 1) {
+					fclose(fp);
+					return false;
+				}
+
+				if (preloadBytes > 0) {
+					if (fseek(fp, preloadBytes, SEEK_CUR) != 0) {
+						fclose(fp);
+						return false;
+					}
+				}
+
+				std::string internalPath;
+				if (dirpath != " ") {
+					internalPath = dirpath + "/";
+				}
+				internalPath += filename + "." + ext;
+
+				out->entries.push_back({internalPath, fileCrc});
+			}
+		}
+	}
+
+	fclose(fp);
+	return true;
+}
+
 ON_EVENT(SAR_UNLOAD) {
 	for (size_t i = 0; i < NUM_FILE_SUM_THREADS; ++i) {
 		if (g_sumthreads[i].joinable()) g_sumthreads[i].detach();
 	}
+	if (g_vpkThread.joinable()) g_vpkThread.detach();
 }
 
 static void calcFileSums(std::map<std::string, uint32_t> *out, std::vector<std::string> paths) {
@@ -255,7 +445,34 @@ static void calcFileSums(std::map<std::string, uint32_t> *out, std::vector<std::
 	}
 }
 
+static void calcVpkInternals(std::vector<std::string> vpkPaths) {
+	for (auto &vpkPath : vpkPaths) {
+		uint32_t wholeFileCrc = 0;
+		FILE *fp = fopen(vpkPath.c_str(), "rb");
+		if (fp) {
+			fileChecksum(fp, 0, &wholeFileCrc);
+			fclose(fp);
+		}
+
+		bool whitelisted = false;
+		for (size_t i = 0; i < g_vpkWhitelistSize; ++i) {
+			if (g_vpkWhitelist[i] == wholeFileCrc) {
+				whitelisted = true;
+				break;
+			}
+		}
+		if (whitelisted) continue;
+
+		VpkInternalData vpkData;
+		vpkData.wholeFileCrc = wholeFileCrc;
+		if (parseVpkDirectoryTree(vpkPath, &vpkData)) {
+			g_vpkInternals.push_back(std::move(vpkData));
+		}
+	}
+}
+
 static void initFileSums() {
+	std::vector<std::string> vpkDirPaths;
 	std::vector<std::string> paths;
 	try {
 		auto searchpaths = fileSystem->GetSearchPaths();
@@ -279,11 +496,17 @@ static void initFileSums() {
 						path.find("portal2_dlc1") == std::string::npos &&
 						path.find("portal2_dlc2") == std::string::npos;
 
+					bool isVpkDir = Utils::EndsWith(path, "_dir.vpk");
+
 					if (Utils::EndsWith(path, ".nut")
-						|| (Utils::EndsWith(path, ".vpk") && dlc)
+						|| (Utils::EndsWith(path, ".vpk") && dlc && !isVpkDir)
 						|| path.find("scripts/talker") != std::string::npos)
 					{
 						paths.push_back(path);
+					}
+					
+					if (isVpkDir) {
+						vpkDirPaths.push_back(path);
 					}
 				}
 			}
@@ -297,6 +520,7 @@ static void initFileSums() {
 		g_sumthreads[i] = std::thread(calcFileSums, &g_filesums[i], std::vector<std::string>(paths.begin() + idx, paths.begin() + end));
 		idx = end;
 	}
+	g_vpkThread = std::thread(calcVpkInternals, std::move(vpkDirPaths));
 }
 
 static void addFileChecksum(const char *path, uint32_t sum) {
@@ -309,6 +533,76 @@ static void addFileChecksum(const char *path, uint32_t sum) {
 	engine->demorecorder->RecordData(buf, bufLen);
 
 	delete[] buf;
+}
+
+static void addVpkInternalChecksum(const VpkInternalData &vpk) {
+	std::vector<uint8_t> data;
+	data.push_back(0x11);
+
+	auto appendU32 = [&](uint32_t val) {
+		data.push_back((val >>  0) & 0xFF);
+		data.push_back((val >>  8) & 0xFF);
+		data.push_back((val >> 16) & 0xFF);
+		data.push_back((val >> 24) & 0xFF);
+	};
+
+	auto appendStr = [&](const std::string &s) {
+		data.insert(data.end(), s.begin(), s.end());
+		data.push_back(0);
+	};
+
+	appendU32(vpk.wholeFileCrc);
+	appendStr(vpk.vpkPath);
+	appendU32((uint32_t)vpk.entries.size());
+
+	for (auto &entry : vpk.entries) {
+		appendU32(entry.crc);
+		appendStr(entry.internalPath);
+	}
+
+	engine->demorecorder->RecordData(data.data(), data.size());
+}
+
+static size_t BoundedCStringLen(const char *str, size_t maxLen) {
+	if (!str) return 0;
+	size_t len = 0;
+	while (len < maxLen && str[len]) ++len;
+	return len;
+}
+
+void RecordRuntimeVscriptChecksum(const char *scriptName, const char *scriptData) {
+	if (!scriptName || !*scriptName || !scriptData || !*scriptData) return;
+
+	// Avoid an unbounded C-string search in case file data is not null-terminated.
+	constexpr size_t MAX_SCRIPT_SIZE = 8 * 1024 * 1024;
+	size_t scriptLen = BoundedCStringLen(scriptData, MAX_SCRIPT_SIZE);
+	if (scriptLen == 0) return;
+
+	uint32_t sum = 0;
+	if (scriptLen < MAX_SCRIPT_SIZE) {
+		sum = crc32(scriptData, scriptLen);
+	}
+
+	if (engine->demorecorder->isRecordingDemo && engine->demorecorder->GetTick() >= 0) {
+		size_t nameLen = strlen(scriptName);
+		size_t bufLen = nameLen + 6;
+		auto *buf = new uint8_t[bufLen];
+		buf[0] = SAR_MSG_VSCRIPT_RUNTIME_CHECKSUM;
+		*reinterpret_cast<uint32_t *>(buf + 1) = sum;
+		strcpy(reinterpret_cast<char *>(buf + 5), scriptName);
+		engine->demorecorder->RecordData(buf, bufLen);
+		delete[] buf;
+	} else {
+		engine->demorecorder->queuedVScriptChecksums.emplace_back(scriptName, sum);
+	}
+}
+
+void AddDemoVpkChecksums() {
+	if (g_vpkThread.joinable()) g_vpkThread.join();
+
+	for (auto &vpk : g_vpkInternals) {
+		addVpkInternalChecksum(vpk);
+	}
 }
 
 void AddDemoFileChecksums() {

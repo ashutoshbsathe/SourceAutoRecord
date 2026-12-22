@@ -27,6 +27,7 @@
 #include "Modules/Server.hpp"
 #include "Scheduler.hpp"
 #include "Utils.hpp"
+#include "Utils/ed25519/ed25519.h"
 
 #define SPEEDRUN_PACKET_TYPE "srtimer"
 #define SYNC_INTERVAL 1.0f  // Sync every second, just in case
@@ -39,6 +40,8 @@ enum PacketType {
 	STOP,
 	SPLIT,
 	RESET,
+	ID_REQUEST,   // Orange requests speedrun ID
+	ID_RESPONSE,  // Blue responds with speedrun ID
 };
 
 // TimerAction {{{
@@ -118,6 +121,9 @@ static struct
 
 	std::vector<std::string> visitedMaps;
 	std::string lastMap;
+
+	uint8_t speedrunId[16];  // 128-bit unique identifier
+	bool hasSpeedrunId;      // Whether ID has been set
 } g_speedrun;
 
 static std::map<std::string, int> g_activeRun;
@@ -126,6 +132,8 @@ static std::vector<std::map<std::string, int>> g_runs;
 bool g_timePauses = false;
 
 static void handleCoopPacket(const void *data, size_t size);
+static void sendIdRequest();
+static void sendIdResponse();
 
 ON_INIT {
 	g_timerInterface = new TimerInterface();
@@ -160,8 +168,6 @@ static bool g_coopActuallyReady = false;
 static int g_coopLastReadyTick = 0;
 
 static void handleCoopPacket(const void *data, size_t size) {
-	if (!engine->IsOrange()) return;
-
 	char *data_ = (char *)data;
 
 	if (size < 5) return;
@@ -169,16 +175,32 @@ static void handleCoopPacket(const void *data, size_t size) {
 	PacketType t = (PacketType)data_[0];
 	int tick = *(int *)(data_ + 1);
 
+	// Blue handles ID_REQUEST, Orange handles everything else
+	if (t == PacketType::ID_REQUEST) {
+		if (!engine->IsOrange() && g_speedrun.hasSpeedrunId) {
+			sendIdResponse();
+		}
+		return;
+	}
+
+	// All other packets are Orange-only
+	if (!engine->IsOrange()) return;
+
 	g_coopLastSyncTick = tick;
 	g_coopLastSyncEngineTick = engine->GetTick();
 
 	g_timerInterface->total = SpeedrunTimer::GetTotalTicks();
 
 	switch (t) {
+	case PacketType::ID_REQUEST:
 	case PacketType::SYNC:
 		break;
 	case PacketType::START:
 		SpeedrunTimer::Start();
+		// Orange requests the speedrun ID
+		if (g_partnerHasSAR) {
+			sendIdRequest();
+		}
 		break;
 	case PacketType::PAUSE:
 		SpeedrunTimer::Pause();
@@ -195,6 +217,13 @@ static void handleCoopPacket(const void *data, size_t size) {
 		break;
 	case PacketType::RESET:
 		SpeedrunTimer::Reset();
+		break;
+	case PacketType::ID_RESPONSE:
+		// Orange receives speedrun ID
+		if (size >= 21) {
+			memcpy(g_speedrun.speedrunId, data_ + 5, 16);
+			g_speedrun.hasSpeedrunId = true;
+		}
 		break;
 	}
 }
@@ -307,6 +336,32 @@ static void sendCoopPacket(PacketType t, std::string *splitName = NULL, int newS
 	NetMessage::SendMsg(SPEEDRUN_PACKET_TYPE, buf, size);
 
 	free(buf);
+}
+
+void SpeedrunTimer::WriteIdToDemo() {
+	if (!engine->demorecorder->isRecordingDemo) return;
+	if (!g_speedrun.hasSpeedrunId) return;
+
+	uint8_t data[17];
+	data[0] = 0x13;  // Demo data type for speedrun identifier
+	memcpy(data + 1, g_speedrun.speedrunId, 16);
+
+	engine->demorecorder->RecordData(data, sizeof(data));
+}
+
+static void sendIdRequest() {
+	char buf[5];
+	buf[0] = (char)PacketType::ID_REQUEST;
+	*(int *)(buf + 1) = getCurrentTick();
+	NetMessage::SendMsg(SPEEDRUN_PACKET_TYPE, buf, 5);
+}
+
+static void sendIdResponse() {
+	char buf[21];
+	buf[0] = (char)PacketType::ID_RESPONSE;
+	*(int *)(buf + 1) = getCurrentTick();
+	memcpy(buf + 5, g_speedrun.speedrunId, 16);
+	NetMessage::SendMsg(SPEEDRUN_PACKET_TYPE, buf, 21);
 }
 
 int SpeedrunTimer::GetOffsetTicks() {
@@ -435,7 +490,7 @@ void SpeedrunTimer::Update() {
 		SpeedrunTimer::Split(newSplit, g_speedrun.lastMap);
 		if (newSplit && networkManager.isConnected) {
 			int total = SpeedrunTimer::GetTotalTicks();
-			int prevTotal = networkManager.splitTicksTotal == sf::Uint32(-1) ? 0 : networkManager.splitTicksTotal;
+			int prevTotal = networkManager.splitTicksTotal == uint32_t(-1) ? 0 : networkManager.splitTicksTotal;
 			networkManager.splitTicksTotal = total;
 			networkManager.splitTicks = total - prevTotal;
 		}
@@ -510,6 +565,26 @@ void SpeedrunTimer::Start() {
 	g_speedrun.recovery = -1;
 	g_speedrun.lastMap = map;
 	g_speedrun.visitedMaps.push_back(map);
+
+	// Generate unique speedrun ID. ed25519 seeds are 32 bytes; create_seed
+	// must not write directly into our 16-byte buffer. Generate into a
+	// temporary 32-byte seed and copy the first 16 bytes.
+	{
+		uint8_t seed[32];
+		if (ed25519_create_seed(seed) == 0) {
+			memcpy(g_speedrun.speedrunId, seed, 16);
+		} else {
+			// Fallback: use timestamp + random if crypto fails
+			auto now = std::chrono::system_clock::now().time_since_epoch();
+			uint64_t timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+			memcpy(g_speedrun.speedrunId, &timestamp, sizeof(timestamp));
+			for (int i = 8; i < 16; i++) {
+				g_speedrun.speedrunId[i] = (uint8_t)(Math::RandomNumber(0, 255));
+			}
+		}
+		g_speedrun.hasSpeedrunId = true;
+	}
+	SpeedrunTimer::WriteIdToDemo();  // Write to current demo if recording
 
 	sendCoopPacket(PacketType::START);
 	if (!sar_mtrigger_legacy.GetBool()) {
@@ -589,6 +664,40 @@ static void recordDemoResult() {
 		appendStr(rule->Describe(), data);
 	}
 
+	engine->demorecorder->RecordData(data.data(), data.size());
+}
+
+static std::vector<uint8_t> buildIncompleteSummary() {
+	std::vector<uint8_t> data({0x12});
+
+	appendI32(g_speedrun.splits.size(), data);
+
+	for (SplitInfo split : g_speedrun.splits) {
+		appendStr(split.name, data);
+		appendI32(split.segments.size(), data);
+		for (Segment seg : split.segments) {
+			appendStr(seg.name, data);
+			appendI32(seg.ticks, data);
+		}
+	}
+
+	// category rules
+	appendI32(1, data);
+	auto rules = SpeedrunTimer::GetCategoryRules();
+	appendI32(rules.size(), data);
+	for (auto ruleName : rules) {
+		auto rule = SpeedrunTimer::GetRule(ruleName);
+		appendStr(ruleName, data);
+		appendStr(rule->Describe(), data);
+	}
+
+	return data;
+}
+
+void SpeedrunTimer::RecordIncompleteSummary() {
+	if (!SpeedrunTimer::IsRunning()) return;
+
+	std::vector<uint8_t> data = buildIncompleteSummary();
 	engine->demorecorder->RecordData(data.data(), data.size());
 }
 
@@ -758,6 +867,10 @@ void SpeedrunTimer::Reset(bool requested) {
 	g_speedrun.currentSplit.clear();
 	g_speedrun.splits.clear();
 	g_speedrun.visitedMaps.clear();
+
+	// Clear speedrun ID
+	g_speedrun.hasSpeedrunId = false;
+	memset(g_speedrun.speedrunId, 0, 16);
 
 	if (networkManager.isConnected) {
 		networkManager.splitTicks = -1;

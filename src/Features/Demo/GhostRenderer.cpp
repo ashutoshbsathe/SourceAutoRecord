@@ -146,9 +146,9 @@ DECL_COMMAND_COMPLETION(ghost_taunt) {
 	FINISH_COMMAND_COMPLETION();
 }
 
-CON_COMMAND_F_COMPLETION(ghost_taunt, "Plays a taunt animation\n", FCVAR_NONE, AUTOCOMPLETION_FUNCTION(ghost_taunt)) {
+CON_COMMAND_F_COMPLETION(ghost_taunt, "ghost_taunt <animation_name> - Plays a taunt animation\n", FCVAR_NONE, AUTOCOMPLETION_FUNCTION(ghost_taunt)) {
 	if (args.ArgC() < 2) {
-		console->Print("ghost_taunt <animation_name>\n");
+		console->Print(ghost_taunt.ThisPtr()->m_pszHelpString);
 		return;
 	}
 
@@ -166,11 +166,17 @@ CON_COMMAND_F_COMPLETION(ghost_taunt, "Plays a taunt animation\n", FCVAR_NONE, A
 		return;
 	}
 
-	networkManager.ghostPoolLock.lock();
-	for (auto &ghost : networkManager.ghostPool) {
-		ghost->renderer.StartAnimation(*it);
-	}
-	networkManager.ghostPoolLock.unlock();
+	networkManager.NotifyTaunt(it->name);
+}
 
-	
+CON_COMMAND(ghost_locator, "ghost_locator - Sends a coop-like ping to other ghosts\n") {
+	if (!networkManager.isConnected) {
+		return console->Print("Must be connected to a ghost server.\n");
+	}
+
+	CGameTrace tr;
+	if (engine->TraceFromCamera<false>(8192.0f, MASK_VISIBLE, tr)) {
+		client->ShowLocator(tr.endpos, tr.plane.normal, GhostEntity::set_color);
+		networkManager.NotifyLocator(tr.endpos, tr.plane.normal);
+	}
 }

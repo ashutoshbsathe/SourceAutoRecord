@@ -38,7 +38,7 @@ struct SarVersion {
 	bool canary;
 };
 
-#define DL_SAR_HOST "https://dl.sar.portal2.sr"
+#define DL_SAR_HOST "https://sardl.portal2.sr"
 
 static std::optional<SarVersion> getVersionComponents(const char *str) {
 	SarVersion v = {0, 0, false};
@@ -50,7 +50,7 @@ static std::optional<SarVersion> getVersionComponents(const char *str) {
 		v.components[i++] = strtol(str, &end, 10);
 		str = end;
 
-		if (*str == '.') {
+		if (*str == '.' || *str == '-') {
 			++str;
 		} else {
 			break;
@@ -82,18 +82,8 @@ static bool isNewerVersion(std::string& verStr, bool print) {
 	auto version = getVersionComponents(verStr.c_str());
 	auto current = getVersionComponents(SAR_VERSION);
 
-	if ((version && version->canary) && (current && current->canary)) {
-		// For update from canary to canary, we just check if it's a different version
-		return strcmp(SAR_VERSION, verStr.c_str()) != 0;
-	}
-
-	if (!current || current->canary) {
-		// Otherwise, canary versions shouldn't downgrade to releases
-		if (print) THREAD_PRINT("Cannot compare version numbers on non-release version\n");
-		return false;
-	}
-
-	if (!version) {
+	if (!version || !current) {
+		if (print) THREAD_PRINT("Error comparing version numbers (\"%s\" vs. \"%s\")\n", SAR_VERSION, verStr.c_str());
 		return false;
 	}
 
@@ -175,7 +165,7 @@ static std::string request(CURL *curl, const char *url) {
 	return res == CURLE_OK && code == 200 ? response : "";
 }
 
-static bool getLatestVersion(CURL *curl, std::string *name, std::string *dlUrl, std::string *pdbUrl, Channel channel) {
+static bool getLatestVersion(CURL *curl, bool print, std::string *name, std::string *dlUrl, std::string *pdbUrl, Channel channel) {
 	// FIXME: This will fail if the API rate limit is saturated (bruteforcing? many instances?)
 	//        maybe cache the response for a couple minutes - AMJ 2024-04-25
 	json11::Json res;
@@ -183,6 +173,7 @@ static bool getLatestVersion(CURL *curl, std::string *name, std::string *dlUrl, 
 		std::string err;
 		res = json11::Json::parse(request(curl, "https://api.github.com/repos/p2sr/SourceAutoRecord/releases"), err);
 		if (err != "") {
+			if (print) THREAD_PRINT("Error retrieving pre-release version: %s\n", err.c_str());
 			return false;
 		}
 		try {
@@ -194,6 +185,7 @@ static bool getLatestVersion(CURL *curl, std::string *name, std::string *dlUrl, 
 		std::string err;
 		res = json11::Json::parse(request(curl, DL_SAR_HOST "/api/v1/latest/canary"), err);
 		if (err != "") {
+			if (print) THREAD_PRINT("Error retrieving canary version: %s\n", err.c_str());
 			return false;
 		}
 		try {
@@ -215,6 +207,7 @@ static bool getLatestVersion(CURL *curl, std::string *name, std::string *dlUrl, 
 		std::string err;
 		res = json11::Json::parse(request(curl, "https://api.github.com/repos/p2sr/SourceAutoRecord/releases/latest"), err);
 		if (err != "") {
+			if (print) THREAD_PRINT("Error retrieving latest version: %s\n", err.c_str());
 			return false;
 		}
 	}
@@ -274,7 +267,7 @@ void checkUpdate(CURL *curl, Channel channel, bool print, std::function<void(int
 
 	if (print) THREAD_PRINT("Querying for latest version...\n");
 
-	if (!getLatestVersion(curl, &name, &dlUrl, &pdbUrl, channel)) {
+	if (!getLatestVersion(curl, print, &name, &dlUrl, &pdbUrl, channel)) {
 		if (print) THREAD_PRINT("An error occurred retrieving latest version\n");
 		callback(1); // RC=1 indicates failure to check for updates
 		return;
@@ -297,7 +290,7 @@ void doUpdate(Channel channel, int successAction, bool force) {
 
 	THREAD_PRINT("Querying for latest version...\n");
 
-	if (!getLatestVersion(g_curl, &name, &dlUrl, &pdbUrl, channel)) {
+	if (!getLatestVersion(g_curl, true, &name, &dlUrl, &pdbUrl, channel)) {
 		THREAD_PRINT("An error occurred retrieving latest version\n");
 		return;
 	}

@@ -26,6 +26,7 @@ Variable sar_hud_x("sar_hud_x", "2", 0, "X padding of HUD.\n", FCVAR_DONTRECORD)
 Variable sar_hud_y("sar_hud_y", "2", 0, "Y padding of HUD.\n", FCVAR_DONTRECORD);
 Variable sar_hud_font_index("sar_hud_font_index", "0", 0, "Font index of HUD.\n", FCVAR_DONTRECORD);
 Variable sar_hud_font_color("sar_hud_font_color", "255 255 255 255", "RGBA font color of HUD.\n", FCVAR_DONTRECORD);
+Variable sar_hud_align("sar_hud_align", "0", 0, "Alignment of HUD. (0 = left, 1 = center, 2 = right).\n", FCVAR_DONTRECORD);
 
 Variable sar_hud_precision("sar_hud_precision", "2", 0, "Precision of HUD numbers.\n");
 Variable sar_hud_velocity_precision("sar_hud_velocity_precision", "2", 0, "Precision of velocity HUD numbers.\n");
@@ -61,7 +62,8 @@ ON_EVENT(FRAME) {
 		int host, server, client;
 		engine->GetTicks(host, server, client);
 
-		int hue = (host * 3) % 360; // 2 secs for full cycle
+		float secs = (float)host / sar.game->Tickrate();
+		auto hue = fmodf(secs * 180, 360.f); // 2 secs for full cycle
 		g_rainbow_color = Utils::HSVToRGB(hue, 50, 100);
 	}
 }
@@ -204,26 +206,15 @@ void HudContext::DrawElement(const char *fmt, ...) {
 		if (colon) strcpy(data, colon + 2);
 	}
 
-	surface->DrawTxt(font, this->xPadding, this->yPadding + this->elements * (this->fontSize + this->spacing), this->textColor, data);
+	int align = sar_hud_align.GetInt();
+	int width = surface->GetFontLength(this->font, "%s", data);
+	int offset = !align ? 0 : align == 1 ? width / 2 : width;
+
+	surface->DrawTxt(font, this->xPadding - offset, this->yPadding + this->elements * (this->fontSize + this->spacing), this->textColor, data);
 
 	++this->elements;
 
-	int width = surface->GetFontLength(this->font, "%s", data);
 	if (width > this->maxWidth) this->maxWidth = width;
-}
-void HudContext::DrawElementOnScreen(const int groupID, const float xPos, const float yPos, const char *fmt, ...) {
-	va_list argptr;
-	va_start(argptr, fmt);
-	char data[128];
-	vsnprintf(data, sizeof(data), fmt, argptr);
-	va_end(argptr);
-
-	int pixLength = surface->GetFontLength(this->font, "%s", data);
-
-	surface->DrawTxt(font, xPos - pixLength / 2, yPos + this->group[groupID] * (this->fontSize + this->spacing), this->textColor, data);
-
-
-	++this->group[groupID];
 }
 
 void HudContext::Reset(int slot) {
@@ -311,6 +302,7 @@ std::vector<std::string> elementOrder = {
 	"frame",
 	"last_frame",
 	"inspection",
+	"implicit_step_speed"
 };
 
 void HudElement::IndexAll() {
@@ -414,11 +406,15 @@ HUD_ELEMENT2_NO_DISABLE(text, HudType_InGame | HudType_Paused | HudType_Menu | H
 	for (auto &t : sar_hud_text_vals) {
 		int x = ctx->xPadding;
 		int y = ctx->yPadding + ctx->elements * (ctx->fontSize + ctx->spacing);
+		int totalPixLen = 0;
+		for (auto &c : t.second.components) totalPixLen += surface->GetFontLength(ctx->font, "%s", c.text.c_str());
+		int align = sar_hud_align.GetInt();
+		int offset = !align ? 0 : align == 1 ? totalPixLen / 2 : totalPixLen;
 		if (t.second.draw) {
 			for (auto &c : t.second.components) {
 				Color color = c.color ? *c.color : t.second.defaultColor ? *t.second.defaultColor : ctx->textColor;
 				int pixLen = surface->GetFontLength(ctx->font, "%s", c.text.c_str());
-				surface->DrawTxt(ctx->font, x, y, color, "%s", c.text.c_str());
+				surface->DrawTxt(ctx->font, x - offset, y, color, "%s", c.text.c_str());
 				x += pixLen;
 			}
 
@@ -761,10 +757,15 @@ HUD_ELEMENT_MODE2(velang, "0", 0, 2,
 		ctx->DrawElement("velang: -");
 	}
 }
-HUD_ELEMENT2(groundspeed, "0", "Draw the speed of the player upon leaving the ground.\n", HudType_InGame | HudType_Paused | HudType_LoadingScreen) {
+HUD_ELEMENT_MODE2(groundspeed, "0", 0, 2, "Draw the speed of the player upon leaving the ground.\n"
+				"0 = Default\n"
+				"1 = Groundspeed\n"
+				"2 = Groundspeed (Gain)\n", 
+				HudType_InGame | HudType_Paused | HudType_LoadingScreen) {
 	static float speeds[2];
 	static float drawSpeeds[2];
 	static bool groundeds[2];
+	static float lastSpeeds[2] = {0};
 
 	auto player = client->GetPlayer(ctx->slot + 1);
 	if (!player) {
@@ -779,10 +780,15 @@ HUD_ELEMENT2(groundspeed, "0", "Draw the speed of the player upon leaving the gr
 		speeds[ctx->slot] = client->GetLocalVelocity(player).Length();
 	} else if (groundeds[ctx->slot]) {
 		groundeds[ctx->slot] = false;
+		lastSpeeds[ctx->slot] = drawSpeeds[ctx->slot];
 		drawSpeeds[ctx->slot] = speeds[ctx->slot];
 	}
-
-	ctx->DrawElement("groundspeed: %.*f", getPrecision(true), drawSpeeds[ctx->slot]);
+	if (mode == 2) {
+		ctx->DrawElement("groundspeed: %.*f (%.*f)", getPrecision(true), drawSpeeds[ctx->slot], getPrecision(true), drawSpeeds[ctx->slot] - lastSpeeds[ctx->slot]);
+	} else {
+		ctx->DrawElement("groundspeed: %.*f", getPrecision(true), drawSpeeds[ctx->slot]);
+	}
+	
 }
 QAngle g_bluePortalAngles[2];
 QAngle g_orangePortalAngles[2];
@@ -901,6 +907,17 @@ HUD_ELEMENT_MODE2(ent_slot_serial, "0", 0, 4096,
 	int serial = entityList->GetEntityInfoByIndex(mode)->m_SerialNumber;
 
 	ctx->DrawElement("ent slot %d serial: %d", mode, serial);
+}
+
+HUD_ELEMENT2(implicit_step_speed, "0", "Draw the player's implicit vertical step speed (requires sv_cheats).\n", HudType_InGame | HudType_Paused | HudType_LoadingScreen) {
+	auto player = server->GetPlayer(ctx->slot + 1);
+	if (!player || !sv_cheats.GetBool()) {
+		ctx->DrawElement("implicit step speed: -");
+		return;
+	}
+
+	float implicitStepSpeed = player->fieldOff<float>("m_flUseKeyCooldownTime", 8);
+	ctx->DrawElement("implicit step speed: %f", implicitStepSpeed);
 }
 
 HUD_ELEMENT_MODE2(fps, "0", 0, 2, "Show fps (frames per second) on the SAR hud.\n1 - Show fps\n2 - Show fps with fps cap\n", HudType_InGame | HudType_Paused | HudType_Menu) {

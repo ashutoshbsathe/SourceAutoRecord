@@ -46,6 +46,10 @@ public:
 	using _IN_ActivateMouse = void (*)(void *thisptr);
 	using _IN_DeactivateMouse = void (*)(void *thisptr);
 	using _AddAvatarPanelItem = void(__cdecl *)(void *pLeaderboard, void *pStatLists, const PortalLeaderboardItem_t *pData, int nScore, int nType, int nPlayerType, int nAvatarIndex, int nHeight, int nSlot, bool bHUDElement);
+	using _PrecacheParticleSystem = int(__cdecl *)(const char *pszParticleName);
+	using _DispatchParticleEffect = void (__cdecl *)(const char *pszParticleName, Vector vecOrigin, Vector vecStart, QAngle vecAngles, void *pEntity, int nSplitScreenPlayerSlot, void *filter);
+	using _GetCurrentTonemappingSystem = CTonemapSystem*(*)();
+	using _ResetToneMapping = void(__cdecl *)(float flTonemappingScale);
 
 	_GetClientEntity GetClientEntity = nullptr;
 	_KeyDown KeyDown = nullptr;
@@ -58,6 +62,10 @@ public:
 	_IN_ActivateMouse IN_ActivateMouse = nullptr;
 	_IN_DeactivateMouse IN_DeactivateMouse = nullptr;
 	_AddAvatarPanelItem AddAvatarPanelItem = nullptr;
+	_DispatchParticleEffect DispatchParticleEffect = nullptr;
+	_PrecacheParticleSystem PrecacheParticleSystem = nullptr;
+	_GetCurrentTonemappingSystem GetCurrentTonemappingSystem = nullptr;
+	_ResetToneMapping ResetToneMapping = nullptr;
 
 	ChapterContextData_t *g_ChapterContextNames;
 	ChapterContextData_t *g_ChapterMPContextNames;
@@ -67,15 +75,21 @@ public:
 	int *nNumSPChapters;
 	int *nNumMPChapters;
 
+	bool g_leaderboardOpen = false;
+	bool g_leaderboardWillClose = false;
+
 	std::string lastLevelName;
 	void **gamerules;
 
 public:
-	ClientEnt *GetPlayer(int index);
+	ClientEnt *GetEntity(int index);
+	inline ClientEnt *GetPlayer(int index) { return GetEntity(index); }
+
 	void CalcButtonBits(int nSlot, int &bits, int in_button, int in_ignore, kbutton_t *button, bool reset);
 	bool ShouldDrawCrosshair();
 	void Chat(Color col, const char *str);
 	void MultiColorChat(const std::vector<std::pair<Color, std::string>> &components);
+	void ShowLocator(Vector position, Vector normal, Color color);
 	void SetMouseActivated(bool state);
 	CMStatus GetChallengeStatus();
 	int GetSplitScreenPlayerSlot(void *entity);
@@ -204,9 +218,12 @@ extern Variable leaderboard_open;
 extern Variable gameui_activate;
 extern Variable gameui_allowescape;
 extern Variable gameui_preventescape;
+extern Variable gameui_allowescapetoshow;
 extern Variable setpause;
+extern Variable unpause;
 extern Variable snd_ducktovolume;
 extern Variable say;
+extern Variable disconnect;
 
 extern Variable cl_cmdrate;
 extern Variable cl_updaterate;
@@ -214,6 +231,7 @@ extern Variable cl_chat_active;
 extern Variable ss_pipsplit;
 extern Variable ss_pipscale;
 extern Variable ss_verticalsplit;
+extern Variable ss_force_primary_fullscreen;
 extern Variable cl_viewmodelfov;
 
 extern Command sar_workshop_skip;

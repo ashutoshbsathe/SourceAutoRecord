@@ -47,6 +47,7 @@
 |ghost_list_show_map|0|Show the map name in the ghost list HUD.|
 |ghost_list_x|2|X position of ghost list HUD.|
 |ghost_list_y|-2|Y position of ghost list HUD.|
+|ghost_locator|cmd|ghost_locator - Sends a coop-like ping to other ghosts|
 |ghost_message|cmd|ghost_message - send message to other players|
 |ghost_name|cmd|ghost_name - change your online name|
 |ghost_name_font_size|5.0|The size to render ghost names at.|
@@ -77,10 +78,14 @@
 |ghost_start|cmd|ghost_start - start ghosts|
 |ghost_sync|0|When loading a new level, pauses the game until other players load it.|
 |ghost_sync_countdown|3|The number of seconds of countdown to show at the start of every synced map. 0 to disable.|
+|ghost_taunt|cmd|ghost_taunt \<animation_name> - Plays a taunt animation|
 |ghost_TCP_only|0|Uses only TCP for ghost servers. For people with unreliable internet.|
 |ghost_text_offset|7|Offset of the name over the ghosts.|
 |ghost_type|cmd|ghost_type \<0/1/2/3/4>:<br>0: Colored circle<br>1: Colored pyramid<br>2: Colored pyramid with portal gun (RECORDED IN DEMOS)<br>3: Prop model (RECORDED IN DEMOS)<br>4: Bendy|
 |ghost_update_rate|50|Milliseconds between ghost updates. For people with slow/metered internet.|
+|+ghost_voice|cmd|+ghost_voice - push to talk in voice chat|
+|-ghost_voice|cmd|-ghost_voice - push to talk in voice chat|
+|ghost_volume|1.0|Voice chat volume multiplier.|
 |hwait|cmd|hwait \<tick> \<command> [args...] - run a command after the given number of host ticks|
 |nop|cmd|nop [args]... - nop ignores all its arguments and does nothing|
 |sar_about|cmd|sar_about - prints info about SAR plugin|
@@ -165,6 +170,10 @@
 |sar_demo_blacklist|0|Stop a set of commands from being run by demo playback.|
 |sar_demo_blacklist_addcmd|cmd|sar_demo_blacklist_addcmd \<command> - add a command to the demo blacklist|
 |sar_demo_blacklist_all|0|Stop all commands from being run by demo playback.|
+|sar_demo_clean_start|0|Attempts to minimize visual interpolation of some elements (like post-processing or lighting) when demo playback begins.|
+|sar_demo_clean_start_tonemap|0|Overrides initial tonemap scalar value used in auto-exposure.<br>Setting it to 0 will attempt to skip over to target value for several ticks.|
+|sar_demo_clean_start_tonemap_sample|cmd|sar_demo_clean_start_tonemap_sample [tick] - samples tonemap scale from current demo at given tick and stores it in "sar_demo_clean_start_tonemap" variable. If no tick is given, sampling will happen when `__END__` is seen in demo playback.|
+|sar_demo_modelcache_clear_protected_flags|0|Fix demo model-cache growth by clearing stale CModelLoader protected flags on demo stop. Requires sv_cheats 1 to enable.|
 |sar_demo_overwrite_bak|0|Rename demos to (name)_bak if they would be overwritten by recording|
 |sar_demo_portal_interp_fix|1|Fix eye interpolation through portals in demo playback.|
 |sar_demo_remove_broken|1|Whether to remove broken frames from demo playback|
@@ -193,7 +202,7 @@
 |sar_echo|cmd|sar_echo \<color> \<string...> - echo a string to console with a given color|
 |sar_echo_nolf|cmd|sar_echo_nolf \<color> \<string...> - echo a string to console with a given color and no trailing line feed|
 |sar_ehm_hud|0|Enables EHM debug HUD.|
-|sar_ehm_hud_autofill|1|Whether to listen for changed slot and use it to replace the oldest one in EHM debug HUD.|
+|sar_ehm_hud_autofill|1|Whether to listen for changed slot and use it to replace the oldest one in EHM debug HUD.<br>1 = listens only to networked slots<br>2 = listens to all slots|
 |sar_ehm_hud_font|2|Font used by the EHM debug HUD.|
 |sar_ehm_hud_list_length|20|How many slots to show in the EHM debug HUD.|
 |sar_ehm_hud_push|cmd|sar_ehm_hud_push \<slot> - push slot on top of the EHM debug HUD.|
@@ -241,6 +250,7 @@
 |sar_give_fly|cmd|sar_give_fly [n] - gives the player in slot n (0 by default) preserved crouchfly.|
 |sar_groundframes_reset|cmd|sar_groundframes_reset - reset recorded groundframe statistics.|
 |sar_groundframes_total|cmd|sar_groundframes_total [slot] - output a summary of groundframe counts for the given player slot.|
+|sar_hud_align|0|Alignment of HUD. (0 = left, 1 = center, 2 = right).|
 |sar_hud_angles|0|Draws absolute view angles of the client.<br>0 = Default,<br>1 = XY,<br>2 = XYZ,<br>3 = X,<br>4 = Y.|
 |sar_hud_avg|0|Draws calculated average of timer.|
 |sar_hud_bg|0|Enable the SAR HUD background.|
@@ -256,8 +266,9 @@
 |sar_hud_ghost_spec|0|Show the name of the ghost you're currently spectating.|
 |sar_hud_grounded|0|Draws the state of player being on ground.|
 |sar_hud_groundframes|0|Draws the number of ground frames since last landing. Setting it to 2 preserves the value.|
-|sar_hud_groundspeed|0|Draw the speed of the player upon leaving the ground.|
+|sar_hud_groundspeed|0|Draw the speed of the player upon leaving the ground.<br>0 = Default<br>1 = Groundspeed<br>2 = Groundspeed (Gain)|
 |sar_hud_hide_text|cmd|sar_hud_hide_text \<id\|all> - hides the nth text value in the HUD|
+|sar_hud_implicit_step_speed|0|Draw the player's implicit vertical step speed (requires sv_cheats).|
 |sar_hud_inspection|0|Draws entity inspection data.|
 |sar_hud_jump|0|Draws current jump distance.|
 |sar_hud_jump_peak|0|Draws longest jump distance.|
@@ -308,7 +319,7 @@
 |sar_ihud_clear_background|cmd|sar_ihud_clear_background|
 |sar_ihud_grid_padding|2|Padding between grid squares of input HUD.|
 |sar_ihud_grid_size|60|Grid square size of input HUD.|
-|sar_ihud_modify|cmd|sar_ihud_modify \<element\|all> [param=value]... - modifies parameters in given element.<br>Params: enabled, text, pos, x, y, width, height, font, background, highlight, textcolor, texthighlight, image, highlightimage, minhold.|
+|sar_ihud_modify|cmd|sar_ihud_modify \<element\|all> [param=value]... - modifies parameters in given element.<br>Params: enabled, text, pos, x, y, width, height, font, background, highlight, textcolor, texthighlight, image, highlightimage, minhold, msholdcount, countanchor.|
 |sar_ihud_preset|cmd|sar_ihud_preset \<preset> - modifies input hud based on given preset|
 |sar_ihud_set_background|cmd|sar_ihud_set_background \<path> \<grid x> \<grid y> \<grid w> \<grid h>|
 |sar_ihud_setpos|cmd|sar_ihud_setpos \<top\|center\|bottom\|y\|y%> \<left\|center\|right\|x\|x%> - automatically sets the position of input HUD.|
@@ -327,6 +338,7 @@
 |sar_list_server_classes|cmd|sar_list_server_classes - lists all server classes|
 |sar_load_delay|0|Delay for this number of milliseconds at the end of a load.|
 |sar_loads_coop_dots|0|Toggles the loading screen dots during map transitions in coop.|
+|sar_loads_frametime|0|Force frametime to 1 tick per frame during loads. Can affect TAS playback.|
 |sar_loads_norender|0|Temporarily set mat_norendering to 1 during loads|
 |sar_loads_uncap|0|Temporarily set fps_max to 0 during loads|
 |sar_lphud|0|Enables or disables the portals display on screen.|
@@ -356,61 +368,64 @@
 |sar_netmessage_enable|1|Enable sending NetMessages. Disabling this can break other features.|
 |sar_nextdemo|cmd|sar_nextdemo - plays the next demo in demo queue|
 |sar_on_cfg_message|cmd|sar_on_cfg_message \<command> [args]... - registers a command to be run when partner sends a custom message (_sar_cfg_message svar)|
-|sar_on_cfg_message_clear|cmd|sar_on_cfg_message_clear - clears commands registered on event "cfg_message"|
+|sar_on_cfg_message_clear|cmd|sar_on_cfg_message_clear [id] - clears command(s) registered on event "cfg_message"|
 |sar_on_cfg_message_list|cmd|sar_on_cfg_message_list - lists commands registered on event "cfg_message"|
 |sar_on_config_exec|cmd|sar_on_config_exec \<command> [args]... - registers a command to be run on config.cfg exec|
-|sar_on_config_exec_clear|cmd|sar_on_config_exec_clear - clears commands registered on event "config_exec"|
+|sar_on_config_exec_clear|cmd|sar_on_config_exec_clear [id] - clears command(s) registered on event "config_exec"|
 |sar_on_config_exec_list|cmd|sar_on_config_exec_list - lists commands registered on event "config_exec"|
 |sar_on_coop_reset_done|cmd|sar_on_coop_reset_done \<command> [args]... - registers a command to be run when coop reset is completed|
-|sar_on_coop_reset_done_clear|cmd|sar_on_coop_reset_done_clear - clears commands registered on event "coop_reset_done"|
+|sar_on_coop_reset_done_clear|cmd|sar_on_coop_reset_done_clear [id] - clears command(s) registered on event "coop_reset_done"|
 |sar_on_coop_reset_done_list|cmd|sar_on_coop_reset_done_list - lists commands registered on event "coop_reset_done"|
 |sar_on_coop_reset_remote|cmd|sar_on_coop_reset_remote \<command> [args]... - registers a command to be run when coop reset run remotely|
-|sar_on_coop_reset_remote_clear|cmd|sar_on_coop_reset_remote_clear - clears commands registered on event "coop_reset_remote"|
+|sar_on_coop_reset_remote_clear|cmd|sar_on_coop_reset_remote_clear [id] - clears command(s) registered on event "coop_reset_remote"|
 |sar_on_coop_reset_remote_list|cmd|sar_on_coop_reset_remote_list - lists commands registered on event "coop_reset_remote"|
 |sar_on_coop_spawn|cmd|sar_on_coop_spawn \<command> [args]... - registers a command to be run on coop spawn|
-|sar_on_coop_spawn_clear|cmd|sar_on_coop_spawn_clear - clears commands registered on event "coop_spawn"|
+|sar_on_coop_spawn_clear|cmd|sar_on_coop_spawn_clear [id] - clears command(s) registered on event "coop_spawn"|
 |sar_on_coop_spawn_list|cmd|sar_on_coop_spawn_list - lists commands registered on event "coop_spawn"|
 |sar_on_demo_start|cmd|sar_on_demo_start \<command> [args]... - registers a command to be run when demo playback starts|
-|sar_on_demo_start_clear|cmd|sar_on_demo_start_clear - clears commands registered on event "demo_start"|
+|sar_on_demo_start_clear|cmd|sar_on_demo_start_clear [id] - clears command(s) registered on event "demo_start"|
 |sar_on_demo_start_list|cmd|sar_on_demo_start_list - lists commands registered on event "demo_start"|
 |sar_on_demo_stop|cmd|sar_on_demo_stop \<command> [args]... - registers a command to be run when demo playback stops|
-|sar_on_demo_stop_clear|cmd|sar_on_demo_stop_clear - clears commands registered on event "demo_stop"|
+|sar_on_demo_stop_clear|cmd|sar_on_demo_stop_clear [id] - clears command(s) registered on event "demo_stop"|
 |sar_on_demo_stop_list|cmd|sar_on_demo_stop_list - lists commands registered on event "demo_stop"|
 |sar_on_exit|cmd|sar_on_exit \<command> [args]... - registers a command to be run on game exit|
-|sar_on_exit_clear|cmd|sar_on_exit_clear - clears commands registered on event "exit"|
+|sar_on_exit_clear|cmd|sar_on_exit_clear [id] - clears command(s) registered on event "exit"|
 |sar_on_exit_list|cmd|sar_on_exit_list - lists commands registered on event "exit"|
 |sar_on_flags|cmd|sar_on_flags \<command> [args]... - registers a command to be run when CM flags are hit|
-|sar_on_flags_clear|cmd|sar_on_flags_clear - clears commands registered on event "flags"|
+|sar_on_flags_clear|cmd|sar_on_flags_clear [id] - clears command(s) registered on event "flags"|
 |sar_on_flags_list|cmd|sar_on_flags_list - lists commands registered on event "flags"|
 |sar_on_load|cmd|sar_on_load \<command> [args]... - registers a command to be run on session start|
-|sar_on_load_clear|cmd|sar_on_load_clear - clears commands registered on event "load"|
+|sar_on_load_clear|cmd|sar_on_load_clear [id] - clears command(s) registered on event "load"|
 |sar_on_load_list|cmd|sar_on_load_list - lists commands registered on event "load"|
 |sar_on_not_pb|cmd|sar_on_not_pb \<command> [args]... - registers a command to be run when auto-submitter detects not PB|
-|sar_on_not_pb_clear|cmd|sar_on_not_pb_clear - clears commands registered on event "not_pb"|
+|sar_on_not_pb_clear|cmd|sar_on_not_pb_clear [id] - clears command(s) registered on event "not_pb"|
 |sar_on_not_pb_list|cmd|sar_on_not_pb_list - lists commands registered on event "not_pb"|
 |sar_on_pb|cmd|sar_on_pb \<command> [args]... - registers a command to be run when auto-submitter detects PB|
-|sar_on_pb_clear|cmd|sar_on_pb_clear - clears commands registered on event "pb"|
+|sar_on_pb_clear|cmd|sar_on_pb_clear [id] - clears command(s) registered on event "pb"|
 |sar_on_pb_list|cmd|sar_on_pb_list - lists commands registered on event "pb"|
+|sar_on_pp_scan_finish|cmd|sar_on_pp_scan_finish \<command> [args]... - registers a command to be run when pp scan is finished|
+|sar_on_pp_scan_finish_clear|cmd|sar_on_pp_scan_finish_clear [id] - clears command(s) registered on event "pp_scan_finish"|
+|sar_on_pp_scan_finish_list|cmd|sar_on_pp_scan_finish_list - lists commands registered on event "pp_scan_finish"|
 |sar_on_renderer_finish|cmd|sar_on_renderer_finish \<command> [args]... - registers a command to be run when renderer finishes|
-|sar_on_renderer_finish_clear|cmd|sar_on_renderer_finish_clear - clears commands registered on event "renderer_finish"|
+|sar_on_renderer_finish_clear|cmd|sar_on_renderer_finish_clear [id] - clears command(s) registered on event "renderer_finish"|
 |sar_on_renderer_finish_list|cmd|sar_on_renderer_finish_list - lists commands registered on event "renderer_finish"|
 |sar_on_renderer_start|cmd|sar_on_renderer_start \<command> [args]... - registers a command to be run when renderer starts|
-|sar_on_renderer_start_clear|cmd|sar_on_renderer_start_clear - clears commands registered on event "renderer_start"|
+|sar_on_renderer_start_clear|cmd|sar_on_renderer_start_clear [id] - clears command(s) registered on event "renderer_start"|
 |sar_on_renderer_start_list|cmd|sar_on_renderer_start_list - lists commands registered on event "renderer_start"|
 |sar_on_session_end|cmd|sar_on_session_end \<command> [args]... - registers a command to be run on session end|
-|sar_on_session_end_clear|cmd|sar_on_session_end_clear - clears commands registered on event "session_end"|
+|sar_on_session_end_clear|cmd|sar_on_session_end_clear [id] - clears command(s) registered on event "session_end"|
 |sar_on_session_end_list|cmd|sar_on_session_end_list - lists commands registered on event "session_end"|
 |sar_on_speedrun_finish|cmd|sar_on_speedrun_finish \<command> [args]... - registers a command to be run when a speedrun finishes|
-|sar_on_speedrun_finish_clear|cmd|sar_on_speedrun_finish_clear - clears commands registered on event "speedrun_finish"|
+|sar_on_speedrun_finish_clear|cmd|sar_on_speedrun_finish_clear [id] - clears command(s) registered on event "speedrun_finish"|
 |sar_on_speedrun_finish_list|cmd|sar_on_speedrun_finish_list - lists commands registered on event "speedrun_finish"|
 |sar_on_stuck|cmd|sar_on_stuck \<command> [args]... - registers a command to be run when the player gets stuck (singleplayer) (requires cheats)|
-|sar_on_stuck_clear|cmd|sar_on_stuck_clear - clears commands registered on event "stuck"|
+|sar_on_stuck_clear|cmd|sar_on_stuck_clear [id] - clears command(s) registered on event "stuck"|
 |sar_on_stuck_list|cmd|sar_on_stuck_list - lists commands registered on event "stuck"|
 |sar_on_tas_end|cmd|sar_on_tas_end \<command> [args]... - registers a command to be run when TAS script playback ends|
-|sar_on_tas_end_clear|cmd|sar_on_tas_end_clear - clears commands registered on event "tas_end"|
+|sar_on_tas_end_clear|cmd|sar_on_tas_end_clear [id] - clears command(s) registered on event "tas_end"|
 |sar_on_tas_end_list|cmd|sar_on_tas_end_list - lists commands registered on event "tas_end"|
 |sar_on_tas_start|cmd|sar_on_tas_start \<command> [args]... - registers a command to be run when TAS script playback starts|
-|sar_on_tas_start_clear|cmd|sar_on_tas_start_clear - clears commands registered on event "tas_start"|
+|sar_on_tas_start_clear|cmd|sar_on_tas_start_clear [id] - clears command(s) registered on event "tas_start"|
 |sar_on_tas_start_list|cmd|sar_on_tas_start_list - lists commands registered on event "tas_start"|
 |sar_paint_reseed|cmd|sar_paint_reseed \<seed> - re-seed all paint sprayers in the map to the given value (-9999 to 9999 inclusive)|
 |sar_patch_bhop|0|Patches bhop by limiting wish direction if your velocity is too high.|
@@ -448,10 +463,16 @@
 |sar_pp_hud_show_orange|0|Enables or disables orange portal preview.|
 |sar_pp_hud_x|5|x pos of portal placement hud.|
 |sar_pp_hud_y|5|y pos of portal placement hud.|
+|sar_pp_scan_color_fail|194 69 45|The color rendered by pp scan where portal placement fails.|
+|sar_pp_scan_color_success|131 182 146|The color rendered by pp scan when portal placement is successful.|
+|sar_pp_scan_filename|pp_scan|The name of the TGA image to save after pp scan, without extension.|
 |sar_pp_scan_reset|cmd|sar_pp_scan_reset - reset ppscan.|
+|sar_pp_scan_screenshot|cmd|sar_pp_scan_screenshot - renders current camera perspective using ppscan rays|
+|sar_pp_scan_screenshot_overlay|0|Whether to overlay pp scan screenshot on top of gameplay screenshot.|
 |sar_pp_scan_set|cmd|sar_pp_scan_set - set the ppscan point where you're aiming.|
 |sar_prevent_ehm|0|Prevents Entity Handle Misinterpretation (EHM) from happening.|
 |sar_prevent_mat_snapshot_recompute|0|Shortens loading times by preventing state snapshot recomputation.|
+|sar_prevent_steam_logon_disconnect|0|Prevents the engine from kicking clients due to "No Steam logon".|
 |sar_print_stats|cmd|sar_print_stats - prints your statistics if those are loaded|
 |sar_quickhud_mode|0|Set the quickhud mode :<br>0: Default quickhud<br>1: Customizable quickhud<br>2: quickhud from .png|
 |sar_quickhud_set_texture|cmd|sar_quickhud_set_texture \<filepath> - enter the base name, it will search for \<filepath>1.png, \<filepath>2.png, \<filepath>3.png and \<filepath>4.png<br>ex: sar_quickhud_set_texture "crosshair/basic" looks for "crosshair/basic1.png", etc|
@@ -497,6 +518,7 @@
 |sar_scrollspeed_y|210|Scroll speed HUD y offset.|
 |sar_seamshot_finder|0|Enables or disables seamshot finder overlay.|
 |sar_session|cmd|sar_session - prints the current tick of the server since it has loaded|
+|sar_set_promo_items_state|cmd|sar_set_promo_items_state \<off\|all\|skins\|helmet\|antenna>... - enables coop promotional items on spawn.|
 |sar_show_entinp|0|Print all entity inputs to console.|
 |sar_skiptodemo|cmd|sar_skiptodemo \<demoname> - skip demos in demo queue to this demo|
 |sar_speedrun_autoreset_clear|cmd|sar_speedrun_autoreset_clear - stop using the autoreset file|
@@ -587,7 +609,7 @@
 |sar_sum_result|cmd|sar_sum_result - prints result of summary|
 |sar_sum_stop|cmd|sar_sum_stop - stops summary counter|
 |sar_tas_advance|cmd|sar_tas_advance - advances TAS playback by one tick|
-|sar_tas_autosave_raw|1|Enables automatic saving of raw, processed TAS scripts.|
+|sar_tas_autosave_raw|1|Enables automatic saving of raw TAS scripts after successful TAS playback.<br>If set to 2, the raw script will also autosave when playback is manually interrupted.|
 |sar_tas_check_disable|0|Globally disable the 'check' TAS tool.|
 |sar_tas_check_max_replays|15|Maximum replays for the 'check' TAS tool until it gives up.|
 |sar_tas_debug|0|Debug TAS information. 0 - none, 1 - basic, 2 - all.|
@@ -613,13 +635,14 @@
 |sar_tas_stop|cmd|sar_tas_stop - stop TAS playing|
 |sar_tas_tools_enabled|1|Enables tool processing for TAS script making.|
 |sar_tas_tools_force|0|Force tool playback for TAS scripts; primarily for debugging.|
+|sar_tas_use_raw_interpolation|1|Overrides camera and viewmodel to use offset based on extra mouse samples during raw TAS playback.|
 |sar_teleport|cmd|sar_teleport [noportals] - teleports the player to the last saved location|
 |sar_teleport_setpos|cmd|sar_teleport_setpos - saves current location for teleportation|
 |sar_tick_debug|0|Output debugging information to the console related to ticks and frames.|
 |sar_time_demo|cmd|sar_time_demo \<demo_name> - parses a demo and prints some information about it|
 |sar_time_demo_dev|0|Printing mode when using sar_time_demo.<br>0 = Default,<br>1 = Console commands,<br>2 = Console commands & packets.|
 |sar_time_demos|cmd|sar_time_demos \<demo_name> [demo_name2]... - parses multiple demos and prints the total sum of them|
-|sar_timeline_show_completed|0|Only show speedrun starts and splits with matching finishes.|
+|sar_timeline_show_completed|0|Only show speedrun starts and splits with matching finishes. Set to 2 to only show Personal Bests.|
 |sar_timeline_splits|1|Add split markers to the Steam Timeline.|
 |sar_timer_always_running|1|Timer will save current value when disconnecting.|
 |sar_timer_result|cmd|sar_timer_result - prints result of timer|

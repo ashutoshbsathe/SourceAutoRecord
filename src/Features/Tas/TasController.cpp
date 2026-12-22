@@ -17,6 +17,7 @@ const int g_TasControllerInGameButtons[] = {
 	IN_JUMP, IN_DUCK, IN_USE, IN_ZOOM, IN_ATTACK, IN_ATTACK2, IN_SPEED, IN_RELOAD, IN_FLASHLIGHT};
 
 Variable sar_tas_real_controller_debug("sar_tas_real_controller_debug", "0", 0, 4, "Debugs controller.\n");
+Variable sar_tas_use_raw_interpolation("sar_tas_use_raw_interpolation", "1", "Overrides camera and viewmodel to use offset based on extra mouse samples during raw TAS playback.\n");
 
 TasController *tasControllers[2];
 
@@ -105,16 +106,22 @@ void TasController::SetButtonState(TasControllerInput i, bool state) {
 	btn->state = state;
 }
 
+QAngle TasController::GetExtraMouseSamplesAngles() {
+	// setting those to set angles is tricky and breaks compability, we can thank
+	// altticks and floating point arithmetics for that. Instead, we're overriding
+	// client-side behaviour only to simply make raw present better.
+	return extraMouseSamplesAngles;
+}
+
 std::chrono::time_point<std::chrono::high_resolution_clock> g_lastControllerMove;
 
 void TasController::ControllerMove(int nSlot, float flFrametime, CUserCmd *cmd) {
-	// ControllerMove is executed several times for one tick, idk why,
-	// but only once with tick_count bigger than 0. Working only
-	// on these seems to work fine, so I assume these are correct.
-	if (cmd->tick_count == 0) return;
+	// ControllerMove is executed several times for one tick. Most of them
+	// are called from ExtraMouseSamples with 0 tick count. We want to filter them out.
+	inExtraMouseSamples = cmd->tick_count == 0;
 
 	// doing some debugs to test the behaviour of the real controller
-	if (sar_tas_real_controller_debug.GetBool()) {
+	if (sar_tas_real_controller_debug.GetBool() && !inExtraMouseSamples) {
 		int debugType = sar_tas_real_controller_debug.GetInt();
 		if (debugType == 1) {
 			console->Print("forwardmove: %.5f, sidemove: %.5f\n", cmd->forwardmove, cmd->sidemove);
@@ -139,7 +146,22 @@ void TasController::ControllerMove(int nSlot, float flFrametime, CUserCmd *cmd) 
 
 	//	console->Print("TasController::ControllerMove (%d, ", cmd->tick_count);
 
-	tasPlayer->FetchInputs(nSlot, this);
+	if (!inExtraMouseSamples) {
+		extraMouseSamplesAccumulatedTime = 0.0f;
+		extraMouseSamplesAngles = QAngle();
+	} else if (sar_tas_use_raw_interpolation.GetBool()) {
+		extraMouseSamplesAccumulatedTime += flFrametime;
+
+		auto extraViewAnalog = tasPlayer->FetchRawExtraViewAnalog(nSlot, extraMouseSamplesAccumulatedTime);
+		extraMouseSamplesAngles.x = -extraViewAnalog.y;
+		extraMouseSamplesAngles.y = -extraViewAnalog.x;
+	}
+
+	if (inExtraMouseSamples) {
+		return;  // further controller logic should happen only during ticks, not extra mouse samples
+	}
+
+	tasPlayer->FetchInputs(nSlot, this, cmd);
 
 	//	TAS is now controlling inputs. Reset everything we can.
 	cmd->forwardmove = 0;
@@ -196,17 +218,7 @@ void TasController::ControllerMove(int nSlot, float flFrametime, CUserCmd *cmd) 
 	// don't do this part if tools are enabled.
 	// tools processing will do it instead
 	if (!tasPlayer->IsUsingTools()) {
-		QAngle viewangles;
-		viewangles = engine->GetAngles(nSlot);
-
-		viewangles.y -= viewAnalog.x;  // positive values should rotate right.
-		viewangles.x -= viewAnalog.y;  // positive values should rotate up.
-		viewangles.x = std::min(std::max(viewangles.x, -cl_pitchdown.GetFloat()), cl_pitchup.GetFloat());
-
-		cmd->mousedx = (int)(-viewAnalog.x);
-		cmd->mousedy = (int)(-viewAnalog.y);
-
-		engine->SetAngles(nSlot, viewangles);
+		ApplyViewAnalog(nSlot, cmd, viewAnalog);
 	}
 
 	{
@@ -217,4 +229,20 @@ void TasController::ControllerMove(int nSlot, float flFrametime, CUserCmd *cmd) 
 		tmp.viewangles = engine->GetAngles(nSlot);
 		tasPlayer->DumpUsercmd(nSlot, &tmp, tasPlayer->GetTick() + 1, "client");  // off-by-one bullshit on tick count
 	}
+}
+
+void TasController::ApplyViewAnalog(int nSlot, CUserCmd *cmd, Vector analog) {
+	QAngle viewangles;
+	viewangles = engine->GetAngles(nSlot);
+
+	viewangles.y -= analog.x;  // positive values should rotate right.
+	viewangles.x -= analog.y;  // positive values should rotate up.
+	viewangles.x = std::min(std::max(viewangles.x, -cl_pitchdown.GetFloat()), cl_pitchup.GetFloat());
+
+	if (cmd != nullptr) {
+		cmd->mousedx = (int)(-analog.x);
+		cmd->mousedy = (int)(-analog.y);
+	}
+
+	engine->SetAngles(nSlot, viewangles);
 }

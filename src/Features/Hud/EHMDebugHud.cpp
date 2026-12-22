@@ -6,6 +6,7 @@
 #include "Command.hpp"
 #include "Event.hpp"
 #include "Hud.hpp"
+#include <Features/Session.hpp>
 
 Variable sar_ehm_hud("sar_ehm_hud", "0", "Enables EHM debug HUD.\n");
 
@@ -15,12 +16,16 @@ Variable sar_ehm_hud_font("sar_ehm_hud_font", "2", "Font used by the EHM debug H
 
 Variable sar_ehm_hud_list_length("sar_ehm_hud_list_length", "20", "How many slots to show in the EHM debug HUD.\n", 0);
 
-Variable sar_ehm_hud_autofill("sar_ehm_hud_autofill", "1", 
-	"Whether to listen for changed slot and use it to replace the oldest one in EHM debug HUD.\n");
+Variable sar_ehm_hud_autofill("sar_ehm_hud_autofill", "1", 0, 2,
+	"Whether to listen for changed slot and use it to replace the oldest one in EHM debug HUD.\n"
+	"1 = listens only to networked slots\n"
+	"2 = listens to all slots\n"
+);
 
 struct SlotInfoRecord {
 	int slot;
 	float lifetime;
+	float timeSinceSlotChanged;
 	const char *lastClassname;
 	bool isActive;
 };
@@ -70,6 +75,22 @@ static void swapOldestSlotWith(int slot) {
 	}
 }
 
+static void attemptAutofill(int slot) {
+	int autofillMode = sar_ehm_hud_autofill.GetInt();
+
+	int autofillSlotsRange = 0;
+
+	if (autofillMode == 1) {
+		autofillSlotsRange = server->gpGlobals->maxEntities;
+	} else if (autofillMode == 2) {
+		autofillSlotsRange = Offsets::NUM_ENT_ENTRIES;
+	}
+
+	if (slot < autofillSlotsRange) {
+		swapOldestSlotWith(slot);
+	}
+}
+
 static void handleSlotRecords() {
 	bool fresh = false;
 	if (g_slotStates.size() != (size_t)Offsets::NUM_ENT_ENTRIES) {
@@ -94,14 +115,21 @@ static void handleSlotRecords() {
 				? server->GetEntityClassName(info->m_pEntity)
 				: g_slotStates[i].lastClassname;
 
-			if (!fresh && sar_ehm_hud_autofill.GetBool()) {
-				swapOldestSlotWith(i);
+			if (slotChanged) {
+				record->timeSinceSlotChanged = 0.0f;
+			}
+
+			if (!fresh) {
+				attemptAutofill(i);
 			}
 
 			continue;
 		}
 
-		g_slotStates[i].lifetime += 1.0f / 60.0f;
+		if (session->isRunning) {
+			record->lifetime += 1.0f / 60.0f;
+			record->timeSinceSlotChanged += 1.0f / 60.0f;
+		}
 	}
 }
 
@@ -211,15 +239,14 @@ public:
 
 			int recordPosY = hudY + paddingBorder + paddingY + lineHeight * (i + 1);
 
-			float factor = std::fminf(1.0f, slotRecord.lifetime);
+			float slotTimeFactor = std::fminf(1.0f, slotRecord.timeSinceSlotChanged);
+			float lifetimeFactor = std::fminf(1.0f, slotRecord.lifetime);
 
-			Color serialColor = slotRecord.isActive 
-				? Color(255, 255, 255, 128) 
-				: Color(255, 255, 255 * factor, 255 - 127 * factor);
+			Color serialColor = Color(255, 255, 255 * slotTimeFactor, 255 - 127 * slotTimeFactor);
 
 			Color classnameColor = slotRecord.isActive
-				? Color(128 + 127 * factor, 255, 255 * factor, 128)
-				: Color(255, 128 + 127 * factor, 255 * factor, 32);
+				? Color(128 + 127 * lifetimeFactor, 255, 255 * lifetimeFactor, 128)
+				: Color(255, 128 + 127 * lifetimeFactor, 255 * lifetimeFactor, 32);
 
 			surface->DrawTxt(font, hudX + slotHeaderX, recordPosY, Color(255, 255, 255, 128), "%d", slot);
 			surface->DrawTxt(font, hudX + serialHeaderX, recordPosY, serialColor, "%d", info->m_SerialNumber);

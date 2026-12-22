@@ -152,11 +152,11 @@ uintptr_t Memory::Scan(const char *moduleName, const char *pattern, int offset) 
 	}
 
 	if (result == 0) {
-		if (console) console->DevMsg("Failed to find pattern \"%s\" in module \"%s\"\n", pattern, moduleName);
-#ifdef _WIN32
-		if (IsDebuggerPresent()) DebugBreak();
-#else
+		if (console) console->Warning("Failed to find pattern \"%s\" in module \"%s\"\n", pattern, moduleName);
 #ifdef SAR_DEV_BUILD
+#ifdef _WIN32
+		DebugBreak();
+#else
 		raise(SIGTRAP);
 #endif
 #endif
@@ -245,6 +245,7 @@ Memory::Patch::~Patch() {
 }
 bool Memory::Patch::Execute() {
 	if (this->isPatched) return true; // already executed
+	if (!this->IsInit()) return false;
 	unsigned char *tmpPatch = new unsigned char[this->size];
 	//	We create another patch, because this->patch is gonna be deleted
 	memcpy(tmpPatch, this->patch, this->size);
@@ -296,7 +297,7 @@ bool Memory::Patch::Execute(uintptr_t location, unsigned char *bytes, size_t siz
 	return true;
 }
 bool Memory::Patch::Restore() {
-	if (!this || !this->location || !this->original) {
+	if (!this->location || !this->original) {
 		return false;
 	}
 	if (!this->isPatched) return true; // already restored

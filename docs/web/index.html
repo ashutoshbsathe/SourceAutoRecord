@@ -94,15 +94,27 @@
                 and exclude SAR (mark it as safe). This process depends on which antivirus software you use.</p>
 
             <br><br>
-            <p>After you have installed SAR, launch the game and open the developer console. Enter <code>plugin_load sar</code>
-                to load SAR into the game.</p>
+            <p>You must load SAR in a specific way depending on the version of the game.</p>
+            <ul>
+                <li>
+                    For the retail version of <a href="https://store.steampowered.com/app/620">Portal 2</a>, you must create a
+                    folder named <code>addons</code> in <code>Portal 2/portal2</code> and, inside <code>addons</code>, place
+                    <a href="sar.vdf">this VDF file</a>. After doing this, SAR will automatically load each time you launch the game.</p>
+                </li>
+                <li>
+                    If you are playing a mod based on Portal 2, launch the game and open the developer console. Enter <code>plugin_load sar</code>
+                    to load SAR into the game. Note that when using this method, you will have to manually load SAR every time you
+                    launch your game. You can use the <code>addons</code> method specified above to avoid this, or install srconfigs as
+                    recommended below.
+                </li>
+            </ul>
 
             <br><br>
-            <p>NOTE: You will have to manually load SAR every time you launch your game. It is recommended to download
+            <p>It is recommended to download
                 <a href="https://github.com/p2sr/srconfigs/" target="_blank">srconfigs</a>; a set of configuration
                 files that will automate SAR loading, as well as several other things related to speedrunning. If you are
                 unable to, or don't want to download srconfigs, it is recommended to have an <a href="https://wiki.portal2.sr/Autoexec" target="_blank">autoexec</a>
-                that loads SAR upon game launch.</p>
+                that loads and configures SAR upon game launch.</p>
 
             <br><br>
             <p>In order to update SAR, you can simply use the in-game SAR console command <code>sar_update</code>.</p>
@@ -128,9 +140,14 @@
                     <th>Linux</th>
                 </tr>
                 <tr>
-                    <td><a href="https://store.steampowered.com/app/620" target="_blank">Portal 2</a></td>
+                    <td><a href="https://store.steampowered.com/app/620" target="_blank">Portal 2 (Steam)</a></td>
                     <td>✔</td>
                     <td>✔</td>
+                </tr>
+                <tr>
+                    <td><a href="https://store.steampowered.com/app/620" target="_blank">Portal 2 (4554)</a></td>
+                    <td>✔</td>
+                    <td>➖</td>
                 </tr>
                 <tr>
                     <td><a href="https://store.steampowered.com/app/280740" target="_blank">Aperture Tag</a></td>
@@ -145,7 +162,7 @@
                 <tr>
                     <td><a href="https://store.steampowered.com/app/286080" target="_blank">Thinking with Time Machine</a></td>
                     <td>✔</td>
-                    <td>✔</td>
+                    <td>❌</td>
                 </tr>
                 <tr>
                     <td><a href="https://store.steampowered.com/app/1255980" target="_blank">Portal Reloaded</a></td>
@@ -160,12 +177,12 @@
                 <tr>
                     <td><a href="https://store.steampowered.com/app/303210" target="_blank">The Beginner's Guide</a></td>
                     <td>✔</td>
-                    <td>❌ (yet)</td>
+                    <td>✔</td>
                 </tr>
                 <tr>
                     <td><a href="https://store.steampowered.com/app/221910" target="_blank">The Stanley Parable</a></td>
                     <td>✔</td>
-                    <td>❌ (yet)</td>
+                    <td>✔</td>
                 </tr>
                 <tr>
                     <td><a href="https://store.steampowered.com/app/3281900" target="_blank">The Cleaning Game</a></td>

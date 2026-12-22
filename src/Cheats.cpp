@@ -12,7 +12,7 @@
 #include "Features/Routing/EntityInspector.hpp"
 #include "Features/Speedrun/SpeedrunTimer.hpp"
 #include "Features/Tas/TasParser.hpp"
-#include "Features/Tas/TasTools/AutoJumpTool.hpp"
+#include "Features/Tas/TasTools/JumpTool.hpp"
 #include "Features/Tas/TasTools/StrafeTool.hpp"
 #include "Features/Timer/Timer.hpp"
 #include "Features/WorkshopList.hpp"
@@ -42,6 +42,7 @@ Variable sar_disable_steam_pause("sar_disable_steam_pause", "0", "Prevents pause
 Variable sar_disable_no_focus_sleep("sar_disable_no_focus_sleep", "0", "Does not yield the CPU when game is not focused.\n");
 Variable sar_disable_progress_bar_update("sar_disable_progress_bar_update", "0", 0, 2, "Disables excessive usage of progress bar.\n");
 Variable sar_prevent_mat_snapshot_recompute("sar_prevent_mat_snapshot_recompute", "0", "Shortens loading times by preventing state snapshot recomputation.\n");
+Variable sar_prevent_steam_logon_disconnect("sar_prevent_steam_logon_disconnect", "0", "Prevents the engine from kicking clients due to \"No Steam logon\".\n");
 Variable sar_challenge_autostop("sar_challenge_autostop", "0", 0, 3, "Automatically stops recording demos when the leaderboard opens after a CM run. If 2, automatically appends the run time to the demo name.\n");
 Variable sar_show_entinp("sar_show_entinp", "0", "Print all entity inputs to console.\n");
 Variable sar_force_qc("sar_force_qc", "0", 0, 1, "When ducking, forces view offset to always be at standing height. Requires sv_cheats to work.\n");
@@ -155,6 +156,7 @@ CON_COMMAND_F_COMPLETION(sar_fast_load_preset, "sar_fast_load_preset <preset> - 
 		CMD("sar_prevent_mat_snapshot_recompute 0");
 		CMD("sar_loads_uncap 0");
 		CMD("sar_loads_norender 0");
+		CMD("sar_loads_frametime 0");
 	} else if (!strcmp(preset, "sla")) {
 		if (!Game::IsSpeedrunMod() && ui_loadingscreen_transition_time.ThisPtr()) {
 			CMD("ui_loadingscreen_transition_time 0.0");
@@ -165,6 +167,7 @@ CON_COMMAND_F_COMPLETION(sar_fast_load_preset, "sar_fast_load_preset <preset> - 
 		CMD("sar_prevent_mat_snapshot_recompute 1");
 		CMD("sar_loads_uncap 0");
 		CMD("sar_loads_norender 0");
+		CMD("sar_loads_frametime 0");
 	} else if (!strcmp(preset, "normal")) {
 		if (!Game::IsSpeedrunMod() && ui_loadingscreen_transition_time.ThisPtr()) {
 			CMD("ui_loadingscreen_transition_time 0.0");
@@ -175,6 +178,7 @@ CON_COMMAND_F_COMPLETION(sar_fast_load_preset, "sar_fast_load_preset <preset> - 
 		CMD("sar_prevent_mat_snapshot_recompute 1");
 		CMD("sar_loads_uncap 1");
 		CMD("sar_loads_norender 0");
+		CMD("sar_loads_frametime 0");
 	} else if (!strcmp(preset, "full")) {
 		if (!Game::IsSpeedrunMod() && ui_loadingscreen_transition_time.ThisPtr()) {
 			CMD("ui_loadingscreen_transition_time 0.0");
@@ -185,6 +189,7 @@ CON_COMMAND_F_COMPLETION(sar_fast_load_preset, "sar_fast_load_preset <preset> - 
 		CMD("sar_prevent_mat_snapshot_recompute 1");
 		CMD("sar_loads_uncap 1");
 		CMD("sar_loads_norender 1");
+		CMD("sar_loads_frametime 1");
 	} else {
 		console->Print("Unknown preset %s!\n", preset);
 		console->Print(sar_fast_load_preset.ThisPtr()->m_pszHelpString);
@@ -331,6 +336,7 @@ Memory::Patch *g_floorReportalPatch;
 Memory::Patch *g_coopLoadingDotsPatch;
 Memory::Patch *g_autoGrabPatchServer;
 Memory::Patch *g_autoGrabPatchClient;
+Memory::Patch *g_promoFlagsPatch;
 
 void Cheats::Init() {
 	sv_laser_cube_autoaim = Variable("sv_laser_cube_autoaim");
@@ -399,6 +405,14 @@ void Cheats::Init() {
 		g_autoGrabPatchClient->Restore();
 	}
 
+	g_promoFlagsPatch = new Memory::Patch();
+	auto portal2PromoFlags = Memory::Scan(MODULE("server"), Offsets::Portal2PromoFlagsSig, Offsets::Portal2PromoFlagsOff);
+	if (portal2PromoFlags) {
+		unsigned char promoFlagsByte = 0x00;
+		g_promoFlagsPatch->Execute(Memory::Deref<uintptr_t>(portal2PromoFlags), &promoFlagsByte, 1); // Note: Has to be active before map loads.
+		g_promoFlagsPatch->Restore();
+	}
+
 	Variable::RegisterAll();
 	Command::RegisterAll();
 }
@@ -414,14 +428,11 @@ void Cheats::Shutdown() {
 	Variable::UnregisterAll();
 	Command::UnregisterAll();
 	
-	g_floorReportalPatch->Restore();
 	SAFE_DELETE(g_floorReportalPatch);
-	g_coopLoadingDotsPatch->Restore();
 	SAFE_DELETE(g_coopLoadingDotsPatch);
-	g_autoGrabPatchServer->Restore();
 	SAFE_DELETE(g_autoGrabPatchServer);
-	g_autoGrabPatchClient->Restore();
 	SAFE_DELETE(g_autoGrabPatchClient);
+	SAFE_DELETE(g_promoFlagsPatch);
 }
 
 
@@ -588,4 +599,38 @@ void Cheats::CheckAutoGrab() {
 		g_autoGrabPatchServer->Restore();
 		g_autoGrabPatchClient->Restore();
 	}
+}
+
+DECL_AUTO_COMMAND_COMPLETION(sar_set_promo_items_state, ({"skins", "helmet", "antenna"})) // TODO: Add support for autofilling multiple args.
+CON_COMMAND_F_COMPLETION(sar_set_promo_items_state, "sar_set_promo_items_state <off|all|skins|helmet|antenna>... - enables coop promotional items on spawn.\n", FCVAR_CHEAT, AUTOCOMPLETION_FUNCTION(sar_set_promo_items_state)) {
+	if (!g_promoFlagsPatch || !g_promoFlagsPatch->IsInit()) {
+		return console->Print("sar_set_promo_items_state is not available.\n");
+	}
+
+	if (args.ArgC() < 2) {
+		return console->Print(sar_set_promo_items_state.ThisPtr()->m_pszHelpString);
+	}
+
+	unsigned char targetFlags = 0;
+	for (int i = 1; i < args.ArgC(); i++) {
+		if (strcasecmp(args[i], "off") == 0) {
+			g_promoFlagsPatch->Restore();
+			return;
+		}
+		if (strcasecmp(args[i], "all") == 0) {
+			targetFlags = 0b111;
+			break;
+		}
+		if (strcasecmp(args[i], "skins") == 0) {;
+			targetFlags |= 0b001;
+		} else if (strcasecmp(args[i], "helmet") == 0) {
+			targetFlags |= 0b010;
+		} else if (strcasecmp(args[i], "antenna") == 0) {
+			targetFlags |= 0b100;
+		} else {
+			return console->Print(sar_set_promo_items_state.ThisPtr()->m_pszHelpString);
+		}
+	}
+	g_promoFlagsPatch->Restore();
+	g_promoFlagsPatch->Execute(&targetFlags, 1);
 }

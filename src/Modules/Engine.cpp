@@ -73,6 +73,7 @@ REDECL(Engine::Frame);
 REDECL(Engine::PurgeUnusedModels);
 REDECL(Engine::OnGameOverlayActivated);
 REDECL(Engine::OnGameOverlayActivatedBase);
+REDECL(Engine::OnGSClientDenyHelper);
 REDECL(Engine::ReadCustomData);
 REDECL(Engine::ReadConsoleCommand);
 REDECL(Engine::plugin_load_callback);
@@ -187,6 +188,10 @@ bool Engine::IsGamePaused() {
 	return this->IsPaused(this->engineClient->ThisPtr());
 }
 
+bool Engine::IsGameFocused() {
+	return this->IsActiveApp(this->engineClient->ThisPtr());
+}
+
 int Engine::GetMapIndex(const std::string map) {
 	std::string map_lower = map;
 	std::transform(map_lower.begin(), map_lower.end(), map_lower.begin(), tolower);
@@ -231,6 +236,7 @@ std::string Engine::GetCurrentMapTitle() {
 
 bool Engine::IsCoop() {
 	if (GetCurrentMapName().size() == 0) return false;
+	if (!Offsets::IsMultiplayer) return false;
 	if (client->gamerules && *client->gamerules) {
 		using _IsMultiplayer = bool (__rescall *)(void *thisptr);
 		return Memory::VMT<_IsMultiplayer>(*client->gamerules, Offsets::IsMultiplayer)(*client->gamerules);
@@ -263,31 +269,6 @@ bool Engine::IsSplitscreen() {
 	return false;
 }
 
-bool Engine::Trace(Vector &pos, QAngle &angle, float distMax, int mask, CTraceFilterSimple &filter, CGameTrace &tr) {
-	float X = DEG2RAD(angle.x), Y = DEG2RAD(angle.y);
-	auto cosX = std::cos(X), cosY = std::cos(Y);
-	auto sinX = std::sin(X), sinY = std::sin(Y);
-
-	Vector dir(cosY * cosX, sinY * cosX, -sinX);
-
-	Vector finalDir = Vector(dir.x, dir.y, dir.z).Normalize() * distMax;
-
-	Ray_t ray;
-	ray.m_IsRay = true;
-	ray.m_IsSwept = true;
-	ray.m_Start = VectorAligned(pos.x, pos.y, pos.z);
-	ray.m_Delta = VectorAligned(finalDir.x, finalDir.y, finalDir.z);
-	ray.m_StartOffset = VectorAligned();
-	ray.m_Extents = VectorAligned();
-
-	engine->TraceRay(this->engineTrace->ThisPtr(), ray, mask, &filter, &tr);
-
-	if (tr.fraction >= 1) {
-		return false;
-	}
-	return true;
-}
-
 // Swept-hull variant of Trace: sweeps the AABB [mins, maxs] from start to end and
 // reports whether the hull is obstructed. Mirrors Source's Ray_t::Init hull case --
 // m_Start is the box center, m_StartOffset recovers the start corner, m_Extents are
@@ -311,22 +292,6 @@ bool Engine::TraceHull(const Vector &start, const Vector &end, const Vector &min
 
 	return tr.fraction < 1.0f || tr.startsolid || tr.allsolid;
 }
-
-bool Engine::TraceFromCamera(float distMax, int mask, CGameTrace &tr) {
-	void *player = server->GetPlayer(GET_SLOT() + 1);
-
-	if (player == nullptr || (int)player == -1)
-		return false;
-
-	Vector camPos = server->GetAbsOrigin(player) + server->GetViewOffset(player);
-	QAngle angle = engine->GetAngles(GET_SLOT());
-
-	CTraceFilterSimple filter;
-	filter.SetPassEntity(server->GetPlayer(GET_SLOT() + 1));
-
-	return this->Trace(camPos, angle, distMax, mask, filter, tr);
-}
-
 ON_EVENT(PRE_TICK) {
 	if (!engine->demoplayer->IsPlaying()) {
 		if (sar_pause_at.GetInt() == -1 || (!sv_cheats.GetBool() && sar_pause_at.GetInt() > 0)) {
@@ -473,7 +438,6 @@ DETOUR(Engine::Frame) {
 
 	engine->lastTick = session->GetTick();
 
-	Renderer::Frame();
 	engine->demoplayer->HandlePlaybackFix();
 	Event::Trigger<Event::FRAME>({});
 
@@ -556,6 +520,20 @@ DETOUR_B(Engine::OnGameOverlayActivated, GameOverlayActivated_t *pGameOverlayAct
 	engine->shouldSuppressPause = sar_disable_steam_pause.GetBool() && pGameOverlayActivated->m_bActive;
 	return Engine::OnGameOverlayActivatedBase(thisptr, pGameOverlayActivated);
 }
+
+// CSteam3Server::OnGSClientDenyHelper
+// https://partner.steamgames.com/doc/api/steam_api#:~:text=k_EDenySteamConnectionError
+extern Hook g_OnGSClientDenyHelperHook;
+DETOUR_T(void, Engine::OnGSClientDenyHelper, void *cl, void *eDenyReason, const char *pchOptionalText) {
+	if (sar_prevent_steam_logon_disconnect.GetBool() && ((int)eDenyReason == 0xC)) {  // eDenyReason == k_EDenySteamConnectionError
+		return;
+	}
+
+	g_OnGSClientDenyHelperHook.Disable();
+	Engine::OnGSClientDenyHelper(thisptr, cl, eDenyReason, pchOptionalText);
+	g_OnGSClientDenyHelperHook.Enable();
+}
+Hook g_OnGSClientDenyHelperHook(&Engine::OnGSClientDenyHelper_Hook);
 
 DETOUR_COMMAND(Engine::plugin_load) {
 	// Prevent crash when trying to load SAR twice or try to find the module in
@@ -749,7 +727,7 @@ void Host_AccumulateTime_Detour(float dt) {
 
 	// HACK: Force frametime to equal a tick while loading
 	// Limits host_timescale effect on load times, faster loads
-	if (g_loadstate == LOADING && sar_loads_uncap.GetBool()) {
+	if (g_loadstate == LOADING && sar_loads_frametime.GetBool()) {
 		*host_frametime = *host_frametime_unbounded = engine->GetIPT();
 	}
 
@@ -849,6 +827,7 @@ void _Host_RunFrame_Render_Detour() {
 		// Just do a normal render
 		_Host_RunFrame_Render_Hook.Disable();
 		_Host_RunFrame_Render();
+		Renderer::Frame();
 		_Host_RunFrame_Render_Hook.Enable();
 	}
 }
@@ -1014,6 +993,7 @@ bool Engine::Init() {
 		this->GetSaveDirName = this->engineClient->Original<_GetSaveDirName>(Offsets::GetSaveDirName);
 		this->DebugDrawPhysCollide = this->engineClient->Original<_DebugDrawPhysCollide>(Offsets::DebugDrawPhysCollide);
 		this->IsPaused = this->engineClient->Original<_IsPaused>(Offsets::IsPaused);
+		this->IsActiveApp = this->engineClient->Original<_IsActiveApp>(Offsets::IsActiveApp);
 		this->Con_IsVisible = this->engineClient->Original<_Con_IsVisible>(Offsets::Con_IsVisible);
 		this->GetLevelNameShort = this->engineClient->Original<_GetLevelNameShort>(Offsets::GetLevelNameShort);
 		this->GetLightForPoint = this->engineClient->Original<_GetLightForPoint>(Offsets::GetLightForPoint);
@@ -1080,6 +1060,10 @@ bool Engine::Init() {
 		if (this->engineTrace = Interface::Create(this->Name(), "EngineTraceServer004")) {
 			this->TraceRay = this->engineTrace->Original<_TraceRay>(Offsets::TraceRay);
 			this->PointOutsideWorld = this->engineTrace->Original<_PointOutsideWorld>(Offsets::TraceRay + 14);
+		}
+
+		if (this->engineTraceClient = Interface::Create(this->Name(), "EngineTraceClient004")) {
+			this->TraceRayClient = this->engineTraceClient->Original<_TraceRay>(Offsets::TraceRay);
 		}
 	}
 
@@ -1162,6 +1146,9 @@ bool Engine::Init() {
 	Cmd_ExecuteCommand_Hook.SetFunc(g_Cmd_ExecuteCommand);
 	InsertCommand_Hook.SetFunc(g_InsertCommand);
 
+	Engine::OnGSClientDenyHelper = (decltype(Engine::OnGSClientDenyHelper))Memory::Scan(this->Name(), Offsets::OnGSClientDenyHelper);
+	g_OnGSClientDenyHelperHook.SetFunc(Engine::OnGSClientDenyHelper);
+
 	g_ReadCustomDataPatch = new Memory::Patch();
 	auto readCustomDataInjectAddr = Memory::Scan(this->Name(), Offsets::readCustomDataInjectSig, Offsets::readCustomDataInjectOff);
 	if (readCustomDataInjectAddr) {
@@ -1240,7 +1227,7 @@ bool Engine::Init() {
 		Memory::CloseModuleHandle(bink_mod);
 	}
 
-	return this->hasLoaded = this->engineClient && this->s_ServerPlugin && this->demoplayer && this->demorecorder && this->engineTrace;
+	return this->hasLoaded = this->engineClient && this->s_ServerPlugin && this->demoplayer && this->demorecorder && this->engineTrace && this->engineTraceClient;
 }
 void Engine::Shutdown() {
 	if (this->engineClient) {
@@ -1264,15 +1251,12 @@ void Engine::Shutdown() {
 	Interface::Delete(this->g_physCollision);
 
 	// Reset to the offsets that were originally in the code
-	g_ReadCustomDataPatch->Restore();
-	g_ReadConsoleCommandPatch->Restore();
 	SAFE_DELETE(g_ReadCustomDataPatch)
 	SAFE_DELETE(g_ReadConsoleCommandPatch)
 
 #ifdef _WIN32
 	MH_UNHOOK(Engine::ParseSmoothingInfo_Mid);
 
-	this->demoSmootherPatch->Restore();
 	SAFE_DELETE(this->demoSmootherPatch)
 #endif
 	Command::Unhook("plugin_load", Engine::plugin_load_callback);

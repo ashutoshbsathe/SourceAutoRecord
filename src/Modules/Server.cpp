@@ -287,6 +287,7 @@ DETOUR(Server::PlayerRunCommand, CUserCmd *cmd, void *moveHelper) {
 
 	Cheats::AutoStrafe(slot, thisptr, cmd);
 	Cheats::CheckFloorReportals();
+	if (!sv_cheats.GetBool()) g_promoFlagsPatch->Restore(); // We only want to check this once per map load, to preserve the intended behavior.
 
 	inputHud.SetInputInfo(slot, cmd->buttons, {cmd->sidemove, cmd->forwardmove, cmd->upmove});
 
@@ -519,33 +520,33 @@ DETOUR_B(Server::AirMove) {
 
 	return Server::AirMove(thisptr);
 }
+
+Memory::Patch *g_aircontrolPatch;
+
 static void setAircontrol(int val) {
-	if (!server->aircontrol_fling_speed_addr) return;
+	if (!g_aircontrolPatch->IsInit()) return;
 	switch (val) {
 	case 0:
-		*server->aircontrol_fling_speed_addr = 300.0f * 300.0f;
+		g_aircontrolPatch->Restore();
 		break;
 	default:
-		*server->aircontrol_fling_speed_addr = INFINITY;
+		g_aircontrolPatch->Execute();
 		break;
 	}
 }
+
+Memory::Patch *g_portalsThruPortalsPatch;
+
 static void setPortalsThruPortals(bool val) {
-	uintptr_t tfp = (uintptr_t)server->TraceFirePortal;
-	if (!server->TraceFirePortal) return;
-#ifdef _WIN32
-	*(uint8_t *)(tfp + Offsets::portalsThruPortals) = val ? 0x00 : 0x0A;
-#else
-	if (sar.game->Is(SourceGame_EIPRelPIC)) {
-		*(uint8_t *)(tfp + Offsets::portalsThruPortals) = val ? 0x82 : 0x85;
-	} else if (sar.game->Is(SourceGame_PortalReloaded) || sar.game->Is(SourceGame_PortalStoriesMel)) {
-		*(uint8_t *)(tfp + Offsets::portalsThruPortals) = val ? 0xEB : 0x74;
+	if (!g_portalsThruPortalsPatch->IsInit()) return;
+	if (val) {
+		g_portalsThruPortalsPatch->Execute();
 	} else {
-		*(uint8_t *)(tfp + Offsets::portalsThruPortals) = val ? 0x85 : 0x84;
+		g_portalsThruPortalsPatch->Restore();
 	}
-#endif
 }
 Variable sar_portals_thru_portals("sar_portals_thru_portals", "0", "Allow firing portals through portals.\n");
+
 // cvar callbacks dont want to fucking work so we'll just do this bs
 ON_EVENT(PRE_TICK) {
 	setAircontrol(server->AllowsMovementChanges() ? sar_aircontrol.GetInt() : 0);
@@ -615,6 +616,26 @@ static void __cdecl AcceptInput_Hook(void *thisptr, const char *inputName, void 
 
 	if (sar_show_entinp.GetBool() && sv_cheats.GetBool()) {
 		console->Print("%.4d %s.%s(%s)\n", session->GetTick(), entName, inputName, parameter.ToString());
+	}
+
+	if (sar.game->Is(SourceGame_PortalStoriesMel)
+		&& client->GetChallengeStatus() == CMStatus::CHALLENGE
+		&& !engine->demoplayer->IsPlaying()
+		&& (!strcasecmp(className, "point_clientcommand") || !strcasecmp(className, "point_servercommand"))
+		&& !strcasecmp(inputName, "Command")) {
+		const char *command = parameter.ToString();
+		command += strspn(command, " \t\r\n");
+		if (!strncasecmp(command, "changelevel", 11) && strspn(command + 11, " \t\r\n") > 0) {
+			if (cm->EnsureStatsController()) {
+				// Complete after the map's fade, replacing the changelevel command entirely.
+				// RunScriptCode is a base entity input; queue OnLevelEnd so it reaches our hook.
+				inputName = "RunScriptCode";
+				parameter.fieldType = FIELD_STRING;
+				parameter.iszVal = "EntFire(\"portal_stats_controller\", \"OnLevelEnd\", 5.0, 0);";
+			} else {
+				console->Print("Could not obtain portal_stats_controller; keeping Mel's original elevator transition.\n");
+			}
+		}
 	}
 
 	// HACKHACK
@@ -781,11 +802,13 @@ static int (*GlobalEntity_GetIndex)(const char *);
 static void (*GlobalEntity_SetFlags)(int, int);
 
 static void resetCoopProgress() {
-	GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags0"), 0);
-	GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags1"), 0);
-	GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags2"), 0);
-	GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags3"), 0);
-	GlobalEntity_SetFlags(GlobalEntity_GetIndex("have_seen_dlc_tubes_reveal"), 0);
+	if (GlobalEntity_GetIndex && GlobalEntity_SetFlags) {
+		GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags0"), 0);
+		GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags1"), 0);
+		GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags2"), 0);
+		GlobalEntity_SetFlags(GlobalEntity_GetIndex("glados_spoken_flags3"), 0);
+		GlobalEntity_SetFlags(GlobalEntity_GetIndex("have_seen_dlc_tubes_reveal"), 0);
+	}
 	engine->ExecuteCommand("mp_mark_all_maps_incomplete", true);
 	engine->ExecuteCommand("mp_lock_all_taunts", true);
 }
@@ -825,8 +848,9 @@ float hostTimeWrap() {
 	return engine->GetHostTime();
 } 
 
-static char g_orig_check_stuck_code[6];
-static void *g_check_stuck_code;
+Memory::Patch *g_chatPatch;
+Memory::Patch *g_unblockChatPatch;
+Memory::Patch *g_checkStuckPatch;
 
 bool Server::Init() {
 	this->g_GameMovement = Interface::Create(this->Name(), "GameMovement001");
@@ -852,9 +876,13 @@ bool Server::Init() {
 		Memory::Deref<_CheckJumpButton>(baseOffset + Offsets::CheckJumpButton * sizeof(uintptr_t *), &Server::CheckJumpButtonBase);
 
 		auto aircontrol_fling_speed_addr = Memory::Scan(this->Name(), Offsets::aircontrol_fling_speedSig, Offsets::aircontrol_fling_speedOff);
+		g_aircontrolPatch = new Memory::Patch();
 		if (aircontrol_fling_speed_addr) {
-			this->aircontrol_fling_speed_addr = Memory::Deref<float *>(aircontrol_fling_speed_addr);
-			Memory::UnProtect(this->aircontrol_fling_speed_addr, 4);
+			unsigned char bytes[4];
+			float infinityValue = INFINITY;
+			std::memcpy(bytes, &infinityValue, sizeof(bytes));
+			g_aircontrolPatch->Execute(Memory::Deref<uintptr_t>(aircontrol_fling_speed_addr), bytes, 4);
+			g_aircontrolPatch->Restore();
 		}
 	}
 
@@ -892,11 +920,18 @@ bool Server::Init() {
 		this->g_ServerGameDLL->Hook(Server::ApplyGameSettings_Hook, Server::ApplyGameSettings, Offsets::ApplyGameSettings);
 	}
 
-	GlobalEntity_GetIndex = (int (*)(const char *))Memory::Scan(this->Name(), Offsets::GlobalEntity_GetIndex);
-	GlobalEntity_SetFlags = (void (*)(int, int))Memory::Scan(this->Name(), Offsets::GlobalEntity_SetFlags);
+	{
+		auto GlobalEntity_GetIndex_addr = Memory::Scan(this->Name(), Offsets::GlobalEntity_GetIndex);
+		auto GlobalEntity_SetFlags_addr = Memory::Scan(this->Name(), Offsets::GlobalEntity_SetFlags);
+		if (GlobalEntity_GetIndex_addr && GlobalEntity_SetFlags_addr) {
+			GlobalEntity_GetIndex = (int (*)(const char *))GlobalEntity_GetIndex_addr;
+			GlobalEntity_SetFlags = (void (*)(int, int))GlobalEntity_SetFlags_addr;
+		}
+	}
 
 	// Remove the limit on how quickly you can use 'say', and also hook it
 	Command::Hook("say", Server::say_callback_hook, Server::say_callback);
+	g_chatPatch = new Memory::Patch();
 	if (say_callback) {
 		auto insn_addr = (uintptr_t)say_callback + Offsets::say_callback_insn;
 		// This is the location of an ADDSD instruction which adds 0.66
@@ -904,33 +939,38 @@ bool Server::Init() {
 		// always be able to chat again! We can just do this by changing
 		// the third byte from 0x58 to 0x5C, hence making the full
 		// opcode start with F2 0F 5C.
-		Memory::UnProtect((void *)(insn_addr + 2), 1);
 		if (*(char *)(insn_addr + 2) == 0x58) {
-			*(char *)(insn_addr + 2) = 0x5C;
+			unsigned char patchByte = 0x5C;
+			g_chatPatch->Execute((uintptr_t)(insn_addr + 2), &patchByte, 1);
 		} else {
-			console->DevMsg("Failed to uncap chat time. insn was %02X\n", *(char *)(insn_addr + 2));
+			console->Warning("Failed to uncap chat time. insn was %02X\n", *(char *)(insn_addr + 2));
 		}
 	}
-	auto Host_Say = Memory::Scan(this->Name(), Offsets::Host_Say);
-	if (Host_Say) {
-		auto insn_addr = Host_Say + Offsets::Host_Say_insn;
+	auto Host_Say_insn = Memory::Scan(this->Name(), Offsets::Host_Say, Offsets::Host_Say_insn);
+	g_unblockChatPatch = new Memory::Patch();
+	if (Host_Say_insn) {
 		// FIXME: This also disables the "ignoremsg" client command
 		// functionality.
 		// This is the location of a JZ instruction which jumps if the
 		// chat sender is dead but recipient is alive, blocking
 		// messages. We just change it to a JO, which will never jump.
-		Memory::UnProtect((void *)insn_addr, 1);
-		if (*(char *)insn_addr == 0x74) {
-			*(char *)insn_addr = 0x70;
+		if ((*(char *)Host_Say_insn & 0xFF) == Offsets::Host_Say_from) {
+			unsigned char patchByte = Offsets::Host_Say_to;
+			g_unblockChatPatch->Execute((uintptr_t)Host_Say_insn, &patchByte, 1);
 		} else {
-			console->DevMsg("Failed to unblock chat when dead. insn was %02X\n", *(char *)insn_addr);
+			console->Warning("Failed to unblock chat. insn was %02X\n", *(char *)Host_Say_insn);
 		}
 	}
 
 	// find the TraceFirePortal function
 	TraceFirePortal = (_TraceFirePortal)Memory::Scan(this->Name(), Offsets::TraceFirePortal);
+	g_portalsThruPortalsPatch = new Memory::Patch();
+	if (TraceFirePortal && Offsets::portalsThruPortals) {
+		unsigned char portalsThruPortalsValOn = Offsets::portalsThruPortalsValOn;
+		g_portalsThruPortalsPatch->Execute((uintptr_t)TraceFirePortal + Offsets::portalsThruPortals, &portalsThruPortalsValOn, 1);
+		g_portalsThruPortalsPatch->Restore();
+	}
 	FindPortal = (_FindPortal)Memory::Scan(this->Name(), Offsets::FindPortal);
-	if (TraceFirePortal) Memory::UnProtect((void *)((uintptr_t)TraceFirePortal + Offsets::portalsThruPortals), 1); // see setPortalsThruPortals
 
 	ViewPunch = (decltype(ViewPunch))Memory::Scan(this->Name(), Offsets::ViewPunch);
 
@@ -947,17 +987,19 @@ bool Server::Init() {
 
 	// a call to Plat_FloatTime in CGameMovement::CheckStuck
 	auto code = Memory::Scan(this->Name(), Offsets::CheckStuck_FloatTime);
+	g_checkStuckPatch = new Memory::Patch();
 	if (code) {
-		Memory::UnProtect((void *)code, sizeof g_orig_check_stuck_code);
-		memcpy(g_orig_check_stuck_code, (void *)code, sizeof g_orig_check_stuck_code);
-
-		*(uint8_t *)code = 0xE8;
-		*(uint32_t *)(code + 1) = (uint32_t)&hostTimeWrap - (code + 5);
 #ifdef _WIN32
-		*(uint8_t *)(code + 5) = 0x90; // nop
+		unsigned char checkStuckBytes[6];
+#else
+		unsigned char checkStuckBytes[5];
 #endif
-
-		g_check_stuck_code = (void *)code;
+		checkStuckBytes[0] = 0xE8; // call
+		*(uint32_t *)(checkStuckBytes + 1) = (uint32_t)&hostTimeWrap - (code + 5);
+#ifdef _WIN32
+		checkStuckBytes[5] = 0x90; // nop
+#endif
+		g_checkStuckPatch->Execute((uintptr_t)code, checkStuckBytes, sizeof checkStuckBytes);
 	}
 
 	if (sar.game->Is(SourceGame_Portal2 | SourceGame_Portal2_2011)) {
@@ -976,7 +1018,10 @@ bool Server::Init() {
 	}
 
 	if (sar.game->Is(SourceGame_Portal2 | SourceGame_Portal2_2011)) {
-		CreateViewModel = Memory::Read<void(__rescall *)(void *, int)>(Memory::Scan(this->Name(), Offsets::CreateViewModel, 1));
+		auto CreateViewModel_addr = Memory::Scan(this->Name(), Offsets::CreateViewModel, 1);
+		if (CreateViewModel_addr) {
+			CreateViewModel = Memory::Read<void(__rescall *)(void *, int)>(CreateViewModel_addr);
+		}
 	}
 
 	sv_cheats = Variable("sv_cheats");
@@ -1036,9 +1081,13 @@ DETOUR_COMMAND(Server::say) {
 }
 void Server::Shutdown() {
 	Command::Unhook("say", Server::say_callback);
-	setAircontrol(0);
-	setPortalsThruPortals(false);
-	if (g_check_stuck_code) memcpy(g_check_stuck_code, g_orig_check_stuck_code, sizeof g_orig_check_stuck_code);
+
+	SAFE_DELETE(g_aircontrolPatch);
+	SAFE_DELETE(g_portalsThruPortalsPatch);
+	SAFE_DELETE(g_chatPatch);
+	SAFE_DELETE(g_unblockChatPatch);
+	SAFE_DELETE(g_checkStuckPatch);
+
 	Interface::Delete(this->gEntList);
 	Interface::Delete(this->g_GameMovement);
 	Interface::Delete(this->g_ServerGameDLL);

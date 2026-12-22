@@ -10,6 +10,7 @@
 #	define MAX_PATH 4096
 #endif
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -48,6 +49,13 @@ namespace Memory {
 		bool Execute(uintptr_t location, unsigned char *bytes, size_t size);
 		template <size_t size>
 		bool Execute(uintptr_t location, unsigned char (&bytes)[size]) {
+			return Execute(location, bytes, size);
+		}
+		bool Execute(unsigned char *bytes, size_t size) {
+			return Execute(location, bytes, size);
+		}
+		template <size_t size>
+		bool Execute(unsigned char (&bytes)[size]) {
 			return Execute(location, bytes, size);
 		}
 		bool Restore();

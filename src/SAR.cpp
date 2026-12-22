@@ -21,6 +21,7 @@
 #include "Features/Stats/StatsCounter.hpp"
 #include "Game.hpp"
 #include "Hook.hpp"
+#include "InstanceIdentifier.hpp"
 #include "Interface.hpp"
 #include "Modules.hpp"
 #include "Variable.hpp"
@@ -28,6 +29,64 @@
 SAR sar;
 EXPOSE_SINGLE_INTERFACE_GLOBALVAR(SAR, IServerPluginCallbacks, INTERFACEVERSION_ISERVERPLUGINCALLBACKS, sar);
 
+static ConCommand *g_deferred_LoadCommand = nullptr;
+static Engine::_Cbuf_AddText g_deferred_CbufAddText = nullptr;
+static CUtlVector<IConsoleDisplayFunc *> *g_deferred_DisplayFuncs = nullptr;
+
+static void sar_deferred_load_callback(const CCommand &args) {
+	// are we there yet
+	// This should be changed in a similar-ish place as autoexec (before)
+	if (g_deferred_DisplayFuncs->m_Size == 0) {
+		// no, try again next tick
+		g_deferred_CbufAddText(0, "sar_deferred_load\n", 1);
+		return;
+	}
+
+	if (sar.Load(nullptr, nullptr)) {
+		tier1->UnregisterConCommand(tier1->g_pCVar->ThisPtr(), g_deferred_LoadCommand);
+	}
+}
+
+static bool DeferLoad() {
+	auto engineClient = Interface::Create(MODULE("engine"), "VEngineClient015", false);
+	if (engineClient) {
+		auto ClientCmd = engineClient->Original(Offsets::ClientCmd);
+		Memory::Read<Engine::_Cbuf_AddText>(ClientCmd + Offsets::Cbuf_AddText, &g_deferred_CbufAddText);
+		Interface::Delete(engineClient);
+	}
+
+	if (g_deferred_CbufAddText) {
+		// first attempt, create the command
+		// poor man's Command::Register()
+		if (!g_deferred_LoadCommand) {
+			g_deferred_LoadCommand = new ConCommand("sar_deferred_load", sar_deferred_load_callback, "", FCVAR_HIDDEN, nullptr);
+			*(void **)g_deferred_LoadCommand = tier1->ConCommand_VTable;
+		}
+		tier1->RegisterConCommand(tier1->g_pCVar->ThisPtr(), g_deferred_LoadCommand);
+		g_deferred_DisplayFuncs = tier1->m_DisplayFuncs;
+		g_deferred_CbufAddText(0, "sar_deferred_load\n", 0);
+		console->DevMsg("SAR: Deferred load\n");
+	} else {
+		console->Warning("SAR: Failed to load SourceAutoRecord!\n");
+	}
+
+
+	tier1->Shutdown();
+	InstanceIdentifier::Free();
+	curl_global_cleanup();
+	SAFE_DELETE(sar.features)
+	SAFE_DELETE(sar.cheats)
+	SAFE_DELETE(sar.modules)
+	SAFE_DELETE(sar.plugin)
+	SAFE_DELETE(sar.game)
+	SAFE_DELETE(tier1)
+	SAFE_DELETE(console)
+	CrashHandler::Cleanup();
+	return g_deferred_CbufAddText != nullptr;
+	
+	// sar.Unload();
+	// return g_deferred_CbufAddText != nullptr;
+}
 
 bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerFactory) {
 	printf("SAR: Load started\n");
@@ -61,9 +120,13 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 		CrashHandler::Init();
 
 		curl_global_init(CURL_GLOBAL_ALL);
+		InstanceIdentifier::Claim();
 
 		tier1 = new Tier1();
 		if (tier1->Init()) {
+			if (tier1->m_DisplayFuncs->m_Size == 0) {
+				return DeferLoad();
+			}
 			printf("SAR: Adding features...\n");
 			this->features->AddFeature<Cvars>(&cvars);
 			this->features->AddFeature<Session>(&session);
@@ -106,6 +169,7 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 			this->modules->AddModule<Matchmaking>(&matchmaking);
 			this->modules->AddModule<SteamAPI>(&steam);
 			this->modules->AddModule<VPhysics>(&vphysics);
+			this->modules->AddModule<VScript>(&vscript);
 			this->modules->InitAll();
 
 			SarInitHandler::RunAll();
@@ -251,6 +315,8 @@ void SAR::Unload() {
 	if (tier1) {
 		tier1->Shutdown();
 	}
+
+	InstanceIdentifier::Free();
 
 	SAFE_DELETE(sar.features)
 	SAFE_DELETE(sar.cheats)

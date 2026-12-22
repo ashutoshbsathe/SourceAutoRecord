@@ -57,9 +57,12 @@ Variable leaderboard_open;
 Variable gameui_activate;
 Variable gameui_allowescape;
 Variable gameui_preventescape;
+Variable gameui_allowescapetoshow;
 Variable setpause;
+Variable unpause;
 Variable snd_ducktovolume;
 Variable say;
+Variable disconnect;
 
 Variable cl_cmdrate;
 Variable cl_updaterate;
@@ -67,6 +70,7 @@ Variable cl_chat_active;
 Variable ss_pipsplit;
 Variable ss_pipscale;
 Variable ss_verticalsplit;
+Variable ss_force_primary_fullscreen;
 
 Variable sar_disable_coop_score_hud("sar_disable_coop_score_hud", "0", "Disables the coop score HUD which appears in demo playback.\n");
 Variable sar_disable_save_status_hud("sar_disable_save_status_hud", "0", "Disables the saving/saved HUD which appears when you make a save.\n");
@@ -144,7 +148,7 @@ DECL_CVAR_CALLBACK(cl_viewmodelfov) {
 	fovChanger->Force();
 }
 
-ClientEnt *Client::GetPlayer(int index) {
+ClientEnt *Client::GetEntity(int index) {
 	if ((index & Offsets::ENT_ENTRY_MASK) == Offsets::ENT_ENTRY_MASK) {
 		return nullptr;
 	}
@@ -201,6 +205,20 @@ void Client::MultiColorChat(const std::vector<std::pair<Color, std::string>> &co
 	}
 
 	client->ChatPrintf(client->g_HudChat->ThisPtr(), 0, 0, fmt.c_str());
+}
+
+void Client::ShowLocator(Vector position, Vector normal, Color color) {
+	if (!PrecacheParticleSystem || !DispatchParticleEffect) return;
+	Vector colorAsVector = {(float)color.r, (float)color.g, (float)color.b};
+	QAngle angles;
+
+	Vector pseudoup = fabsf(normal.z) < 0.999f ? Vector{0, 0, 1} : Vector{1, 0, 0};
+
+	Math::VectorAngles(normal, pseudoup, &angles);
+	angles.x += 90.0f;
+
+	PrecacheParticleSystem("command_target_ping");
+	DispatchParticleEffect("command_target_ping", position, colorAsVector, angles, nullptr, 0, nullptr);
 }
 
 void Client::SetMouseActivated(bool state) {
@@ -337,18 +355,44 @@ DETOUR_T(const char *, Client::GetName) {
 	return Client::GetName(thisptr);
 }
 
-static bool g_leaderboardOpen = false;
-static bool g_leaderboardWillClose = false;
+static void *(*GetPortalLeaderboardManager)() = nullptr;
+static unsigned int challengeLeaderboardPreloadGeneration = 0;
+
+static void PreloadChallengeLeaderboard(const std::string &mapName, unsigned int generation, int attempts = 0) {
+	if (generation != challengeLeaderboardPreloadGeneration || sar_disable_challenge_stats_hud.GetInt() != -1) return;
+	if (!GetPortalLeaderboardManager || !Client::GetLeaderboard) return;
+
+	auto currentMap = engine->GetLevelNameShort(engine->engineClient->ThisPtr());
+	if (!currentMap || mapName != currentMap) return;
+
+	auto manager = GetPortalLeaderboardManager();
+	if (manager && Client::GetLeaderboard(manager, mapName.c_str())) return;
+
+	// The native panel retries while Steam or another leaderboard request is busy.
+	if (attempts < 600) {
+		Scheduler::InHostTicks(1, [mapName, generation, attempts]() {
+			PreloadChallengeLeaderboard(mapName, generation, attempts + 1);
+		});
+	}
+}
+
 DETOUR_COMMAND(Client::openleaderboard) {
 	Client::openleaderboard_callback(args);
 
 	if (args.ArgC() == 2 && !strcmp(args[1], "4") && client->GetChallengeStatus() == CMStatus::CHALLENGE) {
-		g_leaderboardOpen = true;
+		if (sar_disable_challenge_stats_hud.GetInt() == -1 && GetPortalLeaderboardManager && Client::GetLeaderboard) {
+			auto mapName = engine->GetLevelNameShort(engine->engineClient->ThisPtr());
+			if (mapName && mapName[0]) {
+				PreloadChallengeLeaderboard(mapName, ++challengeLeaderboardPreloadGeneration);
+			}
+		}
+
+		client->g_leaderboardOpen = true;
 		auto ticks = 6;
 		if (sar_disable_challenge_stats_hud.GetInt() > 1) ticks = sar_disable_challenge_stats_hud.GetInt();
 		Scheduler::InHostTicks(ticks, []() {
-			if (sar.game->Is(SourceGame_Portal2) && sar_disable_challenge_stats_hud.GetInt() > 0 && (!engine->IsCoop() || engine->IsOrange() || g_leaderboardWillClose)) {
-				g_leaderboardWillClose = false;
+			if (sar.game->Is(SourceGame_Portal2) && sar_disable_challenge_stats_hud.GetInt() > 0 && (!engine->IsCoop() || engine->IsOrange() || client->g_leaderboardWillClose)) {
+				client->g_leaderboardWillClose = false;
 				engine->ExecuteCommand("-leaderboard");
 			}
 		});
@@ -424,6 +468,7 @@ static SourceColor UTIL_Portal_Color_Detour(int iPortal, int iTeamNumber) {
 Hook UTIL_Portal_Color_Hook(&UTIL_Portal_Color_Detour);
 
 Color SARUTIL_Portal_Color(int iPortal, int iTeamNumber) {
+	if (!UTIL_Portal_Color) return Color(255, 0, 0);
 	SourceColor col = UTIL_Portal_Color(iPortal, iTeamNumber);
 	return Color(col.r(), col.g(), col.b());
 }
@@ -453,7 +498,7 @@ ON_INIT {
 	NetMessage::RegisterHandler(LEADERBOARD_MESSAGE_TYPE, +[](const void *data, size_t size) {
 		// TODO: Investigate why this sometimes doesn't work - AMJ 2024-04-25
 		if (sar_disable_challenge_stats_hud_partner.GetBool()) {
-			g_leaderboardWillClose = true;
+			client->g_leaderboardWillClose = true;
 			engine->ExecuteCommand("-leaderboard");
 		} });
 }
@@ -467,8 +512,8 @@ DETOUR_COMMAND(Client::closeleaderboard) {
 
 	Client::closeleaderboard_callback(args);
 
-	if (g_leaderboardOpen) {
-		g_leaderboardOpen = false;
+	if (client->g_leaderboardOpen) {
+		client->g_leaderboardOpen = false;
 		NetMessage::SendMsg(LEADERBOARD_MESSAGE_TYPE, 0, 0);
 	}
 }
@@ -826,6 +871,12 @@ Hook g_DrawOpaqueRenderablesHook(&Client::DrawOpaqueRenderables_Hook);
 
 extern Hook g_CalcViewModelLagHook;
 DETOUR_T(void, Client::CalcViewModelLag, Vector &origin, QAngle &angles, QAngle &original_angles) {
+	if (tasPlayer->IsRunning() && !tasPlayer->IsUsingTools() && sar_tas_use_raw_interpolation.GetBool()) {
+		auto offset = tasControllers[GET_SLOT()]->GetExtraMouseSamplesAngles();
+		angles.x += offset.x;
+		angles.y += offset.y;
+	}
+
 	if (sar_disable_weapon_sway.GetBool()) {
 		return;
 	}
@@ -982,6 +1033,12 @@ bool Client::Init() {
 	if (this->g_ClientDLL) {
 		this->GetAllClasses = this->g_ClientDLL->Original<_GetAllClasses>(Offsets::GetAllClasses, readJmp);
 		this->FrameStageNotify = this->g_ClientDLL->Original<_FrameStageNotify>(Offsets::GetAllClasses + 27);
+
+		Client::DispatchParticleEffect = (Client::_DispatchParticleEffect)Memory::Scan(this->Name(), Offsets::DispatchParticleEffect);
+		Client::PrecacheParticleSystem = (Client::_PrecacheParticleSystem)Memory::Scan(this->Name(), Offsets::PrecacheParticleSystem);
+		
+		Client::GetCurrentTonemappingSystem = (Client::_GetCurrentTonemappingSystem)Memory::Scan(this->Name(), Offsets::GetCurrentTonemappingSystem);
+		Client::ResetToneMapping = (Client::_ResetToneMapping)Memory::Scan(this->Name(), Offsets::ResetToneMapping);
 
 		this->g_ClientDLL->Hook(Client::LevelInitPreEntity_Hook, Client::LevelInitPreEntity, Offsets::LevelInitPreEntity);
 
@@ -1161,6 +1218,12 @@ bool Client::Init() {
 
 	if (sar.game->Is(SourceGame_Portal2)) {
 		Client::CalcViewModelLag = (decltype(Client::CalcViewModelLag))Memory::Scan(client->Name(), Offsets::CalcViewModelLag);
+
+		GetPortalLeaderboardManager = (decltype(GetPortalLeaderboardManager))Memory::Scan(client->Name(), Offsets::CPortalLeaderboardManager_Get);
+		Client::GetLeaderboard = (decltype(Client::GetLeaderboard))Memory::Scan(client->Name(), Offsets::CPortalLeaderboardManager_GetLeaderboard);
+		if (!GetPortalLeaderboardManager || !Client::GetLeaderboard) {
+			console->DevWarning("Failed to initialize challenge leaderboard preload\n");
+		}
 	}
 
 	g_CalcViewModelLagHook.SetFunc(Client::CalcViewModelLag);
@@ -1242,15 +1305,19 @@ bool Client::Init() {
 	gameui_activate = Variable("gameui_activate");
 	gameui_allowescape = Variable("gameui_allowescape");
 	gameui_preventescape = Variable("gameui_preventescape");
+	gameui_allowescapetoshow = Variable("gameui_allowescapetoshow");
 	setpause = Variable("setpause");
+	unpause = Variable("unpause");
 	snd_ducktovolume = Variable("snd_ducktovolume");
 	say = Variable("say");
+	disconnect = Variable("disconnect");
 	cl_cmdrate = Variable("cl_cmdrate");
 	cl_updaterate = Variable("cl_updaterate");
 	cl_chat_active = Variable("cl_chat_active");
 	ss_pipsplit = Variable("ss_pipsplit");
 	ss_pipscale = Variable("ss_pipscale");
 	ss_verticalsplit = Variable("ss_verticalsplit");
+	ss_force_primary_fullscreen = Variable("ss_force_primary_fullscreen");
 	cl_viewmodelfov = Variable("cl_viewmodelfov");
 
 	CVAR_HOOK_AND_CALLBACK(cl_fov);
@@ -1273,8 +1340,6 @@ void Client::Shutdown() {
 	Command::Unhook("playvideo_end_level_transition", Client::playvideo_end_level_transition_callback);
 	Command::Unhook("+leaderboard", Client::openleaderboard_callback);
 	Command::Unhook("unpause", Client::closeleaderboard_callback);
-	g_drawPortalPatch->Restore();
-	g_drawPortalGhostPatch->Restore();
 	SAFE_DELETE(g_drawPortalPatch);
 	SAFE_DELETE(g_drawPortalGhostPatch);
 }
