@@ -5,16 +5,17 @@
       "id": "3750451721",
       "map": "workshop/17093866141393312246/1782237070",
       "title": "Dual-Role Laser (testchamber_002)",
-      "tier": "Easy",
+      "tier": "Gate",
       "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3750451721",
       "rating": 5,
       "solved": true,
       "tags": [
         "clever-aha",
         "clean-visuals",
-        "author-original"
+        "author-original",
+        "competence-gate"
       ],
-      "notes": "Original zero-contamination laser cube anchor chamber."
+      "notes": "Basic competence & harness validity gate (author-original zero-contamination anchor)."
     },
     {
       "id": "885607481",
@@ -108,6 +109,19 @@
       "notes": "somewhat tricky exuection. need to shoot blind but very cool otherwise"
     },
     {
+      "id": "1349853768",
+      "map": "workshop/927053855830294446/1522623535",
+      "title": "Azorae's Stride",
+      "tier": "Hard-Tricky",
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1349853768",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha"
+      ],
+      "notes": "azorae's stride -- our resident difficult map"
+    },
+    {
       "id": "1860304337",
       "map": "workshop/778482943133663490/1568059096",
       "title": "Paradigm",
@@ -119,21 +133,6 @@
         "clever-aha"
       ],
       "notes": "classic demon arisen. gg"
-    },
-    {
-      "id": "2057494469",
-      "map": "workshop/1016067187827024913/reliq11",
-      "title": "Reliquiae #11",
-      "tier": "Hard-Tricky",
-      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2057494469",
-      "rating": 5,
-      "solved": false,
-      "tags": [
-        "clever-aha",
-        "execution-heavy",
-        "obscure-panel"
-      ],
-      "notes": "very tricky, also custom visuals unsure if our systems will work first class? but its incredibly fun. devilishly small puzzle with tricky angles, all about alignment, you literally have to align laser cube across THREE axes"
     },
     {
       "id": "1985844780",
@@ -156,6 +155,23 @@
       "solved": false,
       "tags": [],
       "notes": "has 2 subchambers -- first introduces the mechanic, the other tests the application"
+    },
+    {
+      "id": "2057494469",
+      "map": "workshop/1016067187827024913/reliq11",
+      "title": "Reliquiae #11",
+      "tier": "Hard-Tricky",
+      "scored": false,
+      "workshop_url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2057494469",
+      "rating": 5,
+      "solved": false,
+      "tags": [
+        "clever-aha",
+        "execution-heavy",
+        "obscure-panel",
+        "unscored"
+      ],
+      "notes": "kept as #13 unscored bonus map. devilishly small puzzle with tricky angles, all about alignment, you literally have to align laser cube across THREE axes"
     }
   ]
 }

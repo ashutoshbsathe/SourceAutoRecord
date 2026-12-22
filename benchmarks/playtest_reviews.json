@@ -422,13 +422,18 @@
     "updated_at": "2026-12-17T19:45:38"
   },
   "3750451721": {
-    "verdict": "reject",
-    "tier": "Easy",
-    "solved": false,
-    "rating": null,
-    "tags": [],
-    "notes": "trivial",
-    "updated_at": "2026-12-17T19:45:48"
+    "verdict": "include",
+    "tier": "Gate",
+    "solved": true,
+    "rating": 5,
+    "tags": [
+      "clever-aha",
+      "clean-visuals",
+      "author-original",
+      "competence-gate"
+    ],
+    "notes": "Basic competence & harness validity gate (author-original zero-contamination anchor).",
+    "updated_at": "2026-12-22T20:26:00"
   },
   "99963239": {
     "verdict": "maybe",
@@ -730,7 +735,7 @@
     "updated_at": "2026-12-17T20:29:16"
   },
   "1349853768": {
-    "verdict": "",
+    "verdict": "include",
     "tier": "Hard-Tricky",
     "solved": false,
     "rating": 5,
@@ -738,7 +743,7 @@
       "clever-aha"
     ],
     "notes": "azorae's stride -- our resident difficult map",
-    "updated_at": "2026-12-17T20:30:33"
+    "updated_at": "2026-12-22T20:26:00"
   },
   "722242106": {
     "verdict": "maybe",

@@ -195,7 +195,9 @@ def test_suite_v1_manifest_and_download_suite_cached(
 
     suite_path = Path(__file__).resolve().parents[2] / 'benchmarks/suite_v1.json'
     entries = load_map_entries(str(suite_path))
-    assert len(entries) == 12
+    assert len(entries) == 13
+    assert sum(1 for e in entries if e.get('scored', True)) == 12
+    assert entries[-1]['id'] == '2057494469' and entries[-1].get('scored') is False
     assert any(e['id'] == '3750451721' for e in entries)
     assert all(e['map'].startswith('workshop/') and e.get('tier') for e in entries)
 
