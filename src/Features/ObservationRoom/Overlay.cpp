@@ -73,7 +73,7 @@ struct Fonts {
 	Surface::HFont title = 0;
 	Surface::HFont button = 0;
 	Surface::HFont body = 0;
-	Surface::HFont small = 0;
+	Surface::HFont caption = 0;
 
 	void Ensure(int sh) {
 		if (cachedSh == sh && title != 0) return;
@@ -92,7 +92,7 @@ struct Fonts {
 		title = pick("UniversLTStd-BoldCn", "UniversLTStd-Cn", std::max(18, static_cast<int>(std::lround(30 * s))));
 		button = pick("UniversLTStd-BoldCn", "UniversLTStd-Cn", std::max(15, static_cast<int>(std::lround(22 * s))));
 		body = pick("UniversLTStd-Cn", "Helvetica", std::max(14, static_cast<int>(std::lround(19 * s))));
-		small = pick("UniversLTStd-Cn", "Helvetica", std::max(12, static_cast<int>(std::lround(16 * s))));
+		caption = pick("UniversLTStd-Cn", "Helvetica", std::max(12, static_cast<int>(std::lround(16 * s))));
 		cachedSh = sh;
 	}
 };
@@ -121,7 +121,7 @@ const Color kNextRowBg{66, 142, 192, 46};
 struct TextRow {
 	std::string text;
 	Color color;
-	bool small = false;
+	bool isSmall = false;
 };
 
 struct ActionButton {
@@ -225,16 +225,16 @@ int RenderDialog(
 	const int titleH = surface->GetFontHeight(g_fonts.title);
 	const int btnH = surface->GetFontHeight(g_fonts.button);
 	const int bodyH = surface->GetFontHeight(g_fonts.body);
-	const int smallH = surface->GetFontHeight(g_fonts.small);
+	const int smallH = surface->GetFontHeight(g_fonts.caption);
 	const int btnBoxH = btnH + btnPadY * 2;
 
 	int maxContentW = surface->GetFontLength(g_fonts.title, "%s", title.c_str());
 	if (!subtitle.empty()) {
-		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.small, "%s", subtitle.c_str()));
+		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.caption, "%s", subtitle.c_str()));
 	}
 	for (const auto &n : notes) {
 		if (n.text.empty()) continue;
-		Surface::HFont f = n.small ? g_fonts.small : g_fonts.body;
+		Surface::HFont f = n.isSmall ? g_fonts.caption : g_fonts.body;
 		maxContentW = std::max(maxContentW, surface->GetFontLength(f, "%s", n.text.c_str()));
 	}
 	for (const auto &b : buttons) {
@@ -242,7 +242,7 @@ int RenderDialog(
 		maxContentW = std::max(maxContentW, bw);
 	}
 	if (!footer.empty()) {
-		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.small, "%s", footer.c_str()));
+		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.caption, "%s", footer.c_str()));
 	}
 
 	int minW = static_cast<int>(std::lround(520 * s));
@@ -253,7 +253,7 @@ int RenderDialog(
 	if (!subtitle.empty()) h += smallH + rowGap;
 	h += rowGap;  // rule under header
 	for (const auto &n : notes) {
-		h += n.text.empty() ? rowGap : ((n.small ? smallH : bodyH) + rowGap);
+		h += n.text.empty() ? rowGap : ((n.isSmall ? smallH : bodyH) + rowGap);
 	}
 	if (!notes.empty() && !buttons.empty()) h += rowGap;
 	for (size_t i = 0; i < buttons.size(); ++i) {
@@ -273,7 +273,7 @@ int RenderDialog(
 	curY += titleH + rowGap;
 
 	if (!subtitle.empty()) {
-		surface->DrawTxt(g_fonts.small, x + padX, curY, kApertureBlue, "%s", subtitle.c_str());
+		surface->DrawTxt(g_fonts.caption, x + padX, curY, kApertureBlue, "%s", subtitle.c_str());
 		curY += smallH + rowGap;
 	}
 
@@ -285,9 +285,9 @@ int RenderDialog(
 			curY += rowGap;
 			continue;
 		}
-		Surface::HFont f = n.small ? g_fonts.small : g_fonts.body;
+		Surface::HFont f = n.isSmall ? g_fonts.caption : g_fonts.body;
 		surface->DrawTxt(f, x + padX, curY, n.color, "%s", n.text.c_str());
-		curY += (n.small ? smallH : bodyH) + rowGap;
+		curY += (n.isSmall ? smallH : bodyH) + rowGap;
 	}
 
 	if (!notes.empty() && !buttons.empty()) curY += rowGap;
@@ -329,7 +329,7 @@ int RenderDialog(
 	if (!footer.empty()) {
 		curY += rowGap * 2;
 		surface->DrawRect(kRuleColor, x + padX, curY - rowGap, x + w - padX, curY - rowGap + 1);
-		surface->DrawTxt(g_fonts.small, x + padX, curY, kMutedText, "%s", footer.c_str());
+		surface->DrawTxt(g_fonts.caption, x + padX, curY, kMutedText, "%s", footer.c_str());
 	}
 
 	g_hover.Update(scr, hoveredId);
@@ -348,7 +348,7 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 	const int rowGap = std::max(4, static_cast<int>(std::lround(6 * s)));
 	const int titleH = surface->GetFontHeight(g_fonts.title);
 	const int bodyH = surface->GetFontHeight(g_fonts.body);
-	const int smallH = surface->GetFontHeight(g_fonts.small);
+	const int smallH = surface->GetFontHeight(g_fonts.caption);
 	const int btnH = surface->GetFontHeight(g_fonts.button);
 	const int schedRowH = smallH + std::max(4, static_cast<int>(std::lround(6 * s)));
 
@@ -364,8 +364,29 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 		? "All scheduled chambers complete — thank you!"
 		: ("Next: " + DescribeCurrentChamber(st));
 	std::string listHint = "CHAMBERS  —  CLICK ANY TO PLAY OR RETRY";
-	std::string footer = Utils::ssprintf("Saved locally: %zu file(s) in submissions/%s/",
-		st.pending_uploads.size(), st.participant_id.c_str());
+	auto sync = obs.uploader.GetSyncStatus();
+	std::string footer;
+	Color footerColor = kMutedText;
+	switch (sync.state) {
+		case ObsRoom::SyncState::ALL_SYNCED:
+			footer = "All synced";
+			footerColor = kSoftGreen;
+			break;
+		case ObsRoom::SyncState::UPLOADING:
+			footer = Utils::ssprintf("Uploading... (%zu left)", sync.pending_count);
+			footerColor = kApertureBlue;
+			break;
+		case ObsRoom::SyncState::OFFLINE:
+			footer = Utils::ssprintf("Offline (%zu pending) — open Submissions Folder to submit manually", sync.pending_count);
+			footerColor = kSoftAmber;
+			break;
+		case ObsRoom::SyncState::LOCAL_ONLY:
+		default:
+			footer = Utils::ssprintf("Local only — %zu file(s) in submissions/%s/",
+				st.pending_uploads.size(), st.participant_id.c_str());
+			footerColor = kMutedText;
+			break;
+	}
 
 	// Precompute anonymized schedule rows (c00..c12 in participant's counterbalanced order).
 	struct SchedRow {
@@ -408,24 +429,24 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 		rows.push_back(std::move(r));
 	}
 
-	const int colCodeW = surface->GetFontLength(g_fonts.small, "c99") + static_cast<int>(std::lround(18 * s));
-	const int colPhaseW = surface->GetFontLength(g_fonts.small, "Part 1") + static_cast<int>(std::lround(24 * s));
+	const int colCodeW = surface->GetFontLength(g_fonts.caption, "c99") + static_cast<int>(std::lround(18 * s));
+	const int colPhaseW = surface->GetFontLength(g_fonts.caption, "Part 1") + static_cast<int>(std::lround(24 * s));
 	int colStatusW = 0;
 	for (const auto &r : rows) {
-		colStatusW = std::max(colStatusW, surface->GetFontLength(g_fonts.small, "%s", r.status.c_str()));
+		colStatusW = std::max(colStatusW, surface->GetFontLength(g_fonts.caption, "%s", r.status.c_str()));
 	}
 	int schedW = colCodeW + colPhaseW + colStatusW + static_cast<int>(std::lround(24 * s));
 
 	int maxContentW = std::max({
 		surface->GetFontLength(g_fonts.title, "%s", title.c_str()),
-		surface->GetFontLength(g_fonts.small, "%s", subtitle.c_str()),
+		surface->GetFontLength(g_fonts.caption, "%s", subtitle.c_str()),
 		surface->GetFontLength(g_fonts.body, "%s", nextLine.c_str()),
-		surface->GetFontLength(g_fonts.small, "%s", listHint.c_str()),
-		surface->GetFontLength(g_fonts.small, "%s", footer.c_str()),
+		surface->GetFontLength(g_fonts.caption, "%s", listHint.c_str()),
+		surface->GetFontLength(g_fonts.caption, "%s", footer.c_str()),
 		schedW,
 	});
 	if (!obs.status_banner.empty()) {
-		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.small, "%s", obs.status_banner.c_str()));
+		maxContentW = std::max(maxContentW, surface->GetFontLength(g_fonts.caption, "%s", obs.status_banner.c_str()));
 	}
 
 	int minW = static_cast<int>(std::lround(400 * s));
@@ -464,7 +485,7 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 	int curY = y + padY;
 	surface->DrawTxt(g_fonts.title, x + padX, curY, kTitleText, "%s", title.c_str());
 	curY += titleH + rowGap;
-	surface->DrawTxt(g_fonts.small, x + padX, curY, kApertureBlue, "%s", subtitle.c_str());
+	surface->DrawTxt(g_fonts.caption, x + padX, curY, kApertureBlue, "%s", subtitle.c_str());
 	curY += smallH + rowGap;
 	surface->DrawRect(kRuleColor, x + padX, curY, x + w - padX, curY + 1);
 	curY += rowGap;
@@ -473,13 +494,13 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 	curY += bodyH + rowGap;
 
 	if (showBreak) {
-		surface->DrawTxt(g_fonts.small, x + padX, curY, kSoftGreen, "Part 1 complete — safe to take a break or continue.");
+		surface->DrawTxt(g_fonts.caption, x + padX, curY, kSoftGreen, "Part 1 complete — safe to take a break or continue.");
 		curY += smallH + rowGap;
 	}
 
 	// Clickable anonymized chamber schedule (c00..c12): click any row to launch or retry.
 	curY += rowGap;
-	surface->DrawTxt(g_fonts.small, x + padX, curY, kMutedText, "%s", listHint.c_str());
+	surface->DrawTxt(g_fonts.caption, x + padX, curY, kMutedText, "%s", listHint.c_str());
 	curY += smallH + rowGap;
 
 	const int rx0 = x + padX;
@@ -505,10 +526,10 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 			surface->DrawRect(kApertureBlue, rx0, ry0, rx0 + barW, ry1);
 		}
 		int ty = ry0 + (schedRowH - smallH) / 2;
-		surface->DrawTxt(g_fonts.small, rx0 + textInset, ty, (hovered || r.isCurrent) ? kBtnHoverText : kBodyText, "%s", r.code.c_str());
-		surface->DrawTxt(g_fonts.small, rx0 + textInset + colCodeW, ty, (hovered || r.isCurrent) ? kBodyText : kMutedText, "%s", r.phase.c_str());
-		int stW = surface->GetFontLength(g_fonts.small, "%s", r.status.c_str());
-		surface->DrawTxt(g_fonts.small, rx1 - textInset - stW, ty, hovered ? kBtnHoverText : r.statusColor, "%s", r.status.c_str());
+		surface->DrawTxt(g_fonts.caption, rx0 + textInset, ty, (hovered || r.isCurrent) ? kBtnHoverText : kBodyText, "%s", r.code.c_str());
+		surface->DrawTxt(g_fonts.caption, rx0 + textInset + colCodeW, ty, (hovered || r.isCurrent) ? kBodyText : kMutedText, "%s", r.phase.c_str());
+		int stW = surface->GetFontLength(g_fonts.caption, "%s", r.status.c_str());
+		surface->DrawTxt(g_fonts.caption, rx1 - textInset - stW, ty, hovered ? kBtnHoverText : r.statusColor, "%s", r.status.c_str());
 
 		if (hovered && g_input.Click()) {
 			clickedChamber = static_cast<int>(i);
@@ -540,13 +561,13 @@ void RenderLobbyPanel(ObservationRoom &obs, int sw, int sh, bool allowInput) {
 	}
 
 	if (!obs.status_banner.empty()) {
-		surface->DrawTxt(g_fonts.small, x + padX, curY, kSoftAmber, "%s", obs.status_banner.c_str());
+		surface->DrawTxt(g_fonts.caption, x + padX, curY, kSoftAmber, "%s", obs.status_banner.c_str());
 		curY += smallH + rowGap;
 	}
 
 	surface->DrawRect(kRuleColor, x + padX, curY, x + w - padX, curY + 1);
 	curY += rowGap;
-	surface->DrawTxt(g_fonts.small, x + padX, curY, kMutedText, "%s", footer.c_str());
+	surface->DrawTxt(g_fonts.caption, x + padX, curY, footerColor, "%s", footer.c_str());
 }
 
 void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameUiOpen) {

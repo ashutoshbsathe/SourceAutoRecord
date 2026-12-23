@@ -2,6 +2,7 @@
 
 #include "Features/Feature.hpp"
 #include "State.hpp"
+#include "Uploader.hpp"
 
 #include <chrono>
 #include <string>
@@ -28,6 +29,7 @@ enum class Screen {
 class ObservationRoom : public Feature {
 public:
 	ObsRoom::State state;
+	ObsRoom::Uploader uploader;
 	ObsRoom::Screen screen = ObsRoom::Screen::LOBBY;
 	ObsRoom::CheckinAnswers draft_checkin;
 	std::string status_banner;
@@ -51,6 +53,8 @@ public:
 	void OpenSubmissionsFolder();
 	void CompleteOnboardingFlow();
 	void SubmitCheckin();
+	void SyncUploads(bool resetBackoff = false);
+	void DrainUploaderCompletions();
 
 	double CurrentChamberActiveSeconds() const;
 	double GetTickrate() const;

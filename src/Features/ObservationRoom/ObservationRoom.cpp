@@ -96,6 +96,9 @@ void ObservationRoom::Init() {
 		console->PrintActive("ObservationRoom: Ready (participant=%s, order=%s, idx=%d/%zu)\n",
 			state.participant_id.c_str(), state.block_order.c_str(), state.current_index, state.schedule.size());
 	}
+
+	uploader.Start(state.manifest.upload_url, state.manifest.cohort_token, state.participant_id, state.submissions_dir);
+	SyncUploads(true);
 }
 
 void ObservationRoom::StopRecordingAndDisarm() {
@@ -188,6 +191,7 @@ void ObservationRoom::PauseForLater() {
 
 	StopRecordingAndDisarm();
 	state.FinalizePausedOrCrashed("paused", GetTickrate());
+	SyncUploads(false);
 	map_entered_ = false;
 	active_map_name_.clear();
 	screen = ObsRoom::Screen::LOBBY;
@@ -220,6 +224,7 @@ void ObservationRoom::ConfirmGiveUp() {
 
 	StopRecordingAndDisarm();
 	state.FinishAttemptForCheckin(outcome, "", early, GetTickrate());
+	SyncUploads(false);
 	map_entered_ = false;
 	active_map_name_.clear();
 	draft_checkin = ObsRoom::CheckinAnswers{};
@@ -242,6 +247,7 @@ void ObservationRoom::OpenSubmissionsFolder() {
 
 void ObservationRoom::CompleteOnboardingFlow() {
 	state.CompleteOnboarding();
+	SyncUploads(false);
 	lobby_entered_wall_ = std::chrono::steady_clock::now();
 	screen = ObsRoom::Screen::LOBBY;
 	status_banner.clear();
@@ -249,10 +255,20 @@ void ObservationRoom::CompleteOnboardingFlow() {
 
 void ObservationRoom::SubmitCheckin() {
 	state.CommitCheckin(draft_checkin);
+	SyncUploads(false);
 	draft_checkin = ObsRoom::CheckinAnswers{};
 	lobby_entered_wall_ = std::chrono::steady_clock::now();
 	screen = ObsRoom::Screen::LOBBY;
 	status_banner.clear();
+}
+
+void ObservationRoom::SyncUploads(bool resetBackoff) {
+	uploader.DrainCompletions(state);
+	uploader.Notify(state.pending_uploads, resetBackoff);
+}
+
+void ObservationRoom::DrainUploaderCompletions() {
+	uploader.DrainCompletions(state);
 }
 
 void ObservationRoom::OnPreTick(bool simulating, int tick) {
@@ -335,6 +351,7 @@ void ObservationRoom::HandleEntityInput(const char *entName, const char *classNa
 		if (!observationRoom || !observationRoom->hasLoaded || !observationRoom->state.active.active) return;
 		observationRoom->StopRecordingAndDisarm();
 		observationRoom->state.FinishAttemptForCheckin("solved", trigger, false, observationRoom->GetTickrate());
+		observationRoom->SyncUploads(false);
 		observationRoom->map_entered_ = false;
 		observationRoom->active_map_name_.clear();
 		observationRoom->draft_checkin = ObsRoom::CheckinAnswers{};
@@ -351,6 +368,8 @@ void ObservationRoom::OnEntityInput(const char *entName, const char *className, 
 
 void ObservationRoom::OnUnload() {
 	if (!initialized_) return;
+	uploader.Stop();
+	uploader.DrainCompletions(state);
 	if (state.active.active) {
 		auto now = std::chrono::steady_clock::now();
 		state.active.attempt_wall_s = std::chrono::duration<double>(now - attempt_start_wall_).count();
@@ -406,11 +425,26 @@ CON_COMMAND_F(go_away_from_keyboard, "Observation Room in-game menu Give Up brid
 	});
 }
 
+CON_COMMAND_F(or_sync_retry, "Retry pending Observation Room background uploads immediately.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
+	if (!observationRoom) return;
+	if (!observationRoom->uploader.IsEnabled()) {
+		console->Print("ObservationRoom: Upload endpoint not configured (local-only mode).\n");
+		return;
+	}
+	observationRoom->SyncUploads(true);
+	console->Print("ObservationRoom: Triggered upload retry (%zu pending).\n", observationRoom->state.pending_uploads.size());
+}
+
 CON_COMMAND_F(or_status, "Print Observation Room session status.\n", FCVAR_DONTRECORD) {
 	if (!observationRoom) return;
 	const auto &st = observationRoom->state;
-	console->Print("ObservationRoom: pid=%s order=%s idx=%d/%zu pending_uploads=%zu\n",
-		st.participant_id.c_str(), st.block_order.c_str(), st.current_index, st.schedule.size(), st.pending_uploads.size());
+	auto sync = observationRoom->uploader.GetSyncStatus();
+	const char *syncName = "local_only";
+	if (sync.state == ObsRoom::SyncState::ALL_SYNCED) syncName = "all_synced";
+	else if (sync.state == ObsRoom::SyncState::UPLOADING) syncName = "uploading";
+	else if (sync.state == ObsRoom::SyncState::OFFLINE) syncName = "offline";
+	console->Print("ObservationRoom: pid=%s order=%s idx=%d/%zu pending_uploads=%zu sync=%s\n",
+		st.participant_id.c_str(), st.block_order.c_str(), st.current_index, st.schedule.size(), st.pending_uploads.size(), syncName);
 	if (st.active.active) {
 		console->Print("  active: %s (a%d) active=%.1fs wall=%.1fs\n",
 			st.active.chamber.c_str(), st.active.attempt, st.active.attempt_active_s, st.active.attempt_wall_s);
