@@ -8,6 +8,8 @@ bool SteamAPI::Init() {
 		return false;
 
 	SteamUser = Memory::GetSymbolAddress<ISteamUser *(*)()>(steam_api, "SteamAPI_SteamUser_v021");
+	SteamUser_GetSteamID = Memory::GetSymbolAddress<uint64_t (*)(ISteamUser *)>(steam_api, "SteamAPI_ISteamUser_GetSteamID");
+	SteamUser_GetUserDataFolder = Memory::GetSymbolAddress<bool (*)(ISteamUser *, char *, int)>(steam_api, "SteamAPI_ISteamUser_GetUserDataFolder");
 
 	const auto GetHSteamUser = Memory::GetSymbolAddress<void *(*)()>(steam_api, "SteamAPI_GetHSteamUser");
 	if (!GetHSteamUser)

@@ -1,7 +1,7 @@
 #pragma once
 #include "Utils.hpp"
 
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 #	define SAR_PLUGIN_SIGNATURE "ObservationRoom v" SAR_VERSION
 #else
 #	define SAR_PLUGIN_SIGNATURE "SourceAutoRecord v" SAR_VERSION

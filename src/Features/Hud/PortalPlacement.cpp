@@ -27,7 +27,7 @@ Variable sar_pp_hud_y("sar_pp_hud_y", "5", "y pos of portal placement hud.\n", 0
 Variable sar_pp_hud_opacity("sar_pp_hud_opacity", "100", 0, 255, "Opacity of portal previews.\n", 0);
 Variable sar_pp_hud_font("sar_pp_hud_font", "0", 0, "Change font of portal placement hud.\n");
 
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 // A5: the master harness-annotation cvar (defined in PuzzleAnnotate.cpp) also
 // drives an always-on crosshair portal-landing indicator, reusing this feature's
 // TraceFirePortal compute + world preview below (green=valid, red=invalid). We
@@ -106,7 +106,7 @@ bool PortalPlacementHud::GetCurrentSize(int &xSize, int &ySize) {
 ON_EVENT(PRE_TICK) {
 	// update portal placement info
 	// Will fizzle partner portals in coop
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 	bool harnessAnnotate = sar_harness_annotate.GetBool();
 #else
 	bool harnessAnnotate = false;
@@ -160,7 +160,7 @@ ON_EVENT(PRE_TICK) {
 
 ON_EVENT(RENDER) {
 	bool ppHud = sv_cheats.GetBool() && sar_pp_hud.GetBool();
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 	bool aim = sar_harness_annotate.GetBool();
 #else
 	bool aim = false;

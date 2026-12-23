@@ -16,10 +16,10 @@
 #include "CrashHandler.hpp"
 #include "Event.hpp"
 #include "Features.hpp"
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 #	include "Features/Harness/Harness.hpp"
 #endif
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 #	include "Features/ObservationRoom/ObservationRoom.hpp"
 #endif
 #include "Features/SeasonalASCII.hpp"
@@ -38,8 +38,8 @@ static ConCommand *g_deferred_LoadCommand = nullptr;
 static Engine::_Cbuf_AddText g_deferred_CbufAddText = nullptr;
 static CUtlVector<IConsoleDisplayFunc *> *g_deferred_DisplayFuncs = nullptr;
 
-#ifdef OC_BUILD_OBSERVATION_ROOM
-#	define SAR_DEFERRED_LOAD_CMD "oc_deferred_load"
+#ifdef OR_BUILD_OBSERVATION_ROOM
+#	define SAR_DEFERRED_LOAD_CMD "or_deferred_load"
 #else
 #	define SAR_DEFERRED_LOAD_CMD "sar_deferred_load"
 #endif
@@ -105,7 +105,7 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 	if (!console->Init())
 		return false;
 
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 	// Speedrunner double-SAR collision guard: refresh module cache so both
 	// load orders (sar before/after observation_room across DeferLoad) bail cleanly.
 	Memory::moduleList.clear();
@@ -176,12 +176,12 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 			this->features->AddFeature<TimescaleDetect>(&timescaleDetect);
 			this->features->AddFeature<PlayerTrace>(&playerTrace);
 			this->features->AddFeature<Timeline>(&timeline);
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 			printf("SAR: Adding Harness feature...\n");
 			this->features->AddFeature<Harness>(&harness);
 			printf("SAR: Harness feature added\n");
 #endif
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 			this->features->AddFeature<ObservationRoom>(&observationRoom);
 #endif
 
@@ -230,7 +230,7 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 
 				this->SearchPlugin();
 
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 				console->PrintActive("Loaded ObservationRoom, Version %s\n", SAR_VERSION);
 #else
 				console->PrintActive("Loaded SourceAutoRecord, Version %s\n", SAR_VERSION);

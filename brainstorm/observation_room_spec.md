@@ -1,6 +1,6 @@
 # Test Chambers & Observation Room — Outside-In Platform & v0 Spec
 
-> **Status:** Locked v0 Engineering Spec — Ready for Step 2A Execution (zero production code written yet).
+> **Status:** Locked v0 Engineering Spec — Step 2B Plugin Core Implemented (Linux build & State unit tests passing; ready for live Steam smoke-test before Step 2C).
 > **Locked Architecture & Protocol Decisions:**
 > - **4-Repo Producer/Consumer Topology:** `testchambers/SourceAutoRecord` (C++ plugin producer) → consumed symmetrically by `testchambers/ObservationRoom` (Portal 2 mod) and `testchambers/TestChamber` (Python AI evaluation toolkit) + `testchambers/testchambers.github.io` (one unified static site).
 > - **Submission Pipeline:** **Primary:** `$0/mo` Cloudflare Worker (~80 LOC) + R2 silent background auto-upload (`libcurl` raw binary body + crash-safe retry). **Fallback:** Always-saved local `submissions/<pid>/` + Lobby `[O]` open folder & manual drop link (Dropbox File Request / Google Drive) if offline or blocked by a corporate firewall.
@@ -83,7 +83,7 @@ flowchart TD
 
 | Repo | Role & Audience | Contents | Releases / Output |
 |---|---|---|---|
-| **`testchambers/SourceAutoRecord`** | **C++ Plugin Producer** (User 3 — behind the veil) | Pure fork of `p2sr/SourceAutoRecord` + `src/Features/Harness/` (`#ifdef OC_BUILD_HARNESS`) + `src/Features/ObservationRoom/` (`#ifdef OC_BUILD_OBSERVATION_ROOM`). Zero mod files, zero Python. | GitHub Releases publish raw plugin binaries + `SHA256SUMS.txt`:<br/>• `observation_room.dll` (Win x86)<br/>• `observation_room.so` (Lin 32-bit)<br/>• `sar_harness.so` (Lin 32-bit gRPC) |
+| **`testchambers/SourceAutoRecord`** | **C++ Plugin Producer** (User 3 — behind the veil) | Pure fork of `p2sr/SourceAutoRecord` + `src/Features/Harness/` (`#ifdef OR_BUILD_HARNESS`) + `src/Features/ObservationRoom/` (`#ifdef OR_BUILD_OBSERVATION_ROOM`). Zero mod files, zero Python. | GitHub Releases publish raw plugin binaries + `SHA256SUMS.txt`:<br/>• `observation_room.dll` (Win x86)<br/>• `observation_room.so` (Lin 32-bit)<br/>• `sar_harness.so` (Lin 32-bit gRPC) |
 | **`testchambers/ObservationRoom`** | **Portal 2 Mod Consumer** (Human mod packaging & maintainer repo) | Pure Portal 2 mod: `gameinfo.txt`, `addons/observation_room.vdf`, `manifest.json`, author-original `maps/c00.bsp`, custom mod assets/logo, pinned `plugin_release.json` (tag + SHA-256), `scripts/package_mod.py` (downloads pinned `.dll`/`.so` from `SourceAutoRecord` Release + zips cleanly), optional `worker/` (~80 LOC Cloudflare Worker if Option B). | GitHub Releases publish ready-to-extract **`ObservationRoom-vX.Y.Z.zip`** (public Workshop mode; private beta zips assembled locally with blinded `c01..c12.bsp` via same script). |
 | **`testchambers/TestChamber`** | **Python AI Toolkit Consumer** (User 2 — AI Researchers) | Pure Python + JSON: `py/bendy/`, `py/testchamber/`, `py/p2harness/`, `py/bsp_recon/`, `py/observation_room/` (`.dem` parser + PII scrubber), `benchmarks/suite_v1.json`, `SKILL.md`, pinned `harness_release.json` (tag + SHA-256). | `uv` / PyPI-ready Python toolkit; `testchamber setup` pulls pinned `sar_harness.so` from `SourceAutoRecord` Release. |
 | **`testchambers/testchambers.github.io`** | **Unified Static Website** (Front door for all 3 personas) | Single HTML/CSS/JS repo (zero 4-repo CSS duplication) serving:<br/>• `/` — Overview + doorways<br/>• `/ObservationRoom` — 3-step human install + direct download link to `ObservationRoom` Release zip<br/>• `/TestChamber` — AI `bendycode` quickstart + docs<br/>• `/leaderboard` — Static `leaderboard.json`<br/>• `/contributing` — C++ contributor guide (`SourceAutoRecord`) | GitHub Pages at `https://testchambers.github.io` |
@@ -184,22 +184,22 @@ All custom C++ lives strictly inside `src/Features/ObservationRoom/` (~750 LOC a
 
 | File | Responsibility | Target LOC |
 |---|---|---|
-| `State.hpp/.cpp` | Atomic `oc_state.json`, `participant_id`, consented `localconfig.vdf` playtime parser, counterbalanced `5+6` schedule, cumulative timers, `pending_uploads` queue | ~220 |
+| `State.hpp/.cpp` | Atomic `or_state.json`, `participant_id` (`OR-XXXXXXXX`), consented `localconfig.vdf` playtime parser, `config.cfg` + `video.txt` first-boot inherit, counterbalanced `5+6` schedule, cumulative timers, `pending_uploads` queue | ~220 |
 | `Overlay.hpp/.cpp` | `ObservationRoomHud : public Hud` (`Surface.hpp` + `Toasts.cpp`), rising-edge `InputSystem::IsKeyDown` state machine for onboarding, lobby, `[F9]` modal, and post-chamber check-in | ~230 |
-| `Uploader.hpp/.cpp` | Background `libcurl` worker (`AutoSubmit.cpp` pattern), raw binary upload + `X-OC-*` headers + SHA-256 + backoff retry + `[O]` offline folder/link fallback | ~160 |
+| `Uploader.hpp/.cpp` | Background `libcurl` worker (`AutoSubmit.cpp` pattern), raw binary upload + `X-OR-*` headers + SHA-256 + backoff retry + `[O]` offline folder/link fallback | ~160 |
 | `ObservationRoom.hpp/.cpp` | Feature wiring, `Server::AcceptInput` `@relay_pti_level_end.Trigger` hook, `.dem` start/stop lifecycle, `SAR_UNLOAD` flush | ~150 |
 
 ### 5.1 Minimal Upstream Touchpoints (~15 LOC)
 
 1. **`src/Modules/SteamAPI.cpp:36-43` (bug fix):** Resolve `SteamAPI_SteamUser_v021` *before* the `if (!g_timeline) return false;` early exit so `steam->SteamUser` works on Linux and older Steam clients.
-2. **`src/Modules/Server.cpp:587` (`AcceptInput` hook):** Inside `#ifdef OC_BUILD_OBSERVATION_ROOM`, call `ObservationRoom::OnEntityInput(entName, className, inputName, parameter.ToString());` right beside `SpeedrunTimer::TestInputRules(...)`.
-3. **`src/SAR.cpp`:** `#ifdef OC_BUILD_HARNESS` guards `Harness`; `#ifdef OC_BUILD_OBSERVATION_ROOM` registers `ObservationRoom`, sets `SAR_PLUGIN_SIGNATURE = "ObservationRoom"`, and runs the double-SAR guard.
+2. **`src/Modules/Server.cpp:593` (`AcceptInput` hook):** Inside `#ifdef OR_BUILD_OBSERVATION_ROOM`, call `ObservationRoom::OnEntityInput(entName, className, inputName, parameter.ToString());` right beside `SpeedrunTimer::TestInputRules(...)`.
+3. **`src/SAR.cpp`:** `#ifdef OR_BUILD_HARNESS` guards `Harness`; `#ifdef OR_BUILD_OBSERVATION_ROOM` registers `ObservationRoom`, sets `SAR_PLUGIN_SIGNATURE = "ObservationRoom"`, `or_deferred_load`, and runs the double-SAR guard.
 4. **`src/Game.cpp:80`:** Add `|| Utils::ICompare(modDir, "observationroom")` fallback.
 
-### 5.2 Idempotent State Machine (`submissions/<pid>/oc_state.json`)
+### 5.2 Idempotent State Machine (`submissions/<pid>/or_state.json`)
 
 Written atomically (`write .tmp` + `std::filesystem::rename`) on every state transition and every 30s during active play, using SAR's bundled `Utils/json11.hpp`:
-- **Pseudonymous `participant_id`:** `OC-<8 hex>` generated once on first boot (+ optional locally salted `sha256("oc-v0:" + SteamID64)` via `ISteamUser::GetSteamID()` for dedup; raw `SteamID64` is never saved or transmitted).
+- **Pseudonymous `participant_id`:** `OR-<8 hex>` generated once on first boot (+ optional locally salted `sha256("or-v0:" + SteamID64)` via `ISteamUser::GetSteamID()` for dedup; raw `SteamID64` is never saved or transmitted).
 - **Consented AppID `620` playtime lookup (read-only):** Only if participant accepts on Onboarding Screen 1: uses `ISteamUser::GetUserDataFolder()` (`src/Utils/SDK/Other.hpp:218`) → `../../config/localconfig.vdf` (with `HKCU\Software\Valve\Steam\SteamPath` / `~/.local/share/Steam` fallback) and reads `"apps" -> "620" -> "Playtime"` (minutes → hours to `0.1h`).
 - **Counterbalanced schedule:** `c00` fixed first; parity of `participant_id` chooses `Block A → Block B` vs. `Block B → Block A`; deterministic shuffle within each block; `#13` bonus (`c12`) offered optionally after Part 2.
 - **Cumulative active ticks & wall-clock timers:** Tracked across pauses/crashes/reloads; never reset on death or `restart_level`.
@@ -211,7 +211,7 @@ Zero ImGui, zero DX9/GL hooks. One `ObservationRoomHud : public Hud(HudType_Menu
 
 1. **Onboarding (Main Menu, first boot, ~30s):** 4 compact `[1/2/3]` cards — Consent + optional VDF playtime read → P2 experience & FPS familiarity → Input device → 1-screen Portal 2 Mechanics Quick Refresher (synced with frozen `SKILL.md`).
 2. **Lobby (Main Menu):** Progress (`Gate` / `Part 1` / `Part 2` / `Bonus`), live sync status (`All synced` / `Uploading N...` / `Offline — press [O] to submit manually`), `[ENTER]` Play Next Chamber, `[Q]` Quit.
-3. **In-Chamber Playing:** Hidden timer; `toastHud.AddToast("oc", ...)` at `T - 2m` and `T = 30m` (never force-quits); `[F9]` opens pause modal (`setpause`: `[1]` Resume, `[2]` Pause for Later, `[3]` Give Up — with 1-key confirmation if active time `< 5m`).
+3. **In-Chamber Playing:** Hidden timer; `toastHud.AddToast("or", ...)` at `T - 2m` and `T = 30m` (never force-quits); `[F9]` opens pause modal (`setpause`: `[1]` Resume, `[2]` Pause for Later, `[3]` Give Up — with 1-key confirmation if active time `< 5m`).
 4. **Auto-Triggered Post-Chamber Check-In:** Direct hook on `@relay_pti_level_end.Trigger` → `Scheduler::InHostTicks(90, ...)` (~1.5s elevator door close) → `engine->demorecorder->Stop()` (`0x07` + `0xFE` flush) → `sar_record_at -1` → `disconnect` to Main Menu (eliminates `-nosteam` dark-elevator hang & inter-chamber restarts!) → **2 keypresses** on solve (`seen_before`, `difficulty_1_to_5`), **3 keypresses** on give-up/time-cap (`+ primary_blocker`).
 
 ### 5.4 Clean `.dem` Recording Lifecycle
@@ -246,17 +246,17 @@ map <chamber_code>
 | Header | Required | Validation Rule |
 |---|---|---|
 | `Authorization` | Yes | `Bearer <COHORT_TOKEN>` (constant-time compare against Worker secret `env.COHORT_TOKEN`) |
-| `X-OC-Participant` | Yes | `^OC-[0-9A-F]{8}$` (strict regex blocks R2 key traversal) |
-| `X-OC-Kind` | Yes | `dem` \| `attempt` \| `participant` |
-| `X-OC-Chamber` | If `dem`/`attempt` | `^c[01][0-9]$` |
-| `X-OC-Attempt` | If `dem`/`attempt` | `^[1-9][0-9]?$` |
-| `X-OC-Segment` | If `dem` | `^[1-9][0-9]?$` |
-| `X-OC-Sha256` | Yes | `^[0-9a-f]{64}$` (verified against `crypto.subtle.digest("SHA-256", buf)`) |
+| `X-OR-Participant` | Yes | `^OR-[0-9A-F]{8}$` (strict regex blocks R2 key traversal) |
+| `X-OR-Kind` | Yes | `dem` \| `attempt` \| `participant` |
+| `X-OR-Chamber` | If `dem`/`attempt` | `^c[01][0-9]$` |
+| `X-OR-Attempt` | If `dem`/`attempt` | `^[1-9][0-9]?$` |
+| `X-OR-Segment` | If `dem` | `^[1-9][0-9]?$` |
+| `X-OR-Sha256` | Yes | `^[0-9a-f]{64}$` (verified against `crypto.subtle.digest("SHA-256", buf)`) |
 | `Content-Length` | Yes | `dem`: `1073 <= len <= 26214400` (25 MB); `attempt`/`participant`: `2 <= len <= 65536` (64 KB) |
 
 - **Server-side checks:**
   1. **Rate limit:** 1 free Cloudflare WAF Rate Limiting rule on `/api/v1/upload` (`30 req / 60s per IP` → `429`).
-  2. **Magic / JSON check:** `dem` first 8 bytes must equal `HL2DEMO\0` (`48 4C 32 44 45 4D 4F 00`); `attempt`/`participant` must `JSON.parse()` cleanly and match `X-OC-Participant`.
+  2. **Magic / JSON check:** `dem` first 8 bytes must equal `HL2DEMO\0` (`48 4C 32 44 45 4D 4F 00`); `attempt`/`participant` must `JSON.parse()` cleanly and match `X-OR-Participant`.
   3. **Idempotent R2 keys (zero DB):**
      - `submissions/<pid>/participant.json`
      - `submissions/<pid>/<chamber>_a<attempt>.json`
@@ -311,8 +311,8 @@ Lives in `py/observation_room/dem_parser.py` (moves with `py/` + `benchmarks/` i
 
 ## 9. Chunked Implementation Plan (Post-Alignment)
 
-1. **Step 2A — Dual-Target C++ Producer Wiring (`SourceAutoRecord`):** Add `#ifdef OC_BUILD_HARNESS` / `OC_BUILD_OBSERVATION_ROOM` guards (`SAR.cpp`, `Server.cpp`, `SteamAPI.cpp`, `Game.cpp`), dual `Makefile` targets (`make harness` + `make observation-room`), and clean `CI.yml` publishing raw plugin binaries (`observation_room.dll`, `observation_room.so`, `sar_harness.so` + `SHA256SUMS.txt`). Verify both targets build cleanly and `observation_room.so` loads natively on Linux Portal 2 build `10256`.
-2. **Step 2B — Plugin Core (`src/Features/ObservationRoom/` in `SourceAutoRecord`):** `oc_state.json`, consented `localconfig.vdf` lookup, counterbalanced `5+6` scheduler, keyboard `Surface.hpp` UI, `@relay_pti_level_end.Trigger` hook, `.dem` lifecycle.
+1. **Step 2A — Dual-Target C++ Producer Wiring (`SourceAutoRecord`):** Add `#ifdef OR_BUILD_HARNESS` / `OR_BUILD_OBSERVATION_ROOM` guards (`SAR.cpp`, `Server.cpp`, `SteamAPI.cpp`, `Game.cpp`), dual `Makefile` targets (`make harness` + `make observation-room`), and clean `CI.yml` publishing raw plugin binaries (`observation_room.dll`, `observation_room.so`, `sar_harness.so` + `SHA256SUMS.txt`). Verify both targets build cleanly and `observation_room.so` loads natively on Linux Portal 2 build `10256`.
+2. **Step 2B — Plugin Core (`src/Features/ObservationRoom/` in `SourceAutoRecord`):** `or_state.json`, consented `localconfig.vdf` lookup, `config.cfg` + `video.txt` first-boot inherit, counterbalanced `5+6` scheduler, keyboard `Surface.hpp` UI + `or_*` commands for native `.res` menus, `@relay_pti_level_end.Trigger` hook, `.dem` lifecycle. (Full discussion & engine notes in `brainstorm/observation_room_step2b_notes.md`.)
 3. **Step 2C — Mod Packaging Repo (`testchambers/ObservationRoom`) + Cloudflare Worker:** Create `testchambers/ObservationRoom` (`gameinfo.txt`, `addons/observation_room.vdf`, `manifest.json`, author-original `c00.bsp`, `plugin_release.json`, `scripts/package_mod.py` pulling pinned `.dll`/`.so` by SHA-256) + deploy the ~80-LOC `$0/mo` Cloudflare Worker + R2 bucket + wire `Uploader.cpp` (with `[O]` local fallback).
 4. **Step 2D — Offline `.dem` Parser (~150 LOC) + Tests:** `py/observation_room/dem_parser.py` + 4-vector PII scrubber + unit tests on live build `10256` demos.
 5. **Step 2E — `testchambers.github.io` + Windows 10/11 Soak & Defender Submission:** Unified multi-route static site (`/ObservationRoom`, `/TestChamber`, `/leaderboard`, `/contributing`), 13-map Windows smoke-test, Microsoft WDSI DLL submission, freeze `v0.1.0`.

@@ -8,6 +8,8 @@ public:
 	ISteamTimeline *g_timeline = nullptr;
 
 	ISteamUser *(*SteamUser)() = nullptr;
+	uint64_t (*SteamUser_GetSteamID)(ISteamUser *) = nullptr;
+	bool (*SteamUser_GetUserDataFolder)(ISteamUser *, char *, int) = nullptr;
 
 public:
 	bool Init() override;

@@ -20,7 +20,7 @@
 #include "Features/Session.hpp"
 #include "Features/Speedrun/SpeedrunTimer.hpp"
 #include "Features/Stitcher.hpp"
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 #	include "Features/Harness/Harness.hpp"
 #endif
 #include "Features/Tas/TasPlayer.hpp"
@@ -1096,7 +1096,7 @@ bool Engine::Init() {
 		auto videomode = Memory::Deref<void **>(VideoMode_Create + Offsets::videomode);
 		Renderer::Init(videomode);
 		Stitcher::Init(videomode);
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 		Portal2Harness_InitVideoMode(videomode);
 #endif
 

@@ -10,11 +10,11 @@
 #include "Features/FovChanger.hpp"
 #include "Features/FCPS.hpp"
 #include "Features/GroundFramesCounter.hpp"
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 #	include "Features/Harness/MarkTable.hpp"
 #	include "Features/Harness/PuzzleExit.hpp"
 #endif
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 #	include "Features/ObservationRoom/ObservationRoom.hpp"
 #endif
 #include "Features/Hud/Crosshair.hpp"
@@ -590,7 +590,7 @@ static void __cdecl AcceptInput_Hook(void *thisptr, const char *inputName, void 
 	}
 
 	SpeedrunTimer::TestInputRules(entName, className, inputName, parameter.ToString(), activatorSlot);
-#ifdef OC_BUILD_OBSERVATION_ROOM
+#ifdef OR_BUILD_OBSERVATION_ROOM
 	ObservationRoom::OnEntityInput(entName, className, inputName, parameter.ToString());
 #endif
 
@@ -683,7 +683,7 @@ static void __cdecl AcceptInput_Hook(void *thisptr, const char *inputName, void 
 		}
 	}
 
-#ifdef OC_BUILD_HARNESS
+#ifdef OR_BUILD_HARNESS
 	// harness map-completion oracle
 	PuzzleExit::OnInput(entName, className, inputName, parameter.ToString());
 
