@@ -1,7 +1,11 @@
 #pragma once
 #include "Utils.hpp"
 
-#define SAR_PLUGIN_SIGNATURE "SourceAutoRecord v" SAR_VERSION
+#ifdef OC_BUILD_OBSERVATION_ROOM
+#	define SAR_PLUGIN_SIGNATURE "ObservationRoom v" SAR_VERSION
+#else
+#	define SAR_PLUGIN_SIGNATURE "SourceAutoRecord v" SAR_VERSION
+#endif
 
 // CServerPlugin
 #define CServerPlugin_m_Size 16

@@ -146,13 +146,17 @@ sourcemods/ObservationRoom/
 	FileSystem
 	{
 		SteamAppId      620
+		ToolsAppId      211
 		SearchPaths
 		{
 			Game        |gameinfo_path|.
-			Game        |all_source_engine_paths|portal2_dlc2
-			Game        |all_source_engine_paths|portal2_dlc1
-			Game        |all_source_engine_paths|portal2
-			GameBin     |all_source_engine_paths|portal2/bin
+			Game        "|gameinfo_path|../../common/Portal 2/update"
+			Game        "|gameinfo_path|../../common/Portal 2/portal2_dlc2"
+			Game        "|gameinfo_path|../../common/Portal 2/portal2_dlc1"
+			Game        "|gameinfo_path|../../common/Portal 2/portal2"
+			Game        portal2_dlc2
+			Game        portal2_dlc1
+			Game        portal2
 		}
 	}
 }
@@ -163,8 +167,11 @@ sourcemods/ObservationRoom/
 "plugin"{"file" "observation_room"}
 ```
 
-- **Zero vanilla `portal2/` mutations:** Source reads `portal2/cfg/config.cfg` & `video.txt` from the `GAME` search path on first boot, writes only into `ObservationRoom/cfg/`. *(Verify inheritance on Windows during smoke-test; fallback is a 10-line one-time read-only copy of `portal2/cfg/config.cfg` stripping `exec autoexec`.)*
-- **Speedrunner double-SAR collision guard:** Check `Memory::TryGetModule(MODULE("sar"), ...)` at the top of `SAR::Load()` so if a speedrunner already has `portal2/addons/sar.vdf`, we warn cleanly instead of double-hooking and crashing.
+- **Zero vanilla `portal2/` mutations (verified live on Portal 2 build `10256`):**
+  - Portal 2 only auto-loads `MOD/addons/*.vdf` (so `portal2/addons/sar.vdf` and `ObservationRoom` coexist cleanly; the `SAR::Load()` double-SAR guard stays as defense-in-depth).
+  - Ship a blank `ObservationRoom/cfg/autoexec.cfg` so a speedrunner's `portal2/cfg/autoexec.cfg` (or RL harness autoexec) never bleeds into the study mod.
+  - Because Portal 2 stores Steam Cloud binds in `Steam/userdata/<id>/620/remote/cfg/config.cfg` (not `portal2/cfg/`), Step 2B performs a one-time read-only inherit of `config.cfg` (stripping `exec autoexec`) via `ISteamUser::GetUserDataFolder()` on first boot so existing mouse sensitivity and keybinds carry over.
+  - On Linux, Source lowercases the full path when writing `maps/soundcache/_master.cache` (triggering a ~133s rebuild on case-sensitive filesystems if absent); pre-seeding `maps/soundcache/_master.cache` from `portal2_dlc2` avoids the stall.
 - **Map delivery split (and first-boot auto-download):**
   - **Private Beta (Paper Human Study):** Bundle blinded `maps/c00.bsp..c12.bsp` inside the private release zip; `manifest.json` has zero Workshop IDs, titles, or tiers.
   - **Public Post-Paper Release / First-Boot Auto-Download (to explore in Step 2C/public release):** Bundle only author-original `c00.bsp` (`3750451721`) in git so `ObservationRoom.zip` stays ~2 MB and 100% copyright-clean; on first launch, detect missing chambers and auto-download them in-game with a `"Downloading chambers (k/13)..."` overlay via `ISteamUGC::DownloadItem` (or fallback `workshop.py`) with SHA-256 verification.

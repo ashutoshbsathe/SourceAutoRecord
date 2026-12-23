@@ -16,7 +16,12 @@
 #include "CrashHandler.hpp"
 #include "Event.hpp"
 #include "Features.hpp"
-#include "Features/Harness/Harness.hpp"
+#ifdef OC_BUILD_HARNESS
+#	include "Features/Harness/Harness.hpp"
+#endif
+#ifdef OC_BUILD_OBSERVATION_ROOM
+#	include "Features/ObservationRoom/ObservationRoom.hpp"
+#endif
 #include "Features/SeasonalASCII.hpp"
 #include "Features/Stats/StatsCounter.hpp"
 #include "Game.hpp"
@@ -33,12 +38,18 @@ static ConCommand *g_deferred_LoadCommand = nullptr;
 static Engine::_Cbuf_AddText g_deferred_CbufAddText = nullptr;
 static CUtlVector<IConsoleDisplayFunc *> *g_deferred_DisplayFuncs = nullptr;
 
+#ifdef OC_BUILD_OBSERVATION_ROOM
+#	define SAR_DEFERRED_LOAD_CMD "oc_deferred_load"
+#else
+#	define SAR_DEFERRED_LOAD_CMD "sar_deferred_load"
+#endif
+
 static void sar_deferred_load_callback(const CCommand &args) {
 	// are we there yet
 	// This should be changed in a similar-ish place as autoexec (before)
 	if (g_deferred_DisplayFuncs->m_Size == 0) {
 		// no, try again next tick
-		g_deferred_CbufAddText(0, "sar_deferred_load\n", 1);
+		g_deferred_CbufAddText(0, SAR_DEFERRED_LOAD_CMD "\n", 1);
 		return;
 	}
 
@@ -59,12 +70,12 @@ static bool DeferLoad() {
 		// first attempt, create the command
 		// poor man's Command::Register()
 		if (!g_deferred_LoadCommand) {
-			g_deferred_LoadCommand = new ConCommand("sar_deferred_load", sar_deferred_load_callback, "", FCVAR_HIDDEN, nullptr);
+			g_deferred_LoadCommand = new ConCommand(SAR_DEFERRED_LOAD_CMD, sar_deferred_load_callback, "", FCVAR_HIDDEN, nullptr);
 			*(void **)g_deferred_LoadCommand = tier1->ConCommand_VTable;
 		}
 		tier1->RegisterConCommand(tier1->g_pCVar->ThisPtr(), g_deferred_LoadCommand);
 		g_deferred_DisplayFuncs = tier1->m_DisplayFuncs;
-		g_deferred_CbufAddText(0, "sar_deferred_load\n", 0);
+		g_deferred_CbufAddText(0, SAR_DEFERRED_LOAD_CMD "\n", 0);
 		console->DevMsg("SAR: Deferred load\n");
 	} else {
 		console->Warning("SAR: Failed to load SourceAutoRecord!\n");
@@ -93,6 +104,18 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 	console = new Console();
 	if (!console->Init())
 		return false;
+
+#ifdef OC_BUILD_OBSERVATION_ROOM
+	// Speedrunner double-SAR collision guard: refresh module cache so both
+	// load orders (sar before/after observation_room across DeferLoad) bail cleanly.
+	Memory::moduleList.clear();
+	Memory::ModuleInfo existingSar;
+	if (Memory::TryGetModule(MODULE("sar"), &existingSar)) {
+		console->Warning("ObservationRoom: Detected existing SAR module (%s); skipping load to prevent hook collision.\n", existingSar.path);
+		SAFE_DELETE(console)
+		return false;
+	}
+#endif
 
 	modules = new Modules();
 	features = new Features();
@@ -153,9 +176,14 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 			this->features->AddFeature<TimescaleDetect>(&timescaleDetect);
 			this->features->AddFeature<PlayerTrace>(&playerTrace);
 			this->features->AddFeature<Timeline>(&timeline);
+#ifdef OC_BUILD_HARNESS
 			printf("SAR: Adding Harness feature...\n");
 			this->features->AddFeature<Harness>(&harness);
 			printf("SAR: Harness feature added\n");
+#endif
+#ifdef OC_BUILD_OBSERVATION_ROOM
+			this->features->AddFeature<ObservationRoom>(&observationRoom);
+#endif
 
 			this->modules->AddModule<InputSystem>(&inputSystem);
 			this->modules->AddModule<Scheme>(&scheme);
@@ -202,7 +230,11 @@ bool SAR::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn gameServerF
 
 				this->SearchPlugin();
 
+#ifdef OC_BUILD_OBSERVATION_ROOM
+				console->PrintActive("Loaded ObservationRoom, Version %s\n", SAR_VERSION);
+#else
 				console->PrintActive("Loaded SourceAutoRecord, Version %s\n", SAR_VERSION);
+#endif
 
 				SeasonalASCII::Init();
 

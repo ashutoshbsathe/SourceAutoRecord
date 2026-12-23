@@ -10,8 +10,13 @@
 #include "Features/FovChanger.hpp"
 #include "Features/FCPS.hpp"
 #include "Features/GroundFramesCounter.hpp"
-#include "Features/Harness/MarkTable.hpp"
-#include "Features/Harness/PuzzleExit.hpp"
+#ifdef OC_BUILD_HARNESS
+#	include "Features/Harness/MarkTable.hpp"
+#	include "Features/Harness/PuzzleExit.hpp"
+#endif
+#ifdef OC_BUILD_OBSERVATION_ROOM
+#	include "Features/ObservationRoom/ObservationRoom.hpp"
+#endif
 #include "Features/Hud/Crosshair.hpp"
 #include "Features/Hud/ScrollSpeed.hpp"
 #include "Features/Hud/StrafeHud.hpp"
@@ -585,6 +590,9 @@ static void __cdecl AcceptInput_Hook(void *thisptr, const char *inputName, void 
 	}
 
 	SpeedrunTimer::TestInputRules(entName, className, inputName, parameter.ToString(), activatorSlot);
+#ifdef OC_BUILD_OBSERVATION_ROOM
+	ObservationRoom::OnEntityInput(entName, className, inputName, parameter.ToString());
+#endif
 
 	if (engine->demorecorder->isRecordingDemo) {
 		size_t entNameLen = strlen(entName);
@@ -675,11 +683,13 @@ static void __cdecl AcceptInput_Hook(void *thisptr, const char *inputName, void 
 		}
 	}
 
+#ifdef OC_BUILD_HARNESS
 	// harness map-completion oracle
 	PuzzleExit::OnInput(entName, className, inputName, parameter.ToString());
 
 	// harness dropper-aware marks (tube cubes stay unmarked until released)
 	markTable.OnEntityInput(thisptr, className, inputName);
+#endif
 
 	// allow reloaded fix to override some commands from point_servercommand
 	reloadedFix->OverrideInput(className, inputName, &parameter);

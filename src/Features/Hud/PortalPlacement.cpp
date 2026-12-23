@@ -27,6 +27,7 @@ Variable sar_pp_hud_y("sar_pp_hud_y", "5", "y pos of portal placement hud.\n", 0
 Variable sar_pp_hud_opacity("sar_pp_hud_opacity", "100", 0, 255, "Opacity of portal previews.\n", 0);
 Variable sar_pp_hud_font("sar_pp_hud_font", "0", 0, "Change font of portal placement hud.\n");
 
+#ifdef OC_BUILD_HARNESS
 // A5: the master harness-annotation cvar (defined in PuzzleAnnotate.cpp) also
 // drives an always-on crosshair portal-landing indicator, reusing this feature's
 // TraceFirePortal compute + world preview below (green=valid, red=invalid). We
@@ -34,6 +35,7 @@ Variable sar_pp_hud_font("sar_pp_hud_font", "0", 0, "Change font of portal place
 // rides on sar_harness_annotate without forcing sv_cheats (which sar_pp_hud
 // requires) and can tint green instead of portal-color.
 extern Variable sar_harness_annotate;
+#endif
 
 bool g_hasPortalGun;
 bool g_canPlaceBlue;
@@ -104,7 +106,12 @@ bool PortalPlacementHud::GetCurrentSize(int &xSize, int &ySize) {
 ON_EVENT(PRE_TICK) {
 	// update portal placement info
 	// Will fizzle partner portals in coop
-	if (((sv_cheats.GetBool() && sar_pp_hud.GetBool()) || sar_harness_annotate.GetBool()) && event.simulating) {
+#ifdef OC_BUILD_HARNESS
+	bool harnessAnnotate = sar_harness_annotate.GetBool();
+#else
+	bool harnessAnnotate = false;
+#endif
+	if (((sv_cheats.GetBool() && sar_pp_hud.GetBool()) || harnessAnnotate) && event.simulating) {
 		void *player = server->GetPlayer(GET_SLOT() + 1);
 
 		if (player == nullptr || (int)player == -1)
@@ -153,7 +160,11 @@ ON_EVENT(PRE_TICK) {
 
 ON_EVENT(RENDER) {
 	bool ppHud = sv_cheats.GetBool() && sar_pp_hud.GetBool();
+#ifdef OC_BUILD_HARNESS
 	bool aim = sar_harness_annotate.GetBool();
+#else
+	bool aim = false;
+#endif
 	if (ppHud || aim) {
 		// Draw the shits in world
 

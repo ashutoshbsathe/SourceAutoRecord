@@ -7,7 +7,7 @@ class SteamAPI : public Module {
 public:
 	ISteamTimeline *g_timeline = nullptr;
 
-	ISteamUser *(*SteamUser)();
+	ISteamUser *(*SteamUser)() = nullptr;
 
 public:
 	bool Init() override;

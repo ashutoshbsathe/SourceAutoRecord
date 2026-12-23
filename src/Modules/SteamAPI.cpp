@@ -7,6 +7,8 @@ bool SteamAPI::Init() {
 	if (!steam_api)
 		return false;
 
+	SteamUser = Memory::GetSymbolAddress<ISteamUser *(*)()>(steam_api, "SteamAPI_SteamUser_v021");
+
 	const auto GetHSteamUser = Memory::GetSymbolAddress<void *(*)()>(steam_api, "SteamAPI_GetHSteamUser");
 	if (!GetHSteamUser)
 		return false;
@@ -38,9 +40,7 @@ bool SteamAPI::Init() {
 
 	g_timeline->SetTimelineGameMode(k_ETimelineGameMode_Menus);
 
-	SteamUser = Memory::GetSymbolAddress<ISteamUser *(*)()>(steam_api, "SteamAPI_SteamUser_v021");
-
-	return this->hasLoaded = this->g_timeline;
+	return this->hasLoaded = this->g_timeline != nullptr;
 }
 void SteamAPI::Shutdown() {
 }

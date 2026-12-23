@@ -78,9 +78,10 @@ Game *Game::CreateNew() {
 	auto modDir = GetModDir(TARGET_MOD);
 
 	if (Utils::ICompare(modDir, Portal2::ModDir()) ||
-		Utils::ICompare(modDir, "cleaninggame") || 
+		Utils::ICompare(modDir, "cleaninggame") ||
 		Utils::ICompare(modDir, "divinity") ||
-		Utils::ICompare(modDir, "aak")) {
+		Utils::ICompare(modDir, "aak") ||
+		Utils::ICompare(modDir, "observationroom")) {
 		// Technically The Cleaning Game is on 8928 but all sigs match 9568
 		void *engineClient = Interface::GetPtr(MODULE("engine"), "VEngineClient015");
 		if (engineClient) {

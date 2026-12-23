@@ -1,21 +1,6 @@
 // Compatibility stubs for linking gRPC against SAR's OpenSSL 1.1 and
 // systemd-free build environment. These symbols are referenced by libgrpc.a
 // but never called at runtime (we use InsecureServerCredentials).
-//
-// Also contains Renderer stubs to avoid pulling in the FFMPEG dependency
-// that the rest of SAR uses for video recording.
-
-#include "Features/Renderer.hpp"
-
-namespace Renderer {
-int segmentEndTick = -1;
-bool isDemoLoading = false;
-void Frame() {}
-void Init(void** videomode) {}
-void Cleanup() {}
-bool IsRunning() { return false; }
-void ReadScreenPixels(int, int, int, int, void*, ImageFormat) {}
-}  // namespace Renderer
 
 extern "C" {
 

@@ -1,4 +1,9 @@
-for /f "tokens=* usebackq" %%x in (`git describe --tags`) do (set version=%%x)
+set version=
+for /f "tokens=* usebackq" %%x in (`git describe --tags 2^>nul`) do (set version=%%x)
+if "%version%"=="" (
+    for /f "tokens=* usebackq" %%x in (`git rev-parse --short HEAD 2^>nul`) do (set version=%%x)
+)
+if "%version%"=="" set version=dev
 if "%RELEASE_BUILD%"=="" (
     echo #define SAR_VERSION "%version%-canary">Version.hpp
     echo #define SAR_DEV_BUILD 1 >>Version.hpp
