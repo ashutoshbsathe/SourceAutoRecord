@@ -2,21 +2,8 @@ name: CI
 
 on:
   push:
-    branches:
-      - 'main'
     tags:
       - 'plugin-v*'
-  pull_request:
-    branches:
-      - 'main'
-    paths:
-      - 'lib/**'
-      - 'src/**'
-      - 'Makefile'
-      - 'SourceAutoRecord.sln'
-      - 'genversion.bat'
-      - 'harness.map'
-      - '.github/workflows/CI.yml'
   workflow_dispatch:
 
 permissions:
@@ -75,7 +62,7 @@ jobs:
 
   release:
     name: Publish Plugin Release
-    if: startsWith(github.ref, 'refs/tags/plugin-v')
+    if: startsWith(github.ref, 'refs/tags/plugin-v') && !contains(github.ref_name, '-rc')
     needs: [build-lin, build-win]
     runs-on: ubuntu-latest
     permissions:
@@ -99,6 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             dist/observation_room.so \
             dist/observation_room.dll \
             dist/observation_room.pdb \
