@@ -41,6 +41,7 @@ public:
 	void OnFrame();
 
 	void LaunchCurrentChamber();
+	void LaunchChamberAt(int index);
 	void OpenPauseModal();
 	void ResumeFromPauseModal();
 	void PauseForLater();
@@ -66,6 +67,7 @@ private:
 	std::string active_map_name_;
 	std::chrono::steady_clock::time_point attempt_start_wall_;
 	std::chrono::steady_clock::time_point last_flush_wall_;
+	std::chrono::steady_clock::time_point lobby_entered_wall_{};
 
 	bool IsOnActiveChamberMap() const;
 	void StopRecordingAndDisarm();

@@ -4,6 +4,7 @@
 #include "Event.hpp"
 #include "Features/Hud/Toasts.hpp"
 #include "Features/Session.hpp"
+#include "Modules/Client.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/EngineDemoRecorder.hpp"
@@ -33,10 +34,10 @@ double ObservationRoom::GetTickrate() const {
 }
 
 double ObservationRoom::CurrentChamberActiveSeconds() const {
-	double prior = 0.0;
 	if (state.active.active && state.active.order_index >= 0 &&
 	    state.active.order_index < static_cast<int>(state.schedule.size())) {
-		prior = state.schedule[state.active.order_index].cum_active_s;
+		const auto &cp = state.schedule[state.active.order_index];
+		double prior = (cp.outcome == "solved") ? 0.0 : cp.cum_active_s;
 		return prior + state.active.attempt_active_s;
 	}
 	if (const auto *cp = state.CurrentChamber()) return cp->cum_active_s;
@@ -108,31 +109,42 @@ void ObservationRoom::StopRecordingAndDisarm() {
 }
 
 void ObservationRoom::LaunchCurrentChamber() {
+	LaunchChamberAt(state.current_index);
+}
+
+void ObservationRoom::LaunchChamberAt(int index) {
 	if (!initialized_ || !engine || !engine->hasLoaded) return;
 	if (!state.onboarding_done || state.pending_checkin.active) return;
-	const auto *cp = state.CurrentChamber();
-	if (!cp) return;
+	if (lobby_entered_wall_.time_since_epoch().count() != 0) {
+		auto sinceLobby = std::chrono::duration<double>(std::chrono::steady_clock::now() - lobby_entered_wall_).count();
+		if (sinceLobby < 0.35) return;
+	}
+	if (index < 0 || index >= static_cast<int>(state.schedule.size())) {
+		status_banner = "All scheduled chambers are already complete — thank you!";
+		return;
+	}
+	const auto &cp = state.schedule[index];
 
-	std::string mapName = state.manifest.ResolveMap(cp->code);
+	std::string mapName = state.manifest.ResolveMap(cp.code);
 	if (fileSystem && fileSystem->hasLoaded && !fileSystem->MapExists(mapName)) {
 		status_banner = Utils::ssprintf("Map not found: maps/%s.bsp", mapName.c_str());
 		toastHud.AddToast("or", status_banner);
 		return;
 	}
 
-	if (state.IsAtPart1Break()) {
+	if (index == state.current_index && state.IsAtPart1Break()) {
 		state.part1_break_shown = true;
 	}
 
 	status_banner.clear();
-	state.BeginAttempt(state.current_index);
+	double priorS = (cp.outcome == "solved") ? 0.0 : cp.cum_active_s;
+	state.BeginAttempt(index);
 
 	active_map_name_ = mapName;
 	map_entered_ = false;
 	solve_latched_ = false;
 	record_disarmed_ = false;
 
-	double priorS = cp->cum_active_s;
 	warn_2m_sent_ = priorS >= (state.manifest.time_cap_s - state.manifest.warn_before_cap_s);
 	warn_cap_sent_ = priorS >= state.manifest.time_cap_s;
 
@@ -159,12 +171,14 @@ void ObservationRoom::OpenPauseModal() {
 	if (screen != ObsRoom::Screen::PLAYING || !state.active.active || solve_latched_) return;
 	screen = ObsRoom::Screen::PAUSE_MODAL;
 	if (engine && engine->hasLoaded) engine->ExecuteCommand("setpause", true);
+	if (client && client->hasLoaded) client->SetMouseActivated(false);
 }
 
 void ObservationRoom::ResumeFromPauseModal() {
 	if (screen != ObsRoom::Screen::PAUSE_MODAL && screen != ObsRoom::Screen::GIVEUP_CONFIRM) return;
 	screen = ObsRoom::Screen::PLAYING;
 	if (engine && engine->hasLoaded) engine->ExecuteCommand("unpause", true);
+	if (client && client->hasLoaded) client->SetMouseActivated(true);
 }
 
 void ObservationRoom::PauseForLater() {
@@ -189,6 +203,7 @@ void ObservationRoom::RequestGiveUp() {
 		if (engine && engine->hasLoaded && !engine->IsGamePaused()) {
 			engine->ExecuteCommand("setpause", true);
 		}
+		if (client && client->hasLoaded) client->SetMouseActivated(false);
 		return;
 	}
 	ConfirmGiveUp();
@@ -219,6 +234,7 @@ void ObservationRoom::SkipBonus() {
 }
 
 void ObservationRoom::OpenSubmissionsFolder() {
+	if (!state.onboarding_done || state.pending_checkin.active) return;
 	if (state.OpenSubmissionsAndDropUrl()) {
 		status_banner = "Opened local submissions folder.";
 	}
@@ -226,6 +242,7 @@ void ObservationRoom::OpenSubmissionsFolder() {
 
 void ObservationRoom::CompleteOnboardingFlow() {
 	state.CompleteOnboarding();
+	lobby_entered_wall_ = std::chrono::steady_clock::now();
 	screen = ObsRoom::Screen::LOBBY;
 	status_banner.clear();
 }
@@ -233,6 +250,7 @@ void ObservationRoom::CompleteOnboardingFlow() {
 void ObservationRoom::SubmitCheckin() {
 	state.CommitCheckin(draft_checkin);
 	draft_checkin = ObsRoom::CheckinAnswers{};
+	lobby_entered_wall_ = std::chrono::steady_clock::now();
 	screen = ObsRoom::Screen::LOBBY;
 	status_banner.clear();
 }
@@ -357,24 +375,35 @@ ON_EVENT_P(SAR_UNLOAD, -10) {
 	if (observationRoom) observationRoom->OnUnload();
 }
 
-CON_COMMAND_F(or_play, "Launch the next scheduled Observation Room chamber.\n", FCVAR_DONTRECORD) {
+CON_COMMAND_F(or_play, "Launch the next scheduled Observation Room chamber.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
 	if (observationRoom) observationRoom->LaunchCurrentChamber();
 }
 
-CON_COMMAND_F(or_pause_later, "Pause the active Observation Room chamber and return to Lobby.\n", FCVAR_DONTRECORD) {
+CON_COMMAND_F(or_pause_later, "Pause the active Observation Room chamber and return to Lobby.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
 	if (observationRoom) observationRoom->PauseForLater();
 }
 
-CON_COMMAND_F(or_give_up, "Give up on the active Observation Room chamber.\n", FCVAR_DONTRECORD) {
+CON_COMMAND_F(or_give_up, "Give up on the active Observation Room chamber.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
 	if (observationRoom) observationRoom->RequestGiveUp();
 }
 
-CON_COMMAND_F(or_skip_bonus, "Skip the optional bonus chamber.\n", FCVAR_DONTRECORD) {
+CON_COMMAND_F(or_skip_bonus, "Skip the optional bonus chamber.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
 	if (observationRoom) observationRoom->SkipBonus();
 }
 
-CON_COMMAND_F(or_open_folder, "Open the local Observation Room submissions folder.\n", FCVAR_DONTRECORD) {
+CON_COMMAND_F(or_open_folder, "Open the local Observation Room submissions folder.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE) {
 	if (observationRoom) observationRoom->OpenSubmissionsFolder();
+}
+
+// Native ESC menu (ingamemainmenu.res) Give Up bridge: Portal 2's InGameMainMenu::OnCommand("GoIdle")
+// runs `gameui_hide` then `go_away_from_keyboard` (unused L4D2 command). Defer 2 host ticks so
+// vgui->IsUIVisible() is false before GIVEUP_CONFIRM draws.
+CON_COMMAND_F(go_away_from_keyboard, "Observation Room in-game menu Give Up bridge.\n", FCVAR_DONTRECORD | FCVAR_CLIENTCMD_CAN_EXECUTE | FCVAR_HIDDEN) {
+	Scheduler::InHostTicks(2, []() {
+		if (observationRoom && observationRoom->hasLoaded) {
+			observationRoom->RequestGiveUp();
+		}
+	});
 }
 
 CON_COMMAND_F(or_status, "Print Observation Room session status.\n", FCVAR_DONTRECORD) {

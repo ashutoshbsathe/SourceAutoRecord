@@ -24,6 +24,7 @@
 #	include <shellapi.h>
 #	include <winreg.h>
 #else
+#	include <fcntl.h>
 #	include <sys/wait.h>
 #	include <unistd.h>
 #endif
@@ -274,15 +275,90 @@ bool ShouldStripConfigLine(const std::string &line) {
 	return false;
 }
 
+#ifndef _WIN32
+std::string MakeFileUri(const std::string &path) {
+	std::string uri = "file://";
+	for (unsigned char c : path) {
+		if (c == ' ' || c == '%' || c == '#' || c == '?') {
+			char buf[4];
+			std::snprintf(buf, sizeof(buf), "%%%02X", c);
+			uri += buf;
+		} else {
+			uri.push_back(static_cast<char>(c));
+		}
+	}
+	return uri;
+}
+
+bool RunDetachedExec(const char *const argv[]) {
+	pid_t p = fork();
+	if (p == 0) {
+		execvp(argv[0], const_cast<char *const *>(argv));
+		_exit(127);
+	}
+	if (p < 0) return false;
+	int status = 0;
+	if (waitpid(p, &status, 0) < 0) return false;
+	return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+#endif
+
 void OpenTargetOs(const std::string &target) {
 	if (target.empty()) return;
 #ifdef _WIN32
 	ShellExecuteA(nullptr, "open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 #else
+	// Double-fork + strip Steam Runtime env vars so host desktop handlers work even
+	// when Steam runs Portal 2 inside Pressure Vessel (srt-bwrap).
 	pid_t pid = fork();
 	if (pid == 0) {
-		execlp("xdg-open", "xdg-open", target.c_str(), (char *)nullptr);
-		_exit(127);
+		setsid();
+		pid_t pid2 = fork();
+		if (pid2 == 0) {
+			if (const char *sysLd = std::getenv("SYSTEM_LD_LIBRARY_PATH")) {
+				setenv("LD_LIBRARY_PATH", sysLd, 1);
+			} else {
+				unsetenv("LD_LIBRARY_PATH");
+			}
+			unsetenv("LD_PRELOAD");
+			unsetenv("QT_PLUGIN_PATH");
+			unsetenv("QML2_IMPORT_PATH");
+			unsetenv("GTK_PATH");
+
+			int devnull = open("/dev/null", O_RDWR);
+			if (devnull >= 0) {
+				dup2(devnull, STDIN_FILENO);
+				dup2(devnull, STDOUT_FILENO);
+				dup2(devnull, STDERR_FILENO);
+				if (devnull > 2) close(devnull);
+			}
+
+			// 1. For local folders, talk directly to host file manager over session D-Bus
+			//    (works across KDE Dolphin, GNOME Files, Thunar, Pressure Vessel, and Flatpak).
+			if (!target.empty() && target[0] == '/') {
+				std::string uriArg = "array:string:" + MakeFileUri(target);
+				const char *dbusArgs[] = {
+					"dbus-send", "--session", "--print-reply",
+					"--dest=org.freedesktop.FileManager1",
+					"/org/freedesktop/FileManager1",
+					"org.freedesktop.FileManager1.ShowFolders",
+					uriArg.c_str(), "string:", nullptr
+				};
+				if (RunDetachedExec(dbusArgs)) _exit(0);
+			}
+
+			// 2. Steam Pressure Vessel host-escape helper (if running inside srt-bwrap).
+			const char *pvArgs[] = {"steam-runtime-launch-client", "--host", "--", "xdg-open", target.c_str(), nullptr};
+			if (RunDetachedExec(pvArgs)) _exit(0);
+
+			// 3. Bare-metal Linux fallback.
+			execlp("xdg-open", "xdg-open", target.c_str(), (char *)nullptr);
+			_exit(127);
+		}
+		_exit(0);
+	} else if (pid > 0) {
+		int status = 0;
+		waitpid(pid, &status, 0);
 	}
 #endif
 }
@@ -1018,7 +1094,8 @@ void State::FinishAttemptForCheckin(
 	if (!active.active) return;
 
 	int idx = active.order_index;
-	if (idx >= 0 && idx < static_cast<int>(schedule.size())) {
+	bool alreadySolved = (idx >= 0 && idx < static_cast<int>(schedule.size()) && schedule[idx].outcome == "solved");
+	if (idx >= 0 && idx < static_cast<int>(schedule.size()) && !alreadySolved) {
 		schedule[idx].cum_active_ticks += active.attempt_active_ticks;
 		schedule[idx].cum_active_s += active.attempt_active_s;
 		schedule[idx].cum_wall_s += active.attempt_wall_s;
@@ -1037,9 +1114,9 @@ void State::FinishAttemptForCheckin(
 	rec.attempt_active_s = active.attempt_active_s;
 	rec.attempt_wall_s = active.attempt_wall_s;
 	if (idx >= 0 && idx < static_cast<int>(schedule.size())) {
-		rec.cum_active_ticks = schedule[idx].cum_active_ticks;
-		rec.cum_active_s = schedule[idx].cum_active_s;
-		rec.cum_wall_s = schedule[idx].cum_wall_s;
+		rec.cum_active_ticks = alreadySolved ? active.attempt_active_ticks : schedule[idx].cum_active_ticks;
+		rec.cum_active_s = alreadySolved ? active.attempt_active_s : schedule[idx].cum_active_s;
+		rec.cum_wall_s = alreadySolved ? active.attempt_wall_s : schedule[idx].cum_wall_s;
 	}
 	rec.tickrate = tickrate;
 	rec.started_utc = active.started_utc;
@@ -1056,8 +1133,17 @@ void State::CommitCheckin(const CheckinAnswers &answers) {
 	WriteAttemptRecord(pending_checkin, &answers);
 	int idx = pending_checkin.order_index;
 	if (idx >= 0 && idx < static_cast<int>(schedule.size())) {
-		schedule[idx].outcome = pending_checkin.outcome;
-		if (current_index == idx) current_index = idx + 1;
+		if (schedule[idx].outcome != "solved") {
+			schedule[idx].outcome = pending_checkin.outcome;
+		}
+	}
+	// Advance current_index to the first unfinished chamber in counterbalanced order.
+	current_index = static_cast<int>(schedule.size());
+	for (size_t i = 0; i < schedule.size(); ++i) {
+		if (schedule[i].outcome.empty()) {
+			current_index = static_cast<int>(i);
+			break;
+		}
 	}
 	pending_checkin = PendingCheckin{};
 	SaveAtomic();
@@ -1066,7 +1152,8 @@ void State::CommitCheckin(const CheckinAnswers &answers) {
 void State::FinalizePausedOrCrashed(const std::string &outcome, double tickrate) {
 	if (!active.active) return;
 	int idx = active.order_index;
-	if (idx >= 0 && idx < static_cast<int>(schedule.size())) {
+	bool alreadySolved = (idx >= 0 && idx < static_cast<int>(schedule.size()) && schedule[idx].outcome == "solved");
+	if (idx >= 0 && idx < static_cast<int>(schedule.size()) && !alreadySolved) {
 		schedule[idx].cum_active_ticks += active.attempt_active_ticks;
 		schedule[idx].cum_active_s += active.attempt_active_s;
 		schedule[idx].cum_wall_s += active.attempt_wall_s;

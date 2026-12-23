@@ -222,10 +222,12 @@ void Client::ShowLocator(Vector position, Vector normal, Color color) {
 }
 
 void Client::SetMouseActivated(bool state) {
+	if (!this->g_Input) return;
+	using _ToggleMouse = void(__rescall *)(void *thisptr);
 	if (state) {
-		this->IN_ActivateMouse(g_Input->ThisPtr());
+		this->g_Input->Original<_ToggleMouse>(Offsets::ActivateMouse)(this->g_Input->ThisPtr());
 	} else {
-		this->IN_DeactivateMouse(g_Input->ThisPtr());
+		this->g_Input->Original<_ToggleMouse>(Offsets::DeactivateMouse)(this->g_Input->ThisPtr());
 	}
 }
 
