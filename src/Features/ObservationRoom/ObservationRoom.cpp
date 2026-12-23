@@ -82,18 +82,27 @@ void ObservationRoom::Init() {
 			engine->ExecuteCommand("exec config.cfg");
 		}
 		if (videoMode) {
-			int curW = 0, curH = 0;
-			engine->GetScreenSize(nullptr, curW, curH);
-			if (curW != videoMode->width || curH != videoMode->height) {
-				std::string cmd = Utils::ssprintf("mat_setvideomode %d %d %d %d",
-					videoMode->width, videoMode->height,
-					videoMode->windowed ? 1 : 0,
-					videoMode->no_border ? 1 : 0);
-				if (videoMode->save_changes) cmd += "; mat_savechanges";
-				engine->ExecuteCommand(cmd.c_str());
-			} else if (videoMode->save_changes) {
-				engine->ExecuteCommand("mat_savechanges");
-			}
+			auto applyVideo = [videoMode]() {
+				if (!engine || !engine->hasLoaded) return;
+				int curW = 0, curH = 0;
+				engine->GetScreenSize(nullptr, curW, curH);
+				if (curW != videoMode->width || curH != videoMode->height) {
+					std::string cmd = videoMode->windowed
+						? Utils::ssprintf("mat_setvideomode %d %d 1 %d",
+							videoMode->width, videoMode->height, videoMode->no_border ? 1 : 0)
+						: Utils::ssprintf("mat_setvideomode %d %d 0",
+							videoMode->width, videoMode->height);
+					engine->ExecuteCommand(cmd.c_str());
+				}
+				if (videoMode->save_changes) {
+					Scheduler::InHostTicks(10, []() {
+						if (engine && engine->hasLoaded) engine->ExecuteCommand("mat_savechanges");
+					});
+				}
+			};
+			applyVideo();
+			// Defensive retry once the menu loop is ticking in case tick-1 mode switch was ignored.
+			Scheduler::InHostTicks(20, [applyVideo]() { applyVideo(); });
 		}
 	});
 

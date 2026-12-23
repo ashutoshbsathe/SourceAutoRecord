@@ -213,7 +213,8 @@ int RenderDialog(
 	const std::vector<ActionButton> &buttons,
 	const std::string &footer,
 	bool allowInput,
-	bool drawCursorFallback) {
+	bool drawCursorFallback,
+	bool clearLeftMenu = false) {
 	g_fonts.Ensure(sh);
 	const float s = std::clamp(sh / 1080.0f, 0.65f, 2.0f);
 	const int padX = std::max(18, static_cast<int>(std::lround(28 * s)));
@@ -262,9 +263,20 @@ int RenderDialog(
 	if (!footer.empty()) h += rowGap * 2 + smallH;
 
 	int x = (sw - w) / 2;
+	if (clearLeftMenu) {
+		int leftMenuRight = static_cast<int>(std::lround((88.0 + 250.0) * (sh / 480.0)));
+		int gap = std::max(24, static_cast<int>(std::lround(32 * s)));
+		int availRightW = sw - leftMenuRight - gap * 2;
+		if (availRightW >= minW) {
+			w = std::clamp(maxContentW + padX * 2, minW, availRightW);
+			x = leftMenuRight + gap + (availRightW - w) / 2;
+		}
+	}
 	int y = (sh - h) / 2;
 
-	surface->DrawRect(kDimBg, 0, 0, sw, sh);
+	if (!clearLeftMenu) {
+		surface->DrawRect(kDimBg, 0, 0, sw, sh);
+	}
 	surface->DrawRect(kPanelBorder, x - 1, y - 1, x + w + 1, y + h + 1);
 	surface->DrawRect(kPanelBg, x, y, x + w, y + h);
 
@@ -608,7 +620,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{2, "I CONSENT (SKIP READING STEAM PLAYTIME)", K_2},
 					{3, "DECLINE AND QUIT", K_3},
 				},
-				"Click an option (or press 1 - 3)", allow, false);
+				"Click an option (or press 1 - 3)", allow, false, true);
 			if (pick == 1) {
 				obs.state.profile.consent_given = true;
 				obs.state.profile.consent_playtime_vdf = true;
@@ -633,7 +645,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{2, "CASUAL  —  2 TO 50 HOURS / FINISHED CAMPAIGN", K_2},
 					{3, "VETERAN  —  50+ HOURS / WORKSHOP PUZZLES OR MODS", K_3},
 				},
-				"Click an option (or press 1 - 3)", allow, false);
+				"Click an option (or press 1 - 3)", allow, false, true);
 			if (pick == 1) { obs.state.profile.p2_experience = "novice"; obs.screen = S::ONBOARD_FPS; }
 			else if (pick == 2) { obs.state.profile.p2_experience = "casual"; obs.screen = S::ONBOARD_FPS; }
 			else if (pick == 3) { obs.state.profile.p2_experience = "veteran"; obs.screen = S::ONBOARD_FPS; }
@@ -650,7 +662,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{2, "MEDIUM  —  COMFORTABLE WITH WASD + CAMERA", K_2},
 					{3, "HIGH  —  PLAY FPS / 3D ACTION GAMES REGULARLY", K_3},
 				},
-				"Click an option (or press 1 - 3)", allow, false);
+				"Click an option (or press 1 - 3)", allow, false, true);
 			if (pick == 1) { obs.state.profile.fps_familiarity = "low"; obs.screen = S::ONBOARD_INPUT; }
 			else if (pick == 2) { obs.state.profile.fps_familiarity = "medium"; obs.screen = S::ONBOARD_INPUT; }
 			else if (pick == 3) { obs.state.profile.fps_familiarity = "high"; obs.screen = S::ONBOARD_INPUT; }
@@ -667,7 +679,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{2, "LAPTOP TRACKPAD + KEYBOARD", K_2},
 					{3, "CONTROLLER / GAMEPAD", K_3},
 				},
-				"Click an option (or press 1 - 3)", allow, false);
+				"Click an option (or press 1 - 3)", allow, false, true);
 			if (pick == 1) { obs.state.profile.input_device = "mouse_kb"; obs.screen = S::ONBOARD_REFRESHER; }
 			else if (pick == 2) { obs.state.profile.input_device = "trackpad"; obs.screen = S::ONBOARD_REFRESHER; }
 			else if (pick == 3) { obs.state.profile.input_device = "controller"; obs.screen = S::ONBOARD_REFRESHER; }
@@ -688,9 +700,9 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{"* Controls: press ESC anytime for Options, Pause for Later, or Give Up.", kSoftAmber, true},
 				},
 				{
-					{1, "READY — CONTINUE TO LOBBY", K_1, true, false},
+					{1, "READY — CONTINUE TO LOBBY", K_1, false, false},
 				},
-				"Your Portal 2 sensitivity & keybinds were inherited automatically", allow, false);
+				"Your Portal 2 sensitivity & keybinds were inherited automatically", allow, false, true);
 			if (pick == 1) obs.CompleteOnboardingFlow();
 			break;
 		}
@@ -751,7 +763,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{1, "NO — FIRST TIME SEEING IT", K_1},
 					{2, "YES — I RECOGNIZED / PLAYED IT BEFORE", K_2},
 				},
-				"Click an option (or press 1 - 2)", allow, false);
+				"Click an option (or press 1 - 2)", allow, false, true);
 			if (pick == 1) { obs.draft_checkin.seen_before = false; obs.screen = S::CHECKIN_DIFFICULTY; }
 			else if (pick == 2) { obs.draft_checkin.seen_before = true; obs.screen = S::CHECKIN_DIFFICULTY; }
 			break;
@@ -770,7 +782,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{4, "4  —  HARD", K_4},
 					{5, "5  —  VERY HARD", K_5},
 				},
-				"Click an option (or press 1 - 5)", allow, false);
+				"Click an option (or press 1 - 5)", allow, false, true);
 			if (pick >= 1 && pick <= 5) {
 				obs.draft_checkin.difficulty = pick;
 				if (solved) {
@@ -795,7 +807,7 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 					{4, "TOO MANY STEPS / RAN OUT OF PATIENCE OR TIME", K_4},
 					{5, "OTHER / GOT STUCK OR HIT A BUG", K_5},
 				},
-				"Click an option (or press 1 - 5)", allow, false);
+				"Click an option (or press 1 - 5)", allow, false, true);
 			static const char *kBlockers[5] = {"core_trick", "execution", "missed_element", "too_many_steps", "other"};
 			if (pick >= 1 && pick <= 5) {
 				obs.draft_checkin.primary_blocker = kBlockers[pick - 1];

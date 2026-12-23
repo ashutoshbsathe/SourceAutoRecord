@@ -282,13 +282,18 @@ std::string FindPortal2BaseFile(const char *rel) {
 
 bool QueryNativeDisplaySize(int &outW, int &outH) {
 #ifdef _WIN32
-	DEVMODEA dm{};
-	dm.dmSize = sizeof(dm);
-	if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &dm) &&
-	    dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480) {
-		outW = static_cast<int>(dm.dmPelsWidth);
-		outH = static_cast<int>(dm.dmPelsHeight);
-		return true;
+	// Prefer ENUM_REGISTRY_SETTINGS (saved desktop mode) over ENUM_CURRENT_SETTINGS:
+	// Portal 2 calls ChangeDisplaySettings(CDS_FULLSCREEN) to its 2011 moddefaults.txt
+	// 4:3 mode before plugins load, so ENUM_CURRENT_SETTINGS returns that tiny mode!
+	for (DWORD modeNum : {ENUM_REGISTRY_SETTINGS, ENUM_CURRENT_SETTINGS}) {
+		DEVMODEA dm{};
+		dm.dmSize = sizeof(dm);
+		if (EnumDisplaySettingsA(nullptr, modeNum, &dm) &&
+		    dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480) {
+			outW = static_cast<int>(dm.dmPelsWidth);
+			outH = static_cast<int>(dm.dmPelsHeight);
+			return true;
+		}
 	}
 	return false;
 #else
