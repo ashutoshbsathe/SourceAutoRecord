@@ -24,6 +24,7 @@
 #	include <shellapi.h>
 #	include <winreg.h>
 #else
+#	include <dlfcn.h>
 #	include <fcntl.h>
 #	include <sys/wait.h>
 #	include <unistd.h>
@@ -260,7 +261,73 @@ bool ParseVideoTxt(const std::string &path, VideoMode &out) {
 		}
 	}
 	out.windowed = !fullscreen || noBorder;
+	out.no_border = out.windowed && noBorder;
 	return gotW && gotH;
+}
+
+std::string FindPortal2BaseFile(const char *rel) {
+	if (!fileSystem || !fileSystem->hasLoaded) return "";
+	std::error_code ec;
+	for (const auto &raw : fileSystem->GetSearchPaths()) {
+		fs::path dir(raw);
+		while (!dir.empty() && dir.filename().empty()) {
+			dir = dir.parent_path();
+		}
+		if (!Utils::ICompare(dir.filename().string(), "portal2")) continue;
+		fs::path cand = dir / rel;
+		if (fs::is_regular_file(cand, ec)) return cand.string();
+	}
+	return "";
+}
+
+bool QueryNativeDisplaySize(int &outW, int &outH) {
+#ifdef _WIN32
+	DEVMODEA dm{};
+	dm.dmSize = sizeof(dm);
+	if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &dm) &&
+	    dm.dmPelsWidth >= 640 && dm.dmPelsHeight >= 480) {
+		outW = static_cast<int>(dm.dmPelsWidth);
+		outH = static_cast<int>(dm.dmPelsHeight);
+		return true;
+	}
+	return false;
+#else
+	struct SdlDisplayMode {
+		uint32_t format;
+		int w;
+		int h;
+		int refresh_rate;
+		void *driverdata;
+	};
+	using SdlGetDesktopDisplayModeFn = int (*)(int, SdlDisplayMode *);
+	if (void *sdl = dlopen("libSDL2-2.0.so.0", RTLD_LAZY | RTLD_NOLOAD)) {
+		auto fn = reinterpret_cast<SdlGetDesktopDisplayModeFn>(dlsym(sdl, "SDL_GetDesktopDisplayMode"));
+		SdlDisplayMode mode{};
+		if (fn && fn(0, &mode) == 0 && mode.w >= 640 && mode.h >= 480) {
+			outW = mode.w;
+			outH = mode.h;
+			dlclose(sdl);
+			return true;
+		}
+		dlclose(sdl);
+	}
+	return false;
+#endif
+}
+
+int AspectRatioModeForSize(int w, int h) {
+	if (w <= 0 || h <= 0) return 1;
+	double r = static_cast<double>(w) / static_cast<double>(h);
+	if (r < 1.5) return 0;   // 4:3
+	if (r < 1.68) return 2;  // 16:10
+	return 1;                // 16:9 (and ultrawide)
+}
+
+std::string ToLowerAscii(std::string s) {
+	std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+		return static_cast<char>(std::tolower(c));
+	});
+	return s;
 }
 
 bool ShouldStripConfigLine(const std::string &line) {
@@ -845,10 +912,8 @@ bool State::InheritConfigIfNeeded() {
 	if (!accDir.empty()) {
 		candidates.push_back((fs::path(accDir) / "620" / "remote" / "cfg" / "config.cfg").string());
 	}
-	if (fileSystem && fileSystem->hasLoaded) {
-		if (auto p2cfg = fileSystem->FindFileSomewhere("cfg/config.cfg", "portal2")) {
-			candidates.push_back(*p2cfg);
-		}
+	if (std::string p2cfg = FindPortal2BaseFile("cfg/config.cfg"); !p2cfg.empty()) {
+		candidates.push_back(std::move(p2cfg));
 	}
 
 	for (const auto &src : candidates) {
@@ -881,10 +946,8 @@ std::optional<VideoMode> State::InheritVideoIfNeeded() {
 	if (!accDir.empty()) {
 		candidates.push_back((fs::path(accDir) / "620" / "local" / "cfg" / "video.txt").string());
 	}
-	if (fileSystem && fileSystem->hasLoaded) {
-		if (auto p2vid = fileSystem->FindFileSomewhere("cfg/video.txt", "portal2")) {
-			candidates.push_back(*p2vid);
-		}
+	if (std::string p2vid = FindPortal2BaseFile("cfg/video.txt"); !p2vid.empty()) {
+		candidates.push_back(std::move(p2vid));
 	}
 
 	for (const auto &src : candidates) {
@@ -900,6 +963,29 @@ std::optional<VideoMode> State::InheritVideoIfNeeded() {
 			return std::nullopt;
 		}
 	}
+
+	// Fallback when vanilla Portal 2 has no video.txt: default to the monitor's
+	// native resolution instead of Portal 2's 2011 moddefaults.txt 4:3 fallback.
+	int natW = 0, natH = 0;
+	if (QueryNativeDisplaySize(natW, natH)) {
+		int aspect = AspectRatioModeForSize(natW, natH);
+		std::string nativeCfg = Utils::ssprintf(
+			"\"VideoConfig\"\n"
+			"{\n"
+			"\t\"setting.defaultres\"\t\t\"%d\"\n"
+			"\t\"setting.defaultresheight\"\t\t\"%d\"\n"
+			"\t\"setting.aspectratiomode\"\t\t\"%d\"\n"
+			"\t\"setting.fullscreen\"\t\t\"1\"\n"
+			"\t\"setting.nowindowborder\"\t\t\"0\"\n"
+			"}\n",
+			natW, natH, aspect);
+		WriteFileAtomic(dst.string(), nativeCfg);
+		video_inherited = true;
+		SaveAtomic();
+		if (console) console->Print("ObservationRoom: Defaulted video settings to native %dx%d\n", natW, natH);
+		return VideoMode{natW, natH, false, false, true};
+	}
+
 	video_inherited = true;
 	SaveAtomic();
 	return std::nullopt;
@@ -974,16 +1060,16 @@ std::vector<std::string> State::StageDemoSegments(const ActiveAttempt &att) {
 	fs::path demosDir = fs::path(mod_dir) / "demos";
 	std::error_code ec;
 	if (fs::is_directory(demosDir, ec)) {
-		const std::string exact = att.demo_stem + ".dem";
-		const std::string prefix = att.demo_stem + "_";
+		const std::string exactLow = ToLowerAscii(att.demo_stem + ".dem");
+		const std::string prefixLow = ToLowerAscii(att.demo_stem + "_");
 		for (const auto &entry : fs::directory_iterator(demosDir, ec)) {
 			if (!entry.is_regular_file()) continue;
-			std::string fn = entry.path().filename().string();
-			if (!Utils::EndsWith(fn, ".dem")) continue;
-			if (fn == exact) {
+			std::string fnLow = ToLowerAscii(entry.path().filename().string());
+			if (!Utils::EndsWith(fnLow, ".dem")) continue;
+			if (fnLow == exactLow) {
 				found.emplace_back(1, entry.path());
-			} else if (fn.rfind(prefix, 0) == 0) {
-				std::string mid = fn.substr(prefix.size(), fn.size() - prefix.size() - 4);
+			} else if (fnLow.rfind(prefixLow, 0) == 0) {
+				std::string mid = fnLow.substr(prefixLow.size(), fnLow.size() - prefixLow.size() - 4);
 				int seg = 900;
 				if (!mid.empty() && std::all_of(mid.begin(), mid.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
 					seg = std::atoi(mid.c_str());

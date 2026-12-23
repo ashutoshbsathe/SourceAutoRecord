@@ -85,9 +85,14 @@ void ObservationRoom::Init() {
 			int curW = 0, curH = 0;
 			engine->GetScreenSize(nullptr, curW, curH);
 			if (curW != videoMode->width || curH != videoMode->height) {
-				std::string cmd = Utils::ssprintf("mat_setvideomode %d %d %d",
-					videoMode->width, videoMode->height, videoMode->windowed ? 1 : 0);
+				std::string cmd = Utils::ssprintf("mat_setvideomode %d %d %d %d",
+					videoMode->width, videoMode->height,
+					videoMode->windowed ? 1 : 0,
+					videoMode->no_border ? 1 : 0);
+				if (videoMode->save_changes) cmd += "; mat_savechanges";
 				engine->ExecuteCommand(cmd.c_str());
+			} else if (videoMode->save_changes) {
+				engine->ExecuteCommand("mat_savechanges");
 			}
 		}
 	});

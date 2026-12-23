@@ -105,6 +105,8 @@ struct VideoMode {
 	int width = 0;
 	int height = 0;
 	bool windowed = false;
+	bool no_border = false;
+	bool save_changes = false;
 };
 
 class State {

@@ -583,6 +583,13 @@ void HandleAndDraw(ObservationRoom &obs, int sw, int sh, bool inGame, bool gameU
 		return;
 	}
 
+	// Wait until Portal 2's main menu UI is actually live before drawing
+	// onboarding/lobby/check-in dialogs (avoids dead boxes over startup loading).
+	if (!inGame && vgui && vgui->hasLoaded && !gameUiOpen) {
+		g_input.Poll(false);
+		return;
+	}
+
 	g_input.Poll(allow);
 	const auto &st = obs.state;
 
