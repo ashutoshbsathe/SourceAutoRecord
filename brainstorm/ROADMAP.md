@@ -18,6 +18,22 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-24) — OBSERVATION ROOM PRE-PUBLIC ROLLOUT HYGIENE (POST-BETA CLEANUP)
+
+**Keep beta `v0.1.3` zip frozen while Windows works; clear every local-hack / cross-OS packaging wart below before public rollout:**
+
+- **Kill all install-time hacks that mask broken release zips:**
+  - Remove the `ObservationRoom/install.sh` split-drive `sed` rewrite (`|gameinfo_path|../../common/Portal 2` → hardcoded `$PORTAL2_DIR`), which silently hid that the shipped zip's `gameinfo.txt` crashes on split-drive Linux Steam libraries (`Unable to load manifest file 'scripts/game_sounds_manifest.txt'` due to Valve's `launcher.so` `bin/linux32` single-directory strip leaving `baseDir = <Portal 2>/bin`).
+  - Verified live on split-drive Linux and folded `Game ../update`, `Game ../portal2_dlc2`, `Game ../portal2_dlc1`, `Game ../portal2` into tracked `ObservationRoom/gameinfo.txt` so split-drive Linux + Windows both work out-of-the-box from raw zips; still need to remove the `install.sh` `sed` hack and cut a clean release zip.
+  - **Pre-public gate:** always test the actual packaged release `.zip` verbatim (no `install.sh` intervention) on both Windows and split-drive Linux before tagging a public release.
+- **Packaging & archive hygiene (Windows-built zips):**
+  - Normalize LF line endings for `gameinfo.txt`, `addons/observation_room.vdf`, `cfg/*`, `resource/*` inside the packager (`scripts/package_mod.py`).
+  - Preserve POSIX `0755` executable mode on `observation_room.so` inside zip metadata regardless of build OS.
+- **Reconcile & audit Windows `v0.1.3` beta fixes:**
+  - Review and clean up the ad-hoc Windows agent hotfixes and commit history from the `0.1.3` beta sprint across `ObservationRoom` / `SourceAutoRecord` before cutting public release binaries.
+
+---
+
 ## Top of mind (2026-12-17) — PHASE-3 SUITE_V1 CURATED (12 MAPS), PORTABLE HOME-PC BRING-UP & PROBE READY
 
 Scoped Phase 3 into a clean two-track benchmark: **(Track A)** a curated **12-map human-grounded suite** ([`benchmarks/suite_v1.json`](../benchmarks/suite_v1.json)) paired with blind human `.dem` baselines (stock upstream SAR `sar_autorecord 1` under a fixed per-map time cap, reporting both `solve rate` and `median solve time`), and **(Track B)** open community collections (e.g. *Demon Arisen*, *Azorae*, *Mikeastro*) runnable out-of-the-box with `batch.py` for broader model sweeps. Milestones 1–3 are shipped and modularized:
