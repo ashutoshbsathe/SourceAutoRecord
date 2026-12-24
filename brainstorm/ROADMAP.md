@@ -20,7 +20,7 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ## Top of mind (2026-12-24) — AI EVAL PROTOCOL, MULTI-PROVIDER HARNESSES & PRE-SWEEP CHECKLIST
 
-**Plan while the `ObservationRoom` human study accumulates submissions slowly (`6` participants / `15` `.dem`s synced in R2 as of 2026-12-24):** start an Antigravity pilot on `TestChamber/benchmarks/suite_v1.json` to stress-test all 13 chambers under live multi-turn LLM play before freezing the harness/prompt and wiring OpenAI + Claude.
+**Plan while the `ObservationRoom` human study accumulates submissions slowly (`6` participants / `15` `.dem`s synced in R2 as of 2026-12-24):** run a low-cost **4-system `egocentric` holiday teaser** (`gemini-4-neon` pilot first → `gemini-4-carbon` + `claude-opus-5-6` + `gpt-6.3-astra`, all at `medium` thinking/effort, `k=1` × 13 maps = 52 episodes, `10 min` active inference cap, `~$80–$135`) to motivate internal GDM sponsorship for full `k ≥ 4` (`30 min`) sweeps — see full spec in **[`holiday_teaser_plan.md`](holiday_teaser_plan.md)**.
 
 - **1. Immediate Pilot (Antigravity / Gemini, already wired & green):**
   - Run a small `k=1` or `k=2` pilot (`gemini-4-hydrogen`, then `gemini-4-carbon` / `gemini-4-neon`) across `suite_v1.json` (`c00` Gate + 11 scored `c01`–`c11` + `c12` Bonus) to shake out map bugs, `SKILL.md` blind spots (e.g. `c05` portal funneling), and realistic turn/wall-clock ranges before spending paid OpenAI/Anthropic credits on runs that a prompt tweak would invalidate.
