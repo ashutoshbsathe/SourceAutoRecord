@@ -18,6 +18,27 @@ cover: Demaine et al. 2018 (cube+button+door alone is PSPACE-complete).
 
 ---
 
+## Top of mind (2026-12-24) — AI EVAL PROTOCOL, MULTI-PROVIDER HARNESSES & PRE-SWEEP CHECKLIST
+
+**Plan while the `ObservationRoom` human study accumulates submissions slowly (`6` participants / `15` `.dem`s synced in R2 as of 2026-12-24):** start an Antigravity pilot on `TestChamber/benchmarks/suite_v1.json` to stress-test all 13 chambers under live multi-turn LLM play before freezing the harness/prompt and wiring OpenAI + Claude.
+
+- **1. Immediate Pilot (Antigravity / Gemini, already wired & green):**
+  - Run a small `k=1` or `k=2` pilot (`gemini-4-hydrogen`, then `gemini-4-carbon` / `gemini-4-neon`) across `suite_v1.json` (`c00` Gate + 11 scored `c01`–`c11` + `c12` Bonus) to shake out map bugs, `SKILL.md` blind spots (e.g. `c05` portal funneling), and realistic turn/wall-clock ranges before spending paid OpenAI/Anthropic credits on runs that a prompt tweak would invalidate.
+  - Confirm primary `--obs-mode` track (`egocentric` vs `global` — note `eval.py` currently defaults to `global`).
+- **2. Small Pre-Sweep Fixes in `TestChamber` (do before formal `k=4` sweeps):**
+  - **Per-turn wall-clock logging (`testchamber/driver.py`):** log `elapsed_wall_s`, `llm_time_s`, and `exec_time_s` on every `turn` record in `episode.trajectory` (currently only total `wall_time_s` is written in `summary`). Everything else (`prompt_text`, `raw_reply`, `thinking`, `sdk_events`, `usage`, `code`, `trace`, `ckpts`, `ledger`, `stop_reason`, plus `result.json` `status`/`infra_error`) is already persisted, enabling full retroactive analysis.
+  - **Time + turn + cost budgeting (`driver.py` / `eval.py`):** raise `max_turns` high enough not to artificially clip solving models (e.g. `100`, removing arbitrary `bendycode`-specific turn ceilings) and add a hard episode wall-clock cap (`--max-wall-time`) plus an optional token/USD safety circuit breaker. Start the Antigravity pilot at **`30min` (`1800s`)** matching humans; only bump formal sweeps to `60min` (`3600s`) if pilot trajectories show genuine late-stage progress rather than dead loops — and always slice headline human-vs-AI comparisons at **`@20m` and `@30m`** (treating `@60m` strictly as an extended-budget curve) alongside deterministic curves (solve rate vs. turns, tokens/USD, in-game ticks). Also decide whether `max_rollbacks=5` stays or relaxes alongside higher turn limits.
+  - **`.dem` stop-flush fix (`testchamber/session.py`):** port the 2-line raw `WaitCmd(4)` flush after `stop` in `demo_recording()` so `--record-demo` sweeps flush non-zero tick headers before teardown.
+- **3. Multi-Provider Strategy (Gemini / Claude / OpenAI):**
+  - Verified `google-antigravity` SDK (`google.antigravity.models`) only routes `GeminiAPIEndpoint` / `VertexEndpoint` natively; Claude & OpenAI need their own `ChatBackend` adapters (`openai` / `anthropic` are not yet in `TestChamber/pyproject.toml` or `.env`).
+  - **Chosen framing — out-of-the-box frontier agent systems:** evaluate each lab's native coding-agent harness with default settings (varying only `model` and `thinking` level) — Antigravity SDK (`Gemini`), Claude Agent SDK / Claude Code (`Claude`), Codex SDK/CLI (`OpenAI`) — and **label leaderboard rows honestly as `System (Model + Harness)`**. This also makes the benchmark cleanly extensible to future realtime vision/motor harnesses evaluated on the exact same `suite_v1.json` chambers.
+  - **Mandatory guardrails & compaction check for native harnesses:** enforce the same anti-cheat sandbox as `agy_backend.py` (isolated empty `scratch/` workspace, shell/`run_command` denied, no access to `.bsp`/harness source/web), verify reliable multi-PNG per-turn delivery (`obs_ckpt` + auto final frame) plus usage/thinking capture, and rely on each harness's native auto-compaction — **but run one 30-turn multimodal PNG stress test per harness** beforehand to verify accumulated frames do not trigger hard per-request image-count or payload `400` errors before token compaction fires.
+  - **Billing / OpenRouter tradeoff:** OpenRouter is clean for a single unified chat or neutral scratchpad harness (1 credit card; pin `allow_fallbacks: false`), but fragile for native vendor harnesses (compaction, Responses API reasoning items, beta headers). Use direct provider API keys for native harnesses; optionally keep a thin neutral OpenRouter backend as an ablation to separate harness vs. model gain.
+- **4. Safely Deferred Until Publication (post-hoc over saved trajectories):**
+  - Patch `TestChamber/testchamber/scorecard.py` per [`publishing_and_eval_hygiene.md`](publishing_and_eval_hygiene.md) (exclude Gate `c00` + Bonus `c12` from headline `pass@k`, map-level cluster bootstrap 95% CIs, solved-only medians + survival curves, `infra_errors` worst-case bounds, failure-mode taxonomy).
+
+---
+
 ## Top of mind (2026-12-24) — OBSERVATION ROOM PRE-PUBLIC ROLLOUT HYGIENE (POST-BETA CLEANUP)
 
 **Keep beta `v0.1.3` zip frozen while Windows works; clear every local-hack / cross-OS packaging wart below before public rollout:**
