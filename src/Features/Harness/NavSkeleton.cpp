@@ -42,6 +42,21 @@ constexpr float kReachXy = 64.0f;
 constexpr float kReachUp = 88.0f;    // target at most this far above the floor
 constexpr float kReachDown = 16.0f;  // ... or this far below it
 constexpr float kInf = 1e30f;
+
+class SkipPlayerAndHeld : public CTraceFilterSimple {
+ public:
+  const void* held = nullptr;
+  bool ShouldHitEntity(void* ent, int mask) override {
+    if (held && ent == held) return false;
+    return CTraceFilterSimple::ShouldHitEntity(ent, mask);
+  }
+};
+
+const void* HeldPropOf(ServerEnt* pl) {
+  if (!pl || !entityList) return nullptr;
+  CBaseHandle h = pl->field<CBaseHandle>("m_hAttachedObject");
+  return h ? entityList->LookupEntity(h) : nullptr;
+}
 }  // namespace
 
 uint64_t NavSkeleton::ColKey(int cx, int cy) {
@@ -98,8 +113,9 @@ void NavSkeleton::Flood(const std::vector<Vector>& seeds) {
   Vector hmin = pl->collision().OBBMins();
   Vector hmax = pl->collision().OBBMaxs();
   hmax.z = std::max(hmax.z, 72.0f);  // standing hull even if built ducked
-  CTraceFilterSimple filter;
+  SkipPlayerAndHeld filter;
   filter.SetPassEntity(pl);
+  filter.held = HeldPropOf(pl);
 
   auto center = [](int c) { return c * kCell + kCell * 0.5f; };
 
@@ -500,8 +516,10 @@ NavSkeleton::PlanResult NavSkeleton::Plan(const Vector& start,
                             (target.y - g.y) * (target.y - g.y));
   r.residualDz = target.z - g.z;
   if (engine && server && entityList) {
-    CTraceFilterSimple filter;
-    filter.SetPassEntity(server->GetPlayer(1));
+    ServerEnt* pl = server->GetPlayer(1);
+    SkipPlayerAndHeld filter;
+    filter.SetPassEntity(pl);
+    filter.held = HeldPropOf(pl);
     Vector from{g.x, g.y, g.z + 8.0f};
     QAngle down{90.0f, 0.0f, 0.0f};
     CGameTrace tr;
