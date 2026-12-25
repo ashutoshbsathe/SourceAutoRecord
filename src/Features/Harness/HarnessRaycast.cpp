@@ -20,6 +20,9 @@
 
 namespace {
 constexpr float kRaycastMaxDist = 16384.0f;
+constexpr float kPortalProbeTol = 16.0f;
+constexpr float kPortalPlaneTol = 4.0f;
+constexpr float kPortalNormalMinDot = 0.90f;
 
 bool ContainsCaseInsensitive(const char* haystack, const char* needle) {
   if (!haystack || !needle || !*needle) return false;
@@ -115,14 +118,15 @@ bool RayIntersectObb(const Vector& eye, const Vector& dir, float maxDist,
   return true;
 }
 
-bool EvaluatePortalableAtHit(ServerEnt* pl, const CGameTrace& tr) {
+bool EvaluatePortalableAtHit(ServerEnt* pl, const Vector& eye,
+                             const Vector& dir, const CGameTrace& tr,
+                             bool ignoreTransparent) {
   auto wpn = pl->active_weapon();
   uintptr_t gun =
       entityList ? reinterpret_cast<uintptr_t>(entityList->LookupEntity(wpn))
                  : 0;
   if (gun && entityList->IsPortalGun(wpn) && server->TraceFirePortal &&
       server->FindPortal) {
-    if (tr.plane.normal.SquaredLength() < 0.25f) return false;
     uint8_t linkage = SE(gun)->field<unsigned char>("m_iPortalLinkageGroupID");
     if (!entityList->LookupEntity(
             SE(gun)->field<CBaseHandle>("m_hPrimaryPortal"))) {
@@ -140,18 +144,55 @@ bool EvaluatePortalableAtHit(ServerEnt* pl, const CGameTrace& tr) {
             reinterpret_cast<IHandleEntity*>(o)->GetRefEHandle();
       }
     }
-    Vector probeOrigin = tr.endpos + tr.plane.normal * 8.0f;
-    Vector probeDir = -tr.plane.normal;
-    TracePortalPlacementInfo_t pinfo{};
-    pinfo.ePlacementResult = PORTAL_PLACEMENT_INVALID_SURFACE;
-    int ret =
-        server->TraceFirePortal(gun, probeOrigin, probeDir, false, 2, pinfo);
-    auto res = pinfo.ePlacementResult;
-    return (ret != 0 && res >= PORTAL_PLACEMENT_SUCCESS &&
-            res <= PORTAL_PLACEMENT_BUMPED &&
-            (pinfo.finalPos - tr.endpos).Length() <= 16.0f) ||
-           res == PORTAL_PLACEMENT_OVERLAP_LINKED ||
-           res == PORTAL_PLACEMENT_OVERLAP_PARTNER_PORTAL;
+
+    auto matchesHitSurface = [&](const TracePortalPlacementInfo_t& pinfo) {
+      if ((pinfo.finalPos - tr.endpos).Length() > kPortalProbeTol) {
+        return false;
+      }
+      if (tr.plane.normal.SquaredLength() >= 0.25f) {
+        Vector pNorm;
+        Math::AngleVectors(pinfo.finalAngle, &pNorm);
+        if (pNorm.Dot(tr.plane.normal) < kPortalNormalMinDot) return false;
+        if (std::fabs((pinfo.finalPos - tr.endpos).Dot(tr.plane.normal)) >
+            kPortalPlaneTol) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    auto probe = [&](Vector origin, Vector rayDir) -> bool {
+      TracePortalPlacementInfo_t pinfo{};
+      pinfo.ePlacementResult = PORTAL_PLACEMENT_INVALID_SURFACE;
+      int ret = server->TraceFirePortal(gun, origin, rayDir, false, 2, pinfo);
+      auto res = pinfo.ePlacementResult;
+      if (res == PORTAL_PLACEMENT_OVERLAP_PARTNER_PORTAL) {
+        pinfo = TracePortalPlacementInfo_t{};
+        pinfo.ePlacementResult = PORTAL_PLACEMENT_INVALID_SURFACE;
+        ret = server->TraceFirePortal(gun, origin, rayDir, true, 2, pinfo);
+        res = pinfo.ePlacementResult;
+      }
+      if (res == PORTAL_PLACEMENT_OVERLAP_LINKED) {
+        return matchesHitSurface(pinfo);
+      }
+      return ret != 0 && res >= PORTAL_PLACEMENT_SUCCESS &&
+             res <= PORTAL_PLACEMENT_BUMPED && matchesHitSurface(pinfo);
+    };
+
+    // Match Portal 2's portal placement trace directly when not piercing glass
+    // (captures angled func_brush and studio-backed panels), requiring tight
+    // agreement with the hit surface so neighboring tiles cannot bleed over.
+    if (!ignoreTransparent && probe(eye, dir)) {
+      return true;
+    }
+    if (tr.plane.normal.SquaredLength() >= 0.25f) {
+      Vector probeOrigin = tr.endpos + tr.plane.normal * 4.0f;
+      Vector probeDir = -tr.plane.normal;
+      if (probe(probeOrigin, probeDir)) {
+        return true;
+      }
+    }
+    return false;
   }
   return !(tr.surface.flags & SURF_NOPORTAL) &&
          IsWhiteTileMaterial(tr.surface.name) &&
@@ -299,9 +340,15 @@ bool ExecuteHarnessRaycast(float yaw, float pitch, bool ignoreTransparent,
                ContainsCaseInsensitive(surfName, "glass")) {
       surfaceKind = portal2_harness::SURFACE_GLASS;
     } else if (surfName && std::strcmp(surfName, "**studio**") == 0) {
-      surfaceKind = portal2_harness::SURFACE_ENTITY;
+      if (hitMark == 0 &&
+          EvaluatePortalableAtHit(pl, eye, dir, tr, ignoreTransparent)) {
+        portalable = true;
+        surfaceKind = portal2_harness::SURFACE_PORTALABLE;
+      } else {
+        surfaceKind = portal2_harness::SURFACE_ENTITY;
+      }
     } else {
-      portalable = EvaluatePortalableAtHit(pl, tr);
+      portalable = EvaluatePortalableAtHit(pl, eye, dir, tr, ignoreTransparent);
       if (portalable) {
         bool nonTile = (tr.surface.flags & SURF_NOPORTAL) ||
                        !IsWhiteTileMaterial(surfName);
