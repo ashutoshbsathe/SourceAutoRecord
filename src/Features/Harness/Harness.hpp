@@ -22,6 +22,8 @@ class Harness : public Feature {
 
   void StartServer();
   void StopServer();
+  void ForceAlternateTicksOff();
+  void RestoreAlternateTicks();
 
   bool IsEnabled() { return enabled.GetBool(); }
   int GetInstanceId() { return instanceId.GetInt(); }
@@ -48,6 +50,9 @@ class Harness : public Feature {
 
   // Observation visibility mode (portal2_harness::ObsMode)
   std::atomic<int> obsMode{0};
+
+  // Saved sv_alternateticks value restored when sar_harness is disabled
+  int savedAlternateTicks = -1;
 
   class EntitySnapshotter* entitySnapshotter = nullptr;
 

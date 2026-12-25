@@ -96,10 +96,27 @@ static void ActivateHarnessTasPlayer() {
   // in_forceuser and enable the controller.
 }
 
+void Harness::ForceAlternateTicksOff() {
+  if (!this->IsEnabled() || !sv_alternateticks) return;
+  if (this->savedAlternateTicks < 0) {
+    this->savedAlternateTicks = sv_alternateticks.GetInt();
+  }
+  if (sv_alternateticks.GetBool()) {
+    sv_alternateticks.SetValue(0);
+  }
+}
+
+void Harness::RestoreAlternateTicks() {
+  if (!sv_alternateticks || this->savedAlternateTicks < 0) return;
+  sv_alternateticks.SetValue(this->savedAlternateTicks);
+  this->savedAlternateTicks = -1;
+}
+
 static void sar_harness_callback(void* var, const char* pOldValue,
                                  float flOldValue) {
   if (harness->IsEnabled()) {
     console->Print("Harness enabled. Initializing gRPC server thread...\n");
+    harness->ForceAlternateTicksOff();
     harness->StartServer();
 
     // Harness enabled mid-game: activate TasPlayer and start warmup now.
@@ -110,13 +127,18 @@ static void sar_harness_callback(void* var, const char* pOldValue,
     }
   } else {
     console->Print("Harness disabled. Shutting down gRPC server...\n");
-    harness->harnessControlActive = false;
-    harness->warmupTicksRemaining = 0;
-    harness->ticksRemaining = 0;
+    {
+      std::lock_guard<std::mutex> lock(harness->tickMutex);
+      harness->harnessControlActive = false;
+      harness->warmupTicksRemaining = 0;
+      harness->ticksRemaining = 0;
+      harness->tickCV.notify_all();
+    }
     if (tasPlayer && tasPlayer->IsActive()) {
       Scheduler::OnMainThread([]() { tasPlayer->Stop(true); });
     }
     harness->StopServer();
+    harness->RestoreAlternateTicks();
   }
 }
 
@@ -132,6 +154,7 @@ Harness::Harness()
 }
 
 Harness::~Harness() {
+  this->RestoreAlternateTicks();
   harness = nullptr;
 
   if (tasPlayer && tasPlayer->IsActive()) {
@@ -251,6 +274,7 @@ ON_EVENT(SESSION_START) {
 
   if (!harness || !harness->IsEnabled()) return;
 
+  harness->ForceAlternateTicksOff();
   Variable("closecaption").SetValue(0);
   Variable("cc_subtitles").SetValue(0);
 
@@ -263,7 +287,12 @@ ON_EVENT(SESSION_START) {
 
   ActivateHarnessTasPlayer();
   harness->warmupTicksRemaining = warmupTicks;
-  harness->harnessControlActive = false;
+  {
+    std::lock_guard<std::mutex> lock(harness->tickMutex);
+    harness->harnessControlActive = false;
+    harness->ticksRemaining = 0;
+    harness->tickCV.notify_all();
+  }
 }
 
 ON_EVENT(PRE_TICK) {
@@ -277,6 +306,7 @@ ON_EVENT(PRE_TICK) {
       console->Print(
           "Harness: Warmup complete, pausing game and waiting for harness "
           "calls...\n");
+      harness->ForceAlternateTicksOff();
       engine->SetAdvancing(true);
       harness->harnessControlActive = true;
 

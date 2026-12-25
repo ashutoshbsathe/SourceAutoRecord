@@ -98,6 +98,8 @@ bool AdvanceNeutralTick(grpc::ServerContext* context) {
         fb.buttonStates[i] = false;
       }
     }
+    if (!harness || !harness->IsEnabled()) return;
+    harness->ForceAlternateTicksOff();
     engine->AdvanceTick();
   });
 
@@ -115,8 +117,9 @@ bool AdvanceNeutralTick(grpc::ServerContext* context) {
       return false;
     }
     auto nextWake = std::min(deadline, now + std::chrono::milliseconds(50));
-    harness->tickCV.wait_until(lock, nextWake,
-                               []() { return harness->ticksRemaining <= 0; });
+    harness->tickCV.wait_until(lock, nextWake, []() {
+      return harness->ticksRemaining <= 0 || !harness->harnessControlActive;
+    });
   }
   return true;
 }

@@ -21,14 +21,23 @@
 // OnMainThread closure -- the queue is FIFO, so it runs before this tick burst.
 inline void AdvanceTicksBlocking(int n) {
   if (n <= 0) n = 1;
+  if (!harness || !harness->harnessControlActive.load()) return;
   harness->ticksRemaining = n;
   Scheduler::OnMainThread([n]() {
+    if (!harness || !harness->IsEnabled() ||
+        !harness->harnessControlActive.load()) {
+      return;
+    }
+    harness->ForceAlternateTicksOff();
     for (int i = 0; i < n; i++) {
       engine->AdvanceTick();
     }
   });
   std::unique_lock<std::mutex> lock(harness->tickMutex);
-  harness->tickCV.wait(lock, []() { return harness->ticksRemaining <= 0; });
+  harness->tickCV.wait(lock, []() {
+    return harness->ticksRemaining <= 0 ||
+           !harness->harnessControlActive.load();
+  });
 }
 
 // Run fn() on the main thread and block for it, returning false instead of
