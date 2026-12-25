@@ -10437,6 +10437,8 @@ class GameState final : public ::google::protobuf::Message
     kInFunnelFieldNumber = 18,
     kOnGroundFieldNumber = 20,
     kPaintPowerFieldNumber = 19,
+    kDemoTickFieldNumber = 21,
+    kDemoSegmentFieldNumber = 22,
   };
   // repeated .portal2_harness.SurfaceMark surface_marks = 11;
   int surface_marks_size() const;
@@ -10701,11 +10703,31 @@ class GameState final : public ::google::protobuf::Message
   void _internal_set_paint_power(::portal2_harness::PaintPower value);
 
   public:
+  // int32 demo_tick = 21;
+  void clear_demo_tick() ;
+  ::int32_t demo_tick() const;
+  void set_demo_tick(::int32_t value);
+
+  private:
+  ::int32_t _internal_demo_tick() const;
+  void _internal_set_demo_tick(::int32_t value);
+
+  public:
+  // int32 demo_segment = 22;
+  void clear_demo_segment() ;
+  ::int32_t demo_segment() const;
+  void set_demo_segment(::int32_t value);
+
+  private:
+  ::int32_t _internal_demo_segment() const;
+  void _internal_set_demo_segment(::int32_t value);
+
+  public:
   // @@protoc_insertion_point(class_scope:portal2_harness.GameState)
  private:
   class _Internal;
   friend class ::google::protobuf::internal::TcParser;
-  static const ::google::protobuf::internal::TcParseTable<5, 20,
+  static const ::google::protobuf::internal::TcParseTable<5, 22,
                                    11, 0,
                                    2>
       _table_;
@@ -10747,6 +10769,8 @@ class GameState final : public ::google::protobuf::Message
     bool in_funnel_;
     bool on_ground_;
     int paint_power_;
+    ::int32_t demo_tick_;
+    ::int32_t demo_segment_;
     PROTOBUF_TSAN_DECLARE_MEMBER
   };
   union { Impl_ _impl_; };
@@ -21277,6 +21301,54 @@ inline bool GameState::_internal_on_ground() const {
 inline void GameState::_internal_set_on_ground(bool value) {
   ::google::protobuf::internal::TSanWrite(&_impl_);
   _impl_.on_ground_ = value;
+}
+
+// int32 demo_tick = 21;
+inline void GameState::clear_demo_tick() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.demo_tick_ = 0;
+  _impl_._has_bits_[0] &= ~0x00010000u;
+}
+inline ::int32_t GameState::demo_tick() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.demo_tick)
+  return _internal_demo_tick();
+}
+inline void GameState::set_demo_tick(::int32_t value) {
+  _internal_set_demo_tick(value);
+  _impl_._has_bits_[0] |= 0x00010000u;
+  // @@protoc_insertion_point(field_set:portal2_harness.GameState.demo_tick)
+}
+inline ::int32_t GameState::_internal_demo_tick() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.demo_tick_;
+}
+inline void GameState::_internal_set_demo_tick(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.demo_tick_ = value;
+}
+
+// int32 demo_segment = 22;
+inline void GameState::clear_demo_segment() {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.demo_segment_ = 0;
+  _impl_._has_bits_[0] &= ~0x00020000u;
+}
+inline ::int32_t GameState::demo_segment() const {
+  // @@protoc_insertion_point(field_get:portal2_harness.GameState.demo_segment)
+  return _internal_demo_segment();
+}
+inline void GameState::set_demo_segment(::int32_t value) {
+  _internal_set_demo_segment(value);
+  _impl_._has_bits_[0] |= 0x00020000u;
+  // @@protoc_insertion_point(field_set:portal2_harness.GameState.demo_segment)
+}
+inline ::int32_t GameState::_internal_demo_segment() const {
+  ::google::protobuf::internal::TSanRead(&_impl_);
+  return _impl_.demo_segment_;
+}
+inline void GameState::_internal_set_demo_segment(::int32_t value) {
+  ::google::protobuf::internal::TSanWrite(&_impl_);
+  _impl_.demo_segment_ = value;
 }
 
 // -------------------------------------------------------------------

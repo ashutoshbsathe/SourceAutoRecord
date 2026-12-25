@@ -13,6 +13,7 @@
 #include "MarkTable.hpp"
 #include "Modules/Client.hpp"
 #include "Modules/Engine.hpp"
+#include "Modules/EngineDemoRecorder.hpp"
 #include "Modules/Server.hpp"
 #include "Offsets.hpp"
 #include "PortalRead.hpp"
@@ -296,6 +297,8 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   fillPortal(response->mutable_orange_portal(), true);
 
   QAngle angles = engine->GetAngles(0);
+  response->set_demo_tick(-1);
+  response->set_demo_segment(0);
 
   if (engine->demoplayer->IsPlaying()) {
     int serverTick = engine->demoplayer->GetTick();
@@ -331,6 +334,18 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   response->set_health(pl->field<int>("m_iHealth"));
   response->set_is_crouching(pl->ducked());
   response->set_server_tick(serverTick);
+  if (engine && engine->demorecorder && engine->demorecorder->isRecordingDemo &&
+      engine->demorecorder->s_ClientDemoRecorder &&
+      engine->demorecorder->GetRecordingTick &&
+      engine->demorecorder->m_nDemoNumber &&
+      (!engine->demorecorder->m_bRecording ||
+       *engine->demorecorder->m_bRecording)) {
+    int dt = engine->demorecorder->GetTick();
+    if (dt >= 0) {
+      response->set_demo_tick(dt);
+      response->set_demo_segment(*engine->demorecorder->m_nDemoNumber);
+    }
+  }
 
   CBaseHandle held = pl->field<CBaseHandle>("m_hAttachedObject");
   if (held) {

@@ -7,6 +7,7 @@
 #include <thread>
 #include <utility>
 
+#include "Cheats.hpp"
 #include "Event.hpp"
 #include "Features/Session.hpp"
 #include "Features/Tas/TasPlayer.hpp"
@@ -17,6 +18,7 @@
 #include "MacroExecutor.hpp"
 #include "Modules/Console.hpp"
 #include "Modules/Engine.hpp"
+#include "Modules/EngineDemoRecorder.hpp"
 #include "Offsets.hpp"
 #include "PuzzleAnnotate.hpp"
 #include "SAR.hpp"
@@ -286,6 +288,18 @@ grpc::Status Portal2HarnessImpl::Reset(
 
   Scheduler::OnMainThread([mapName]() {
     engine->SetAdvancing(false);
+
+    if (engine && engine->demorecorder) {
+      if (sar_autorecord.GetInt() != 0) {
+        sar_autorecord.SetValue(0);
+      }
+      bool activeRec = engine->demorecorder->isRecordingDemo ||
+                       (engine->demorecorder->m_bRecording &&
+                        *engine->demorecorder->m_bRecording);
+      if (activeRec && engine->demorecorder->s_ClientDemoRecorder) {
+        engine->demorecorder->Stop();
+      }
+    }
 
     if (tasPlayer && tasPlayer->IsActive()) {
       tasPlayer->Stop(true);

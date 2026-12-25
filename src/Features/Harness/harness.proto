@@ -424,6 +424,8 @@ message GameState {
   bool in_funnel = 18;
   PaintPower paint_power = 19;
   bool on_ground = 20;
+  int32 demo_tick = 21;
+  int32 demo_segment = 22;
 }
 
 // --- Action Messages ---
