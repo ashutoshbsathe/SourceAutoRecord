@@ -10,7 +10,6 @@
 #include "Features/Session.hpp"
 #include "Harness.hpp"
 #include "HarnessThread.hpp"
-#include "LaserGeometry.hpp"
 #include "MarkTable.hpp"
 #include "Modules/Client.hpp"
 #include "Modules/Engine.hpp"
@@ -349,52 +348,17 @@ bool Portal2HarnessImpl::InternalObserve(portal2_harness::GameState* response) {
   response->set_on_ground(static_cast<bool>(pl->ground_entity()));
 
   if (entityList) {
-    struct BeamRec {
-      int emitterMark;
-      bool visible;
-      bool seen;
-      Vector origin;
-      Vector forward;
-      Vector endpoint;
-    };
-    std::vector<BeamRec> beams;
-    for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
-      auto info = entityList->GetEntityInfoByIndex(i);
-      if (!info || !info->m_pEntity) continue;
-      void* ent = info->m_pEntity;
-      const char* cls = server->GetEntityClassName(ent);
-      if (!cls || std::strcmp(cls, "env_portal_laser") != 0) continue;
-      int emitterMark =
-          markTable.GetMark(i, static_cast<uint16_t>(info->m_SerialNumber));
-      if (emitterMark <= 0) continue;
-      if (!SE(ent)->field<bool>("m_bLaserOn")) {
-        SeenTracker::MarkBeamVisibility(emitterMark, false);
-        continue;
-      }
-      Vector origin, forward, endpoint;
-      float length = 0.0f;
-      ComputeBeamSegment(ent, &origin, &forward, &endpoint, &length);
-      Vector mid = (origin + endpoint) * 0.5f;
-      bool vis = IsBeamSegmentVisible(origin, mid, endpoint, ent);
-      SeenTracker::MarkBeamVisibility(emitterMark, vis);
-      bool seen = SeenTracker::IsBeamSeen(emitterMark);
-      if (egocentric && !seen) continue;
-      beams.push_back({emitterMark, vis, seen, origin, forward, endpoint});
-    }
-    std::sort(beams.begin(), beams.end(),
-              [](const BeamRec& a, const BeamRec& b) {
-                return a.emitterMark < b.emitterMark;
-              });
-    for (const auto& b : beams) {
+    for (const auto& b : CollectAndUpdateBeams()) {
+      if (egocentric && !b.seen) continue;
       auto* bi = response->add_beams();
       bi->set_emitter_mark(b.emitterMark);
+      bi->set_segment(b.segment);
+      bi->set_source(static_cast<portal2_harness::FieldSource>(b.source));
       bi->set_visible(b.visible);
       bi->set_seen(b.seen);
       setVec(bi->mutable_origin(), b.origin);
       setVec(bi->mutable_forward(), b.forward);
       setVec(bi->mutable_endpoint(), b.endpoint);
-      bi->set_segment(0);
-      bi->set_source(portal2_harness::SOURCE_EMITTER);
     }
 
     for (const auto& f : CollectAndUpdateFunnels()) {

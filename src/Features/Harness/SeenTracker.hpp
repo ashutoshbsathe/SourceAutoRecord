@@ -32,8 +32,6 @@ bool PanelVisible(const CameraFrustum& cam, void* player,
 bool BeamPointsVisible(const CameraFrustum& cam, void* player, void* emitter,
                        const Vector& origin, const Vector& mid,
                        const Vector& endpoint);
-bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
-                          const Vector& endpoint, void* emitter);
 
 namespace SeenTracker {
 void Clear();
@@ -43,12 +41,11 @@ bool IsEntityVisible(int mark);
 bool IsEntitySeen(int mark);
 bool IsPanelVisible(int panel_id);
 bool IsPanelSeen(int panel_id);
-bool IsBeamVisible(int emitter_mark);
-bool IsBeamSeen(int emitter_mark);
-void MarkBeamVisibility(int emitter_mark, bool visible);
 void CommitFrameVisibility(std::unordered_set<int> marks,
-                           std::unordered_set<int> panels,
-                           std::unordered_set<int> beams);
+                           std::unordered_set<int> panels);
+void CommitBeamVisibility(bool canTrack, std::unordered_set<int> frameVisible,
+                          std::unordered_set<int>* outVisible,
+                          std::unordered_set<int>* outSeen);
 void CommitFunnelVisibility(bool canTrack, std::unordered_set<int> frameVisible,
                             std::unordered_set<int>* outVisible,
                             std::unordered_set<int>* outSeen);

@@ -14,7 +14,7 @@
 #include "Event.hpp"
 #include "Features/EntityList.hpp"
 #include "Features/OverlayRender.hpp"
-#include "LaserGeometry.hpp"
+#include "Harness.hpp"
 #include "MarkTable.hpp"
 #include "Modules/Engine.hpp"
 #include "Modules/Server.hpp"
@@ -288,7 +288,6 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
 
   std::unordered_set<int> frameVisibleMarks;
   std::unordered_set<int> frameVisiblePanels;
-  std::unordered_set<int> frameVisibleBeams;
 
   for (int i = 0; i < Offsets::NUM_ENT_ENTRIES; ++i) {
     auto info = entityList->GetEntityInfoByIndex(i);
@@ -316,17 +315,6 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
     if (canTrack && inFrame) {
       visible = EntityVisible(cam.eye, player, ent, origin, mins, maxs, angles);
       if (visible) frameVisibleMarks.insert(mark);
-    }
-
-    if (canTrack && !std::strcmp(className, "env_portal_laser") &&
-        se->field<bool>("m_bLaserOn")) {
-      Vector bOrigin, bFwd, bEnd;
-      float bLen = 0.0f;
-      ComputeBeamSegment(ent, &bOrigin, &bFwd, &bEnd, &bLen);
-      Vector bMid = (bOrigin + bEnd) * 0.5f;
-      if (BeamPointsVisible(cam, player, ent, bOrigin, bMid, bEnd)) {
-        frameVisibleBeams.insert(mark);
-      }
     }
 
     if (!drawOverlay) continue;
@@ -381,12 +369,11 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
 
   if (canTrack) {
     SeenTracker::CommitFrameVisibility(std::move(frameVisibleMarks),
-                                       std::move(frameVisiblePanels),
-                                       std::move(frameVisibleBeams));
+                                       std::move(frameVisiblePanels));
+    CollectAndUpdateBeams();
+    CollectAndUpdateFunnels();
+    CollectAndUpdateBridges();
   }
-
-  CollectAndUpdateFunnels();
-  CollectAndUpdateBridges();
 
   if (!drawOverlay) return;
 
@@ -410,5 +397,8 @@ static void UpdateVisibilityAndMaybeDraw(bool drawOverlay) {
 void UpdateHarnessVisibility() { UpdateVisibilityAndMaybeDraw(false); }
 
 ON_EVENT(RENDER) {
+  if ((!harness || !harness->IsEnabled()) && !sar_harness_annotate.GetBool()) {
+    return;
+  }
   UpdateVisibilityAndMaybeDraw(sar_harness_annotate.GetBool());
 }

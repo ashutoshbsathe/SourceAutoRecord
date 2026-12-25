@@ -152,14 +152,6 @@ bool BeamPointsVisible(const CameraFrustum& cam, void* player, void* emitter,
   return false;
 }
 
-bool IsBeamSegmentVisible(const Vector& origin, const Vector& mid,
-                          const Vector& endpoint, void* emitter) {
-  CameraFrustum cam;
-  void* player = nullptr;
-  if (!GetLiveCamera(&cam, &player)) return false;
-  return BeamPointsVisible(cam, player, emitter, origin, mid, endpoint);
-}
-
 namespace SeenTracker {
 void Clear() {
   std::lock_guard<std::mutex> lock(g_seenMutex);
@@ -202,15 +194,10 @@ void Serialize(portal2_harness::SeenState* out) {
 void Restore(const portal2_harness::SeenState& in) {
   std::lock_guard<std::mutex> lock(g_seenMutex);
   g_visibleMarks.clear();
-  g_seenMarks.clear();
   g_visiblePanels.clear();
-  g_seenPanels.clear();
   g_visibleBeams.clear();
-  g_seenBeams.clear();
   g_visibleFunnels.clear();
-  g_seenFunnels.clear();
   g_visibleBridges.clear();
-  g_seenBridges.clear();
   for (int m : in.seen_entity_marks()) g_seenMarks.insert(m);
   for (int p : in.seen_panel_ids()) g_seenPanels.insert(p);
   for (int b : in.seen_beam_emitters()) g_seenBeams.insert(b);
@@ -238,36 +225,20 @@ bool IsPanelSeen(int panel_id) {
   return g_seenPanels.count(panel_id) > 0;
 }
 
-bool IsBeamVisible(int emitter_mark) {
-  std::lock_guard<std::mutex> lock(g_seenMutex);
-  return g_visibleBeams.count(emitter_mark) > 0;
-}
-
-bool IsBeamSeen(int emitter_mark) {
-  std::lock_guard<std::mutex> lock(g_seenMutex);
-  return g_seenBeams.count(emitter_mark) > 0;
-}
-
-void MarkBeamVisibility(int emitter_mark, bool visible) {
-  std::lock_guard<std::mutex> lock(g_seenMutex);
-  if (visible) {
-    g_visibleBeams.insert(emitter_mark);
-    g_seenBeams.insert(emitter_mark);
-  } else {
-    g_visibleBeams.erase(emitter_mark);
-  }
-}
-
 void CommitFrameVisibility(std::unordered_set<int> marks,
-                           std::unordered_set<int> panels,
-                           std::unordered_set<int> beams) {
+                           std::unordered_set<int> panels) {
   std::lock_guard<std::mutex> lock(g_seenMutex);
   g_visibleMarks = std::move(marks);
   g_seenMarks.insert(g_visibleMarks.begin(), g_visibleMarks.end());
   g_visiblePanels = std::move(panels);
   g_seenPanels.insert(g_visiblePanels.begin(), g_visiblePanels.end());
-  g_visibleBeams = std::move(beams);
-  g_seenBeams.insert(g_visibleBeams.begin(), g_visibleBeams.end());
+}
+
+void CommitBeamVisibility(bool canTrack, std::unordered_set<int> frameVisible,
+                          std::unordered_set<int>* outVisible,
+                          std::unordered_set<int>* outSeen) {
+  CommitFieldSets(canTrack, std::move(frameVisible), g_visibleBeams,
+                  g_seenBeams, outVisible, outSeen);
 }
 
 void CommitFunnelVisibility(bool canTrack, std::unordered_set<int> frameVisible,
